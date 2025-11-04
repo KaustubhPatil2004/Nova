@@ -222,7 +222,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const startTime = Date.now();
       const buffer = await this.screenshotService.captureScreenshot(page, config);
 
-      if (buffer && client.readyState === WebSocket.OPEN) {
+      if (buffer && client.readyState === WebSocket.OPEN && !page.isClosed()) {
         client.send(buffer); // ✅ Each user gets their own screenshots
 
         const captureTime = Date.now() - startTime;
@@ -235,6 +235,11 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         session.consecutiveSlowFrames = optimized.consecutiveSlowFrames;
         session.lastFrameTime = now;
       }
+      else if (page.isClosed()) {
+        console.warn(`🔒 Page closed for session ${session.sessionId}`);
+        this.handlePageClosed(client, session);
+        return;
+      }
     };
 
     // Use requestAnimationFrame-like interval for smoother updates
@@ -244,6 +249,42 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private sendMessage(client: WebSocket, message: any) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(JSON.stringify(message));
+    }
+  }
+
+  private async handlePageClosed(client: WebSocket, session: any) {
+    console.log(`🔒 Handling page closure for session ${session.sessionId}`);
+
+    // Stop screenshot streaming
+    if (session.interval) {
+      clearInterval(session.interval);
+      session.interval = null;
+    }
+
+    // Send closure notification to frontend
+    this.sendMessage(client, {
+      type: 'sessionClosed',
+      sessionId: session.sessionId,
+      reason: 'Browser page was closed',
+      message: 'The browser session has ended. Please reconnect to start a new session.',
+      timestamp: new Date().toISOString()
+    });
+
+    // Clean up session
+    this.cleanupClientSession(client, session);
+  }
+
+  private cleanupClientSession(client: WebSocket, session: any) {
+    try {
+      // Stop any remaining intervals
+      if (session.interval) {
+        clearInterval(session.interval);
+      }
+      this.iseService.closeUserSession(session.sessionId);
+      this.clientSessions.delete(client);
+      console.log(`🧹 Cleaned up session ${session.sessionId}`);
+    } catch (error) {
+      console.error(`❌ Error during cleanup for session ${session.sessionId}:`, error);
     }
   }
 }
