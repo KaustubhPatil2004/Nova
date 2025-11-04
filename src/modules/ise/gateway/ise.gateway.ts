@@ -12,8 +12,13 @@ import { IseService } from '../services/ise.service';
 import { ScreenshotService, ScreenshotConfig } from '../services/screenshot.service';
 import { FileUploadService } from '../services/file-upload.service';
 
-@WebSocketGateway({ 
-  cors: { origin: '*' },
+@WebSocketGateway({
+  cors: {
+    origin: process.env.NODE_ENV === 'production'
+      ? [process.env.FRONTEND_URL || 'https://your-production-domain.com']
+      : ['http://localhost:3000', 'http://localhost:8080', 'http://localhost:5173'],
+    credentials: true
+  },
   transports: ['websocket'],
 })
 export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -35,17 +40,20 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly iseService: IseService,
     private readonly screenshotService: ScreenshotService,
     private readonly fileUploadService: FileUploadService,
-  ) {}
+  ) { }
 
-  async handleConnection(client: WebSocket) {
-    console.log('Client connected');
-    
+  async handleConnection(client: WebSocket, ...args: any[]) {
+    // console.log('Client connected:', args[0].url);
+
+    // Extract session config from connection query params or headers
+    const sessionConfig = this.extractSessionConfig(args);
+    console.log('Session config for new connection:', sessionConfig);
     // Generate unique user ID for this connection
     const userId = this.generateUserId();
-    
-    // Create new browser session for this user
-    const sessionId = await this.iseService.createUserSession(userId);
-    
+
+    // Create new browser session with config
+    const sessionId = await this.iseService.createUserSession(userId, sessionConfig);
+
     // Initialize client session with unique session ID
     const clientSession = {
       sessionId, // ✅ Each client has unique session
@@ -59,6 +67,14 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     };
 
     this.clientSessions.set(client, clientSession);
+
+    // Send session info to client
+    this.sendMessage(client, {
+      type: 'sessionCreated',
+      sessionId: sessionId,
+      userId: userId,
+      config: sessionConfig
+    });
 
     // Start screenshot streaming for this specific session
     this.startScreenshotStream(client, clientSession);
@@ -77,7 +93,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   async handleDisconnect(client: WebSocket) {
     console.log('Client disconnected');
-    
+
     const session = this.clientSessions.get(client);
     if (session) {
       if (session.interval) {
@@ -86,12 +102,42 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       // ✅ Close user's specific session
       await this.iseService.closeUserSession(session.sessionId);
     }
-    
+
     this.clientSessions.delete(client);
   }
 
   private generateUserId(): string {
     return `user_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  }
+
+  private extractSessionConfig(args: any[]): any {
+    // Extract session configuration from WebSocket connection
+    // This could come from query parameters, headers, etc.
+    try {
+      // For now, return default config - in real implementation,
+      // you'd parse from WebSocket connection arguments
+      const url = new URL(args[0].url, 'ws://localhost:3000');
+      const searchParams = url.searchParams;
+
+      console.log('Extracted query parameters:');
+      const config: any = {};
+      for (const [key, value] of searchParams.entries()) {
+        console.log(`  ${key}: ${value}`);
+        config[key] = value;
+      }
+      return {
+        url: config.url || 'https://google.com',
+        width: parseInt(config.width) || 1280,
+        height: parseInt(config.height) || 800
+      };
+    } catch (error) {
+      console.warn('Failed to extract session config, using defaults');
+      return {
+        url: 'https://google.com',
+        width: 1280,
+        height: 800
+      };
+    }
   }
 
   @SubscribeMessage('browserEvent')
@@ -164,7 +210,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       const now = Date.now();
       const adaptiveInterval = 1000 / session.frameRate;
-      
+
       if (now - session.lastFrameTime < adaptiveInterval) return;
 
       const config: ScreenshotConfig = {
@@ -175,13 +221,13 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       const startTime = Date.now();
       const buffer = await this.screenshotService.captureScreenshot(page, config);
-      
+
       if (buffer && client.readyState === WebSocket.OPEN) {
         client.send(buffer); // ✅ Each user gets their own screenshots
-        
+
         const captureTime = Date.now() - startTime;
         const optimized = this.screenshotService.calculateOptimalSettings(captureTime, config);
-        
+
         // Update session with optimized settings
         session.quality = optimized.quality;
         session.frameRate = optimized.frameRate;

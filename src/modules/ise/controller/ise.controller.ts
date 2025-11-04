@@ -10,16 +10,18 @@ export class IseController {
     @Get('start')
     async startSession(@Query() sessionDto: BrowserSessionDto, @Res() res: Response,) {
         try {
-            const result = await this.iseService.startBrowserSession(sessionDto);
+            // Don't create session here - just return connection info
+            const { width = 1280, height = 800, url = 'https://google.com' } = sessionDto;
+            
             res.json({
-                message: `Session started with viewport ${result.width}x${result.height}`,
-                sessionId: result.sessionId,
-                width: result.width,
-                height: result.height
+                message: `Ready to start session with viewport ${width}x${height}`,
+                instructions: 'Connect via WebSocket to begin browser session',
+                config: { width, height, url },
+                websocketUrl: 'ws://localhost:3000'
             });
         } catch (error) {
             res.status(500).json({
-                error: 'Failed to start session',
+                error: 'Failed to prepare session',
                 message: error.message
             });
         }
