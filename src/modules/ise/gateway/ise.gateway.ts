@@ -21,6 +21,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
   server: Server;
 
   private clientSessions = new Map<WebSocket, {
+    sessionId: string; // ✅ Each client has unique session
+    userId: string;
     frameRate: number;
     quality: number;
     connectionQuality: 'good' | 'medium' | 'poor';
@@ -35,11 +37,19 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly fileUploadService: FileUploadService,
   ) {}
 
-  handleConnection(client: WebSocket) {
+  async handleConnection(client: WebSocket) {
     console.log('Client connected');
     
-    // Initialize client session
+    // Generate unique user ID for this connection
+    const userId = this.generateUserId();
+    
+    // Create new browser session for this user
+    const sessionId = await this.iseService.createUserSession(userId);
+    
+    // Initialize client session with unique session ID
     const clientSession = {
+      sessionId, // ✅ Each client has unique session
+      userId,
       frameRate: 15,
       quality: 80,
       connectionQuality: 'good' as const,
@@ -50,11 +60,11 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     this.clientSessions.set(client, clientSession);
 
-    // Start screenshot streaming
+    // Start screenshot streaming for this specific session
     this.startScreenshotStream(client, clientSession);
 
-    // Setup file chooser handler
-    const page = this.iseService.getCurrentPage();
+    // Setup file chooser handler for this user's page
+    const page = this.iseService.getPageBySessionId(sessionId);
     if (page) {
       this.fileUploadService.setupFileChooserHandler(page, () => {
         this.sendMessage(client, {
@@ -65,15 +75,23 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  handleDisconnect(client: WebSocket) {
+  async handleDisconnect(client: WebSocket) {
     console.log('Client disconnected');
     
     const session = this.clientSessions.get(client);
-    if (session?.interval) {
-      clearInterval(session.interval);
+    if (session) {
+      if (session.interval) {
+        clearInterval(session.interval);
+      }
+      // ✅ Close user's specific session
+      await this.iseService.closeUserSession(session.sessionId);
     }
     
     this.clientSessions.delete(client);
+  }
+
+  private generateUserId(): string {
+    return `user_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   }
 
   @SubscribeMessage('browserEvent')
@@ -81,9 +99,15 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() data: any,
     @ConnectedSocket() client: WebSocket,
   ) {
+    const session = this.clientSessions.get(client);
+    if (!session) {
+      console.warn('No session found for client');
+      return;
+    }
+
     try {
       if (data.type === 'takeScreenshot') {
-        const page = this.iseService.getCurrentPage();
+        const page = this.iseService.getPageBySessionId(session.sessionId);
         if (page) {
           const filename = await this.screenshotService.saveScreenshot(page);
           this.sendMessage(client, {
@@ -95,7 +119,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       if (data.type === 'fileUpload') {
-        const page = this.iseService.getCurrentPage();
+        const page = this.iseService.getPageBySessionId(session.sessionId);
         if (page) {
           let result;
           if (data.fileName && data.fileData) {
@@ -121,16 +145,21 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      // Handle other browser events
-      await this.iseService.handleBrowserEvent(data);
+      // Handle other browser events for this specific session
+      await this.iseService.handleBrowserEvent(session.sessionId, data);
     } catch (error) {
       console.error('Error handling browser event:', error);
+      this.sendMessage(client, {
+        type: 'error',
+        message: 'Failed to handle browser event',
+      });
     }
   }
 
   private startScreenshotStream(client: WebSocket, session: any) {
     const sendFrame = async () => {
-      const page = this.iseService.getCurrentPage();
+      // ✅ Get page specific to this user's session
+      const page = this.iseService.getPageBySessionId(session.sessionId);
       if (!page) return;
 
       const now = Date.now();
@@ -148,7 +177,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const buffer = await this.screenshotService.captureScreenshot(page, config);
       
       if (buffer && client.readyState === WebSocket.OPEN) {
-        client.send(buffer);
+        client.send(buffer); // ✅ Each user gets their own screenshots
         
         const captureTime = Date.now() - startTime;
         const optimized = this.screenshotService.calculateOptimalSettings(captureTime, config);
