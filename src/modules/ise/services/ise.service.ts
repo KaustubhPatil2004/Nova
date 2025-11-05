@@ -608,6 +608,7 @@ export class IseService implements OnModuleDestroy {
         if (textContent) {
           const textDiv = document.createElement('div');
           textDiv.innerHTML = `<strong>Text:</strong> ${textContent}`;
+          textDiv.innerHTML = `<input type='text' id='locatorName' style='width:50%;border:1px solid #272626ff;borderRadius:4px;padding:2px 4px;' placeholder='Enter locator name'/>`
           Object.assign(textDiv.style, { marginBottom: '8px' });
           infoBox.appendChild(textDiv);
         }
@@ -654,7 +655,32 @@ export class IseService implements OnModuleDestroy {
           document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
         };
 
+        // Add close button
+        const saveButton = document.createElement('button');
+        saveButton.textContent = '✅ Save';
+        Object.assign(saveButton.style, {
+          position: 'absolute',
+          top: '50px',
+          right: '8px',
+          background: '#f0f0f0',
+          border: '1px solid #ccc',
+          borderRadius: '4px',
+          padding: '4px 8px',
+          fontSize: '12px',
+          cursor: 'pointer',
+          color: '#666'
+        });
+
+        saveButton.onclick = () => {
+          const locatorNameInput = document.getElementById('locatorName') as HTMLInputElement;
+          const locatorName = locatorNameInput ? locatorNameInput.value : '';
+          console.log('Saved locator name:', locatorName);
+          document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+          data.locatorName = locatorName;
+        };
+
         infoBox.appendChild(closeButton);
+        infoBox.appendChild(saveButton);
         document.body.appendChild(infoBox);
 
         // Auto-remove after 10 seconds
@@ -664,9 +690,8 @@ export class IseService implements OnModuleDestroy {
 
         return {
           tagName,
-          id,
-          className,
           textContent,
+          data,
           rect: {
             x: rect.x,
             y: rect.y,
@@ -675,137 +700,11 @@ export class IseService implements OnModuleDestroy {
           }
         };
       }, { x, y });
-
+      if(elementInfo && elementInfo.data){
+        console.log('Element info retrieved:', JSON.stringify(elementInfo));
+      }
     } catch (error) {
       console.error('Error highlighting element:', error);
     }
-  }
-  async highlightElement(element, infoData: { name: string; locators: Array<{ type: string; value: string }> }) {
-
-    console.log('Highlighting element with info:', infoData);
-    // Remove any existing highlights/info boxes
-    document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-
-    const rect = element.getBoundingClientRect();
-
-    // Create highlight box
-    const highlight = document.createElement('div');
-    highlight.className = 'highlight-box';
-    Object.assign(highlight.style, {
-      position: 'absolute',
-      border: '2px solid #0078ff',
-      borderRadius: '6px',
-      boxShadow: '0 0 10px rgba(0, 120, 255, 0.5)',
-      pointerEvents: 'none',
-      zIndex: 10000,
-      top: `${window.scrollY + rect.top - 4}px`,
-      left: `${window.scrollX + rect.left - 4}px`,
-      width: `${rect.width + 8}px`,
-      height: `${rect.height + 8}px`,
-      transition: 'all 0.2s ease'
-    });
-    document.body.appendChild(highlight);
-
-    // Create info box
-    const infoBox = document.createElement('div');
-    infoBox.className = 'info-box';
-    Object.assign(infoBox.style, {
-      position: 'absolute',
-      background: '#ffffff',
-      border: '1px solid #ccc',
-      borderRadius: '8px',
-      boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-      padding: '12px 14px',
-      zIndex: 10001,
-      fontFamily: 'Segoe UI, Roboto, sans-serif',
-      fontSize: '13px',
-      color: '#333',
-      minWidth: '250px',
-      top: `${window.scrollY + rect.bottom + 10}px`,
-      left: `${window.scrollX + rect.left}px`,
-      transition: 'opacity 0.3s ease'
-    });
-
-    // Helper to add field
-    const addField = (labelText: string, value: string = '') => {
-      const wrapper = document.createElement('div');
-      Object.assign(wrapper.style, { marginBottom: '8px' });
-
-      const label = document.createElement('label');
-      label.textContent = labelText;
-      Object.assign(label.style, {
-        display: 'block',
-        fontSize: '12px',
-        color: '#555',
-        marginBottom: '3px'
-      });
-
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.value = value;
-      Object.assign(input.style, {
-        width: '100%',
-        padding: '6px 8px',
-        border: '1px solid #ccc',
-        borderRadius: '4px',
-        fontSize: '13px',
-        boxSizing: 'border-box',
-        outline: 'none',
-        transition: 'border-color 0.2s ease'
-      });
-
-      input.addEventListener('focus', () => input.style.borderColor = '#0078ff');
-      input.addEventListener('blur', () => input.style.borderColor = '#ccc');
-
-      wrapper.appendChild(label);
-      wrapper.appendChild(input);
-      infoBox.appendChild(wrapper);
-      return input;
-    };
-
-    // Add fields
-    const nameInput = addField('Name', infoData.name || '');
-    const locatorInputs: HTMLInputElement[] = [];
-    infoData.locators.forEach((loc, i) => {
-      locatorInputs.push(addField(`Locator ${i + 1} (${loc.type})`, loc.value));
-    });
-
-    // Save button
-    const buttonWrapper = document.createElement('div');
-    Object.assign(buttonWrapper.style, { textAlign: 'right', marginTop: '10px' });
-
-    const saveButton = document.createElement('button');
-    saveButton.textContent = '💾 Save';
-    Object.assign(saveButton.style, {
-      backgroundColor: '#0078ff',
-      color: '#fff',
-      border: 'none',
-      padding: '6px 10px',
-      borderRadius: '4px',
-      fontSize: '13px',
-      cursor: 'pointer',
-      transition: 'background-color 0.2s ease'
-    });
-    saveButton.addEventListener('mouseover', () => saveButton.style.backgroundColor = '#005fcc');
-    saveButton.addEventListener('mouseout', () => saveButton.style.backgroundColor = '#0078ff');
-
-    saveButton.onclick = async () => {
-      const updatedData = {
-        name: nameInput.value,
-        locators: infoData.locators.map((loc, i) => ({
-          type: loc.type,
-          value: locatorInputs[i].value
-        }))
-      };
-      await this.saveLocator(updatedData);
-    };
-
-    buttonWrapper.appendChild(saveButton);
-    infoBox.appendChild(buttonWrapper);
-    document.body.appendChild(infoBox);
-  }
-
-  async saveLocator(data) {
-    console.log('Locator saved:', data);
   }
 }

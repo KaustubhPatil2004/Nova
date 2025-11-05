@@ -9,8 +9,9 @@ import { HealthcheckModule } from './modules/healthcheck/healthcheck.module';
 @Module({
   imports: [
     // PostgresModule,
-    // MongoModule,
+    MongoModule,
     // RedisModule,
+    UsersModule,
     HealthcheckModule,
     IseModule,
   ],

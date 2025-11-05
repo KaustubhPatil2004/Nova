@@ -6,7 +6,7 @@ dotenv.config();
 @Global()
 @Module({
   imports: [
-    MongooseModule.forRoot(process.env.MONGO_URI || 'mongodb://localhost:27017/defaultdb'),
+    MongooseModule.forRoot(process.env.MONGO_URI || 'mongodb://localhost:27017/mydb'),
   ],
   exports: [MongooseModule],
 })
