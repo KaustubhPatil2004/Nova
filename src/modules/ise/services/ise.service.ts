@@ -4,6 +4,7 @@ import { ScreenshotService } from './screenshot.service';
 import { FileUploadService } from './file-upload.service';
 import { BrowserSessionDto } from '../dtos/browser-session.dto';
 import { StreamingSessionEntity } from '../entities/streaming-session.entity';
+import { Page } from 'playwright';
 
 @Injectable()
 export class IseService implements OnModuleDestroy {
@@ -30,9 +31,9 @@ export class IseService implements OnModuleDestroy {
   // Create new user session with isolated page
   async createUserSession(userId?: string, sessionDto?: BrowserSessionDto): Promise<string> {
     const { url = 'https://qe3.bajajfinservhealth.in', width = 1280, height = 800 } = sessionDto || {};
-    
+
     const sessionId = this.generateSessionId(userId);
-    
+
     // Create new isolated page for this user
     const page = await this.playwrightService.createBrowserSession({
       url,
@@ -52,7 +53,7 @@ export class IseService implements OnModuleDestroy {
     });
 
     this.userSessions.set(sessionId, session);
-    
+
     console.log(`Browser session created for user: ${sessionId} with viewport ${width}x${height}`);
     return sessionId;
   }
@@ -122,7 +123,7 @@ export class IseService implements OnModuleDestroy {
         startTime: session.startTime,
         duration: session.getDuration(),
       }));
-    
+
     return userSessions;
   }
 
@@ -178,6 +179,9 @@ export class IseService implements OnModuleDestroy {
           await page.goto(eventData.url);
           session.url = eventData.url;
           break;
+        case 'inspectClick':
+          const playwrightElement = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y);
+          break;
       }
     } catch (error) {
       console.error(`Error handling browser event for session ${sessionId}:`, error);
@@ -191,7 +195,7 @@ export class IseService implements OnModuleDestroy {
 
     for (const [sessionId, session] of this.userSessions.entries()) {
       if (session.status !== 'active') continue;
-      
+
       const inactiveTime = now.getTime() - session.startTime.getTime();
       if (inactiveTime > timeoutMinutes * 60 * 1000) {
         inactiveSessions.push(sessionId);
@@ -226,10 +230,10 @@ export class IseService implements OnModuleDestroy {
 
   async onModuleDestroy() {
     console.log('Cleaning up all user sessions...');
-    
+
     // Stop cleanup timer
     this.stopCleanupTimer();
-    
+
     // Cleanup all sessions on module destroy
     for (const [sessionId, session] of this.userSessions.entries()) {
       try {
@@ -239,5 +243,569 @@ export class IseService implements OnModuleDestroy {
       }
     }
     this.userSessions.clear();
+  }
+  private async highlightElementAtCoordinates(page: Page, x: number, y: number): Promise<void> {
+    try {
+      // Get element information and highlight it
+      const elementInfo = await page.evaluate(async (params) => {
+
+        function getLocatorsInfoFromDom(element: HTMLElement) {
+          const locatorForElement = {
+            locatorName: getLocatorName(element),
+            locators: getUniqueXPath(element, false),
+            isFromIframe: false,
+            iframeSource: 'main-document',
+            iframeId: null,
+            iframeSrc: null
+          };
+          return locatorForElement;
+        }
+
+        //evaluate XPath and return all matching nodes
+        function evaluateXpath(xpath: any) {
+          // console.log(`Evaluating XPath: ${xpath}`);
+          const xpathEvaluator = new XPathEvaluator();
+          const expression = xpathEvaluator.createExpression(xpath);
+          const result = expression.evaluate(
+            document,
+            XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
+          );
+          return result;
+        }
+        function escapeXPathText(text: string) {
+          if (text.indexOf("'") === -1) return "'" + text + "'";
+          if (text.indexOf('"') === -1) return '"' + text + '"';
+          return "concat('" + text.replace(/'/g, "',\"'\",'") + "')";
+        }
+
+        function validateUniqueXPath(xpath: string | null, element: string | null = null): string | null {
+          const matches = evaluateXpath(xpath);
+          if (matches.snapshotLength === 0) {
+            return null;
+          }
+          if (matches.snapshotLength === 1) {
+            return xpath;
+          }
+          // const xpathIndex = prompt(`XPath "${xpath}" is not unique, found ${matches.snapshotLength} elements. Please provide an indexed XPath (e.g., //tagname[2]):`);
+          const xpathIndex = getElementIndexFromXpath(matches, element);
+          return `(${xpath})[${xpathIndex}]`;
+        }
+
+        function getElementIndexFromXpath(xpathResult, element) {
+          for (let i = 0; i < xpathResult.snapshotLength; i++) {
+            if (xpathResult.snapshotItem(i) === element) {
+              return i + 1;
+            }
+          }
+          return -1;
+        }
+
+        function isPreviousSibling(element, sibling) {
+          while (element) {
+            if (element === sibling) {
+              return true;
+            }
+            element = element.previousElementSibling;
+          }
+          return false;
+        }
+
+        function getRootXpath(element) {
+          if (element.id !== '') {
+            return 'id("' + element.id + '")';
+          }
+          if (element === document.body) {
+            return '/html/body';
+          }
+
+          let ix = 0;
+          const siblings = element.parentNode.childNodes;
+          for (let i = 0; i < siblings.length; i++) {
+            const sibling = siblings[i];
+            if (sibling === element) {
+              return getRootXpath(element.parentNode) + '/' + element.tagName.toLowerCase() + '[' + (ix + 1) + ']';
+            }
+            if (sibling.nodeType === 1 && sibling.tagName === element.tagName) {
+              ix++;
+            }
+          }
+        }
+
+        function getUniqueXPathFromText(element) {
+          const text = element.textContent.trim().split("\n")[0];
+          const tag = element.tagName.toLowerCase();
+          let xpath: string | null = '';
+          xpath = `//${tag}[text()=${escapeXPathText(text)}]`;
+          xpath = validateUniqueXPath(xpath, element);
+          if (xpath) return xpath;
+          xpath = `//${tag}[contains(text(),${escapeXPathText(text)})]`;
+          xpath = validateUniqueXPath(xpath, element);
+          if (xpath) return xpath;
+          xpath = `//${tag}[normalize-space(text())=${escapeXPathText(text)}]`;
+          xpath = validateUniqueXPath(xpath, element);
+          if (xpath) return xpath;
+          xpath = `//${tag}[normalize-space(.)=${escapeXPathText(text)}]`;
+          xpath = validateUniqueXPath(xpath, element);
+          if (xpath) return xpath;
+          return null;
+        }
+
+        function getUniqueXPathFromParent(element: HTMLElement) {
+          const IS_RECURSIVE = true;
+          const parent = element.parentElement;
+          if (!parent) return null;
+          const parentXpath = getUniqueXPath(parent, IS_RECURSIVE);
+          if (!parentXpath || parentXpath.length === 0) return null;
+          return parentXpath[0].locator + `//${element.tagName.toLowerCase()}`;
+
+        }
+
+        function getUniqueXPath(element: any, isRecursiveCall: boolean = false): { type: string; locator: string; }[] | "" | null {
+          if (!element || element.nodeType !== 1) return '';
+          let xpath: string | null = '';
+          const locators: { type: string; locator: string }[] = [];
+
+          // Priority 1: data-testid
+          if (element.hasAttribute('data-testid')) {
+            xpath = `//*[@data-testid=${escapeXPathText(element.getAttribute('data-testid'))}]`;
+            xpath = validateUniqueXPath(xpath, element);
+            if (xpath) locators.push({ "type": "data-testid", "locator": xpath });
+          }
+
+          // Priority 2: id
+          if (element.id) {
+            xpath = `//*[@id=${escapeXPathText(element.id)}]`;
+            xpath = validateUniqueXPath(xpath, element);
+            if (xpath) locators.push({ "type": "id", "locator": xpath });
+          }
+
+          // Priority 3: name
+          if (element.name) {
+            xpath = `//*[@name=${escapeXPathText(element.name)}]`;
+            xpath = validateUniqueXPath(xpath, element);
+            if (xpath) locators.push({ "type": "name", "locator": xpath });
+          }
+
+          // Priority 4: Placeholder
+          if (element.placeholder) {
+            xpath = `//*[@placeholder=${escapeXPathText(element.placeholder)}]`;
+            xpath = validateUniqueXPath(xpath, element);
+            if (xpath) locators.push({ "type": "placeholder", "locator": xpath });
+          }
+
+          // Priority 4: text content (for buttons, links, etc.)
+          const tag = element.tagName.toLowerCase();
+          const textTags = ['button', 'a', 'span', 'label', 'div'];
+          if (textTags.includes(tag) && element.textContent.trim() && element.textContent.trim().length > 0) {
+            xpath = getUniqueXPathFromText(element);
+            if (xpath) locators.push({ "type": "text", "locator": xpath });
+          }
+
+          // Priority 5: neighbor element (preceding-sibling or following-sibling with unique id/name/text)
+          if (!isRecursiveCall) {
+            let siblingXPath = '';
+            const IS_RECURSIVE = true;
+            let prev = element.previousElementSibling;
+            while (prev) {
+              try {
+                if (prev.id || prev.hasAttribute('data-testid') || prev.name || (prev.textContent && prev.textContent.trim())) {
+                  const prevUniquePath = getUniqueXPath(prev, IS_RECURSIVE);
+                  siblingXPath = (prevUniquePath ? prevUniquePath[0].locator : prev.tagName) + `/following-sibling::*[name()='${tag}'][1]`;
+                  break;
+                }
+              } catch (e) {
+                console.error("Error while finding previous sibling:", e);
+              }
+              prev = prev.previousElementSibling;
+            }
+            if (siblingXPath) {
+              xpath = validateUniqueXPath(siblingXPath);
+              if (xpath) locators.push({ "type": "preceding-sibling", "locator": siblingXPath });
+            }
+
+            let next = element.nextElementSibling;
+            while (next) {
+              try {
+                if (next.id || next.hasAttribute('data-testid') || next.name || (next.textContent && next.textContent.trim())) {
+                  const nextUniquePath = getUniqueXPath(next, IS_RECURSIVE);
+                  siblingXPath = (nextUniquePath ? nextUniquePath[0].locator : next.tagName) + `/preceding-sibling::*[name()='${tag}'][1]`;
+                  break;
+                }
+              } catch (e) {
+                console.error("Error while finding next sibling:", e);
+              }
+              next = next.nextElementSibling;
+            }
+            if (siblingXPath) {
+              xpath = validateUniqueXPath(siblingXPath);
+              if (xpath) locators.push({ "type": "following-sibling", "locator": siblingXPath });
+            }
+          }
+
+          // Priority 6: class (last resort, only if class is unique among siblings)
+          if (element.className) {
+            const classList: string[] = Array.from(element.classList);
+            if (classList.length) {
+              // Check if class is unique among siblings
+              const parent = element.parentNode;
+              if (parent) {
+                for (let cls of classList) {
+                  const sameClassSiblings = Array.from(parent.children).filter(
+                    (el: any) => el !== element && el.classList.contains(cls)
+                  );
+                  if (sameClassSiblings.length === 0) {
+                    if (tag.toLowerCase() === 'svg') {
+                      xpath = `//*[local-name() = 'svg' and contains(@class, ${escapeXPathText(cls)})]`;
+                    } else {
+                      xpath = `//${tag}[contains(@class, ${escapeXPathText(cls)})]`;
+                    }
+                    xpath = validateUniqueXPath(xpath, element);
+                    if (xpath) locators.push({ "type": "class", "locator": xpath });
+                  }
+                }
+              }
+            }
+          }
+
+          // Priority 7: label or parent relation
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+            //checking for associted label
+            const labels = element.parentElement.getElementsByTagName('label');
+            if (labels.length == 1) {
+              const tempXpath = getUniqueXPath(labels[0], true);
+              if (isPreviousSibling(labels[0], element))
+                xpath = (Array.isArray(tempXpath) ? tempXpath[0]?.locator : null) + `//preceding-sibling::${tag}`;
+              else
+                xpath = (Array.isArray(tempXpath) ? tempXpath[0]?.locator : null) + `//following-sibling::${tag}`;
+
+              xpath = validateUniqueXPath(xpath, element);
+              if (xpath) locators.push({ "type": "label", "locator": xpath });
+            }
+            if (labels.length > 0) {
+              for (let label of labels) {
+                if (label.htmlFor === element.id || label.contains(element)) {
+                  const tempXpath = getUniqueXPath(labels[0], true);
+                  xpath = (Array.isArray(tempXpath) ? tempXpath[0]?.locator : null) + `//${tag}`;
+                  xpath = validateUniqueXPath(xpath, element);
+                  if (xpath) locators.push({ "type": "label", "locator": xpath });
+                }
+              }
+            }
+          }
+
+          // Priority 8: Check by parent node
+          if (element.parentElement && !isRecursiveCall) {
+            let xpathFromParent = getUniqueXPathFromParent(element);
+            xpathFromParent = validateUniqueXPath(xpathFromParent, element);
+            if (xpathFromParent) locators.push({ "type": "parent", "locator": xpathFromParent });
+          }
+
+          // Priority 9: fallback to nth-of-type under parent
+          if (element.parentNode) {
+            const siblings = Array.from(element.parentNode.children).filter((e: any) => e.tagName === element.tagName);
+            if (siblings.length > 1) {
+              const idx = siblings.indexOf(element) + 1;
+              xpath = validateUniqueXPath(`//${tag}[${idx}]`, element);
+              if (xpath) locators.push({ "type": "nth-of-type", "locator": xpath });
+              else locators.push({ "type": "nth-of-type", "locator": `//${tag}[${idx}]` });
+            }
+          }
+
+          if (isRecursiveCall)
+            return locators.length > 0 ? locators : null;
+
+          // If all else fails, use tag
+          locators.push({ "type": "tag", "locator": getRootXpath(element) });
+          // console.log(`Locators for element: ${element}`);
+          // console.table(locators);
+          return locators;
+        }
+        function getLocatorName(element) {
+          const attributes = ['name', 'id', 'data-testid', 'placeholder', 'alt', 'title'];
+          for (const attr of attributes) {
+            if (element.hasAttribute(attr)) {
+              return `${attr}="${element.getAttribute(attr)}"`;
+            }
+          }
+
+          // Add text content for better identification
+          if (element.textContent && element.textContent.trim()) {
+            const text = element.textContent.trim().substring(0, 30);
+            return `${element.tagName.toLowerCase()}-"${text}"`;
+          }
+
+          return element.tagName.toLowerCase();
+        }
+
+
+        const { x, y } = params;
+
+        // Get element at coordinates
+        const element = document.elementFromPoint(x, y) as HTMLElement;
+        if (!element) return null;
+
+        const data = getLocatorsInfoFromDom(element);
+        // Get element information
+        const rect = element.getBoundingClientRect();
+        const tagName = element.tagName.toLowerCase();
+        const id = element.id;
+        const className = element.className;
+        const textContent = element.textContent?.trim().substring(0, 100) || '';
+
+        // Remove existing highlights
+        document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+
+        // Create highlight box
+        const highlight = document.createElement('div');
+        highlight.className = 'highlight-box';
+        Object.assign(highlight.style, {
+          position: 'absolute',
+          border: '2px solid #0078ff',
+          borderRadius: '6px',
+          boxShadow: '0 0 10px rgba(0, 120, 255, 0.5)',
+          pointerEvents: 'none',
+          zIndex: '10000',
+          top: `${window.scrollY + rect.top - 4}px`,
+          left: `${window.scrollX + rect.left - 4}px`,
+          width: `${rect.width + 8}px`,
+          height: `${rect.height + 8}px`,
+          transition: 'all 0.2s ease'
+        });
+        document.body.appendChild(highlight);
+
+        // Create info box
+        const infoBox = document.createElement('div');
+        infoBox.className = 'info-box';
+        Object.assign(infoBox.style, {
+          position: 'absolute',
+          background: '#ffffff',
+          border: '1px solid #ccc',
+          borderRadius: '8px',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+          padding: '12px 14px',
+          zIndex: '10001',
+          fontFamily: 'Segoe UI, Roboto, sans-serif',
+          fontSize: '13px',
+          color: '#333',
+          minWidth: '250px',
+          maxWidth: '400px',
+          top: `${window.scrollY + rect.bottom + 10}px`,
+          left: `${window.scrollX + rect.left}px`,
+          transition: 'opacity 0.3s ease'
+        });
+
+        // Add element information to info box
+        const elementTitle = document.createElement('div');
+        elementTitle.textContent = `Element: ${tagName.toUpperCase()}`;
+        Object.assign(elementTitle.style, {
+          fontWeight: 'bold',
+          marginBottom: '8px',
+          color: '#0078ff'
+        });
+        infoBox.appendChild(elementTitle);
+
+        // Add text content if available
+        if (textContent) {
+          const textDiv = document.createElement('div');
+          textDiv.innerHTML = `<strong>Text:</strong> ${textContent}`;
+          Object.assign(textDiv.style, { marginBottom: '8px' });
+          infoBox.appendChild(textDiv);
+        }
+
+        // Add locators
+        const locatorsTitle = document.createElement('div');
+        locatorsTitle.textContent = 'Locators:';
+        Object.assign(locatorsTitle.style, {
+          fontWeight: 'bold',
+          marginBottom: '6px',
+          marginTop: '8px'
+        });
+        infoBox.appendChild(locatorsTitle);
+        if (data.locators) {
+          data.locators.forEach(locator => {
+            console.log('Locator:', locator);
+            const locatorDiv = document.createElement('div');
+            locatorDiv.innerHTML = `<strong>${locator.type}:</strong> <code style="background: #f5f5f5; padding: 2px 4px; border-radius: 3px; font-size: 12px;">${locator.locator}</code>`;
+            Object.assign(locatorDiv.style, {
+              marginBottom: '4px',
+              wordBreak: 'break-all'
+            });
+            infoBox.appendChild(locatorDiv);
+          });
+        }
+
+        // Add close button
+        const closeButton = document.createElement('button');
+        closeButton.textContent = '✕ Close';
+        Object.assign(closeButton.style, {
+          position: 'absolute',
+          top: '8px',
+          right: '8px',
+          background: '#f0f0f0',
+          border: '1px solid #ccc',
+          borderRadius: '4px',
+          padding: '4px 8px',
+          fontSize: '12px',
+          cursor: 'pointer',
+          color: '#666'
+        });
+
+        closeButton.onclick = () => {
+          document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+        };
+
+        infoBox.appendChild(closeButton);
+        document.body.appendChild(infoBox);
+
+        // Auto-remove after 10 seconds
+        setTimeout(() => {
+          document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+        }, 10000);
+
+        return {
+          tagName,
+          id,
+          className,
+          textContent,
+          rect: {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height
+          }
+        };
+      }, { x, y });
+
+    } catch (error) {
+      console.error('Error highlighting element:', error);
+    }
+  }
+  async highlightElement(element, infoData: { name: string; locators: Array<{ type: string; value: string }> }) {
+
+    console.log('Highlighting element with info:', infoData);
+    // Remove any existing highlights/info boxes
+    document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+
+    const rect = element.getBoundingClientRect();
+
+    // Create highlight box
+    const highlight = document.createElement('div');
+    highlight.className = 'highlight-box';
+    Object.assign(highlight.style, {
+      position: 'absolute',
+      border: '2px solid #0078ff',
+      borderRadius: '6px',
+      boxShadow: '0 0 10px rgba(0, 120, 255, 0.5)',
+      pointerEvents: 'none',
+      zIndex: 10000,
+      top: `${window.scrollY + rect.top - 4}px`,
+      left: `${window.scrollX + rect.left - 4}px`,
+      width: `${rect.width + 8}px`,
+      height: `${rect.height + 8}px`,
+      transition: 'all 0.2s ease'
+    });
+    document.body.appendChild(highlight);
+
+    // Create info box
+    const infoBox = document.createElement('div');
+    infoBox.className = 'info-box';
+    Object.assign(infoBox.style, {
+      position: 'absolute',
+      background: '#ffffff',
+      border: '1px solid #ccc',
+      borderRadius: '8px',
+      boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+      padding: '12px 14px',
+      zIndex: 10001,
+      fontFamily: 'Segoe UI, Roboto, sans-serif',
+      fontSize: '13px',
+      color: '#333',
+      minWidth: '250px',
+      top: `${window.scrollY + rect.bottom + 10}px`,
+      left: `${window.scrollX + rect.left}px`,
+      transition: 'opacity 0.3s ease'
+    });
+
+    // Helper to add field
+    const addField = (labelText: string, value: string = '') => {
+      const wrapper = document.createElement('div');
+      Object.assign(wrapper.style, { marginBottom: '8px' });
+
+      const label = document.createElement('label');
+      label.textContent = labelText;
+      Object.assign(label.style, {
+        display: 'block',
+        fontSize: '12px',
+        color: '#555',
+        marginBottom: '3px'
+      });
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = value;
+      Object.assign(input.style, {
+        width: '100%',
+        padding: '6px 8px',
+        border: '1px solid #ccc',
+        borderRadius: '4px',
+        fontSize: '13px',
+        boxSizing: 'border-box',
+        outline: 'none',
+        transition: 'border-color 0.2s ease'
+      });
+
+      input.addEventListener('focus', () => input.style.borderColor = '#0078ff');
+      input.addEventListener('blur', () => input.style.borderColor = '#ccc');
+
+      wrapper.appendChild(label);
+      wrapper.appendChild(input);
+      infoBox.appendChild(wrapper);
+      return input;
+    };
+
+    // Add fields
+    const nameInput = addField('Name', infoData.name || '');
+    const locatorInputs: HTMLInputElement[] = [];
+    infoData.locators.forEach((loc, i) => {
+      locatorInputs.push(addField(`Locator ${i + 1} (${loc.type})`, loc.value));
+    });
+
+    // Save button
+    const buttonWrapper = document.createElement('div');
+    Object.assign(buttonWrapper.style, { textAlign: 'right', marginTop: '10px' });
+
+    const saveButton = document.createElement('button');
+    saveButton.textContent = '💾 Save';
+    Object.assign(saveButton.style, {
+      backgroundColor: '#0078ff',
+      color: '#fff',
+      border: 'none',
+      padding: '6px 10px',
+      borderRadius: '4px',
+      fontSize: '13px',
+      cursor: 'pointer',
+      transition: 'background-color 0.2s ease'
+    });
+    saveButton.addEventListener('mouseover', () => saveButton.style.backgroundColor = '#005fcc');
+    saveButton.addEventListener('mouseout', () => saveButton.style.backgroundColor = '#0078ff');
+
+    saveButton.onclick = async () => {
+      const updatedData = {
+        name: nameInput.value,
+        locators: infoData.locators.map((loc, i) => ({
+          type: loc.type,
+          value: locatorInputs[i].value
+        }))
+      };
+      await this.saveLocator(updatedData);
+    };
+
+    buttonWrapper.appendChild(saveButton);
+    infoBox.appendChild(buttonWrapper);
+    document.body.appendChild(infoBox);
+  }
+
+  async saveLocator(data) {
+    console.log('Locator saved:', data);
   }
 }
