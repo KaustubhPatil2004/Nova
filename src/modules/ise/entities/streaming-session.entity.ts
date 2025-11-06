@@ -9,6 +9,7 @@ export class StreamingSessionEntity {
   startTime: Date;
   endTime?: Date;
   status: 'active' | 'inactive' | 'closed';
+  context: string;
 
   constructor(data: Partial<StreamingSessionEntity>) {
     Object.assign(this, data);
@@ -34,6 +35,7 @@ export class StreamingSessionEntity {
       endTime: this.endTime,
       status: this.status,
       duration: this.getDuration(),
+      context: this.context,
     };
   }
 }

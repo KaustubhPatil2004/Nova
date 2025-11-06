@@ -128,7 +128,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return {
         url: config.url || 'https://google.com',
         width: parseInt(config.width) || 1280,
-        height: parseInt(config.height) || 800
+        height: parseInt(config.height) || 800,
+        context: config.context || ""
       };
     } catch (error) {
       console.warn('Failed to extract session config, using defaults');

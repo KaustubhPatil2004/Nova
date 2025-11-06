@@ -15,4 +15,7 @@ export class BrowserSessionDto {
   @Min(600)
   @Max(1600)
   height?: number = 800;
+
+  @IsString()
+  context: string;
 }

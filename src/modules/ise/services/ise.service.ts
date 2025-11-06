@@ -5,6 +5,8 @@ import { FileUploadService } from './file-upload.service';
 import { BrowserSessionDto } from '../dtos/browser-session.dto';
 import { StreamingSessionEntity } from '../entities/streaming-session.entity';
 import { Page } from 'playwright';
+import { locatorDetails } from '../schema/locators.schema';
+import { LocatorService } from './locator.service';
 
 @Injectable()
 export class IseService implements OnModuleDestroy {
@@ -16,6 +18,7 @@ export class IseService implements OnModuleDestroy {
     private readonly playwrightService: PlaywrightService,
     private readonly screenshotService: ScreenshotService,
     private readonly fileUploadService: FileUploadService,
+    private readonly locatorService: LocatorService,
   ) {
     // Start cleanup timer
     this.startCleanupTimer();
@@ -30,7 +33,7 @@ export class IseService implements OnModuleDestroy {
 
   // Create new user session with isolated page
   async createUserSession(userId?: string, sessionDto?: BrowserSessionDto): Promise<string> {
-    const { url = 'https://qe3.bajajfinservhealth.in', width = 1280, height = 800 } = sessionDto || {};
+    const { url = 'https://qe3.bajajfinservhealth.in', width = 1280, height = 800, context = "" } = sessionDto || {};
 
     const sessionId = this.generateSessionId(userId);
 
@@ -50,6 +53,7 @@ export class IseService implements OnModuleDestroy {
       page,
       startTime: new Date(),
       status: 'active',
+      context,
     });
 
     this.userSessions.set(sessionId, session);
@@ -180,7 +184,7 @@ export class IseService implements OnModuleDestroy {
           session.url = eventData.url;
           break;
         case 'inspectClick':
-          const playwrightElement = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y);
+          const playwrightElement = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y,session);
           break;
       }
     } catch (error) {
@@ -244,15 +248,15 @@ export class IseService implements OnModuleDestroy {
     }
     this.userSessions.clear();
   }
-  private async highlightElementAtCoordinates(page: Page, x: number, y: number): Promise<void> {
+  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity): Promise<void> {
     try {
       // Get element information and highlight it
       const elementInfo = await page.evaluate(async (params) => {
 
         function getLocatorsInfoFromDom(element: HTMLElement) {
-          const locatorForElement = {
+          const locatorForElement: locatorDetails = {
             locatorName: getLocatorName(element),
-            locators: getUniqueXPath(element, false),
+            locators: getUniqueXPath(element, false) || [],
             isFromIframe: false,
             iframeSource: 'main-document',
             iframeId: null,
@@ -548,8 +552,6 @@ export class IseService implements OnModuleDestroy {
         // Get element information
         const rect = element.getBoundingClientRect();
         const tagName = element.tagName.toLowerCase();
-        const id = element.id;
-        const className = element.className;
         const textContent = element.textContent?.trim().substring(0, 100) || '';
 
         // Remove existing highlights
@@ -651,9 +653,9 @@ export class IseService implements OnModuleDestroy {
           color: '#666'
         });
 
-        closeButton.onclick = () => {
+        closeButton.addEventListener('click', () => {
           document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-        };
+        });
 
         // Add close button
         const saveButton = document.createElement('button');
@@ -671,37 +673,32 @@ export class IseService implements OnModuleDestroy {
           color: '#666'
         });
 
-        saveButton.onclick = () => {
+        saveButton.addEventListener('click', () => {
+          alert('Locator saved!');
           const locatorNameInput = document.getElementById('locatorName') as HTMLInputElement;
           const locatorName = locatorNameInput ? locatorNameInput.value : '';
           console.log('Saved locator name:', locatorName);
           document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
           data.locatorName = locatorName;
-        };
+        });
 
         infoBox.appendChild(closeButton);
         infoBox.appendChild(saveButton);
         document.body.appendChild(infoBox);
 
-        // Auto-remove after 10 seconds
+        // Auto-remove after 20 seconds
         setTimeout(() => {
           document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-        }, 10000);
+        }, 20000);
 
         return {
-          tagName,
-          textContent,
-          data,
-          rect: {
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height
-          }
+          data
         };
       }, { x, y });
-      if(elementInfo && elementInfo.data){
+      if (elementInfo && elementInfo.data) {
         console.log('Element info retrieved:', JSON.stringify(elementInfo));
+        console.log('Session context:', JSON.stringify(session));
+        await this.locatorService.addNewLocator(session.context, elementInfo.data);
       }
     } catch (error) {
       console.error('Error highlighting element:', error);
