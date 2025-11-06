@@ -193,7 +193,10 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       // Handle other browser events for this specific session
-      await this.iseService.handleBrowserEvent(session.sessionId, data);
+      const responseMessage = await this.iseService.handleBrowserEvent(session.sessionId, data);
+      if(responseMessage) {
+        this.sendMessage(client, responseMessage);
+      }
     } catch (error) {
       console.error('Error handling browser event:', error);
       this.sendMessage(client, {

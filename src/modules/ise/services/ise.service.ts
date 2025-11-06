@@ -4,9 +4,16 @@ import { ScreenshotService } from './screenshot.service';
 import { FileUploadService } from './file-upload.service';
 import { BrowserSessionDto } from '../dtos/browser-session.dto';
 import { StreamingSessionEntity } from '../entities/streaming-session.entity';
-import { Page } from 'playwright';
+import { Locator, Page } from 'playwright';
 import { locatorDetails } from '../schema/locators.schema';
 import { LocatorService } from './locator.service';
+
+interface LocatorSaveResult {
+  saved: boolean;
+  error?: string;
+  cancelled?: boolean;
+  data?: locatorDetails;
+}
 
 @Injectable()
 export class IseService implements OnModuleDestroy {
@@ -138,15 +145,15 @@ export class IseService implements OnModuleDestroy {
   }
 
   // Handle browser events for specific session
-  async handleBrowserEvent(sessionId: string, eventData: any): Promise<void> {
+  async handleBrowserEvent(sessionId: string, eventData: any): Promise<any> {
     const page = this.getPageBySessionId(sessionId);
     if (!page) {
       console.warn(`No active page found for session: ${sessionId}`);
-      return;
+      return {type:"activePageNotFound",message:"No active page found for session"};
     }
 
     const session = this.userSessions.get(sessionId);
-    if (!session) return;
+    if (!session) return {type:"activeSessionNotFound",message:"No active session found"};
 
     try {
       switch (eventData.type) {
@@ -184,9 +191,11 @@ export class IseService implements OnModuleDestroy {
           session.url = eventData.url;
           break;
         case 'inspectClick':
-          const playwrightElement = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y,session);
+          const isLocatorSaved = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session);
+          return isLocatorSaved?{type:"locatorSaved", message:"Locator Saved"}:{type:"locatorNotSaved", message:"Locator Not Saved"};
           break;
       }
+      return null;
     } catch (error) {
       console.error(`Error handling browser event for session ${sessionId}:`, error);
     }
@@ -248,10 +257,21 @@ export class IseService implements OnModuleDestroy {
     }
     this.userSessions.clear();
   }
-  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity): Promise<void> {
+  
+  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity): Promise<LocatorSaveResult> {
     try {
       // Get element information and highlight it
-      const elementInfo = await page.evaluate(async (params) => {
+      await page.exposeFunction('saveLocator', async (locatorData: locatorDetails) => {
+        console.log('Saving locator:', locatorData);
+        try {
+          await this.locatorService.addNewLocator(session.context, locatorData);
+          return { success: true, message: 'Locator saved successfully!' };
+        } catch (error) {
+          console.error('Error saving locator:', error);
+          return { success: false, message: 'Failed to save locator: ' + error.message };
+        }
+      });
+      const result = await page.evaluate<LocatorSaveResult,{x:number; y:number;}>(async (params) => {
 
         function getLocatorsInfoFromDom(element: HTMLElement) {
           const locatorForElement: locatorDetails = {
@@ -546,7 +566,7 @@ export class IseService implements OnModuleDestroy {
 
         // Get element at coordinates
         const element = document.elementFromPoint(x, y) as HTMLElement;
-        if (!element) return null;
+        if (!element) return { saved: false, error: 'No element found at the specified coordinates.' };
 
         const data = getLocatorsInfoFromDom(element);
         // Get element information
@@ -652,12 +672,6 @@ export class IseService implements OnModuleDestroy {
           cursor: 'pointer',
           color: '#666'
         });
-
-        closeButton.addEventListener('click', () => {
-          document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-        });
-
-        // Add close button
         const saveButton = document.createElement('button');
         saveButton.textContent = '✅ Save';
         Object.assign(saveButton.style, {
@@ -672,36 +686,56 @@ export class IseService implements OnModuleDestroy {
           cursor: 'pointer',
           color: '#666'
         });
-
-        saveButton.addEventListener('click', () => {
-          alert('Locator saved!');
-          const locatorNameInput = document.getElementById('locatorName') as HTMLInputElement;
-          const locatorName = locatorNameInput ? locatorNameInput.value : '';
-          console.log('Saved locator name:', locatorName);
-          document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-          data.locatorName = locatorName;
-        });
+        
 
         infoBox.appendChild(closeButton);
         infoBox.appendChild(saveButton);
         document.body.appendChild(infoBox);
 
-        // Auto-remove after 20 seconds
-        setTimeout(() => {
-          document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-        }, 20000);
+        return new Promise((resolve) => {
+          saveButton.addEventListener('click', async () => {
+            const locatorNameInput = document.getElementById('locatorName') as HTMLInputElement;
+            const locatorName = locatorNameInput ? locatorNameInput.value : '';
+            if (!locatorName.trim()) {
+              alert('Please enter a locator name');
+              return;
+            }
+            data.locatorName = locatorName;
+            try {
+              // Call the exposed backend function
+              const result = await (window as any).saveLocator(data);
 
-        return {
-          data
-        };
+              if (result.success) {
+                alert('✅ ' + result.message);
+                resolve({saved:true,data:data});
+              } else {
+                alert('❌ ' + result.message);
+                resolve({ saved: false, error: result.message });
+              }
+            } catch (error) {
+              alert('❌ Error: ' + error.message);
+              resolve({ saved: false, error: error.message });
+            }
+            // Clean up UI
+            document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+          });
+
+          closeButton.addEventListener('click', () => {
+            document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+            resolve({ saved: false, cancelled: true });
+          });
+
+          // Auto-remove after 20 seconds
+          setTimeout(() => {
+            document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+            resolve({ saved: false, error: "Timeout" });
+          }, 20000);
+        });
       }, { x, y });
-      if (elementInfo && elementInfo.data) {
-        console.log('Element info retrieved:', JSON.stringify(elementInfo));
-        console.log('Session context:', JSON.stringify(session));
-        await this.locatorService.addNewLocator(session.context, elementInfo.data);
-      }
+      return result || {saved:false,message:"Failed to highlight element"};
     } catch (error) {
       console.error('Error highlighting element:', error);
+      return { saved: false, error: error.message };
     }
   }
 }
