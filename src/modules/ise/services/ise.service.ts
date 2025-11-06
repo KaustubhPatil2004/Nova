@@ -13,6 +13,7 @@ interface LocatorSaveResult {
   error?: string;
   cancelled?: boolean;
   data?: locatorDetails;
+  message?: string;
 }
 
 @Injectable()
@@ -149,11 +150,11 @@ export class IseService implements OnModuleDestroy {
     const page = this.getPageBySessionId(sessionId);
     if (!page) {
       console.warn(`No active page found for session: ${sessionId}`);
-      return {type:"activePageNotFound",message:"No active page found for session"};
+      return { type: "activePageNotFound", message: "No active page found for session" };
     }
 
     const session = this.userSessions.get(sessionId);
-    if (!session) return {type:"activeSessionNotFound",message:"No active session found"};
+    if (!session) return { type: "activeSessionNotFound", message: "No active session found" };
 
     try {
       switch (eventData.type) {
@@ -191,8 +192,8 @@ export class IseService implements OnModuleDestroy {
           session.url = eventData.url;
           break;
         case 'inspectClick':
-          const isLocatorSaved = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session);
-          return isLocatorSaved?{type:"locatorSaved", message:"Locator Saved"}:{type:"locatorNotSaved", message:"Locator Not Saved"};
+          const locatorSaveResult: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session);
+          return locatorSaveResult.saved ? { type: "locatorSaved", message: "Locator Saved" } : { type: "locatorNotSaved", message: locatorSaveResult.message, error: locatorSaveResult.error };
           break;
       }
       return null;
@@ -257,21 +258,27 @@ export class IseService implements OnModuleDestroy {
     }
     this.userSessions.clear();
   }
-  
+
   private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity): Promise<LocatorSaveResult> {
     try {
       // Get element information and highlight it
-      await page.exposeFunction('saveLocator', async (locatorData: locatorDetails) => {
-        console.log('Saving locator:', locatorData);
-        try {
-          await this.locatorService.addNewLocator(session.context, locatorData);
-          return { success: true, message: 'Locator saved successfully!' };
-        } catch (error) {
-          console.error('Error saving locator:', error);
-          return { success: false, message: 'Failed to save locator: ' + error.message };
-        }
+      const isFunctionExposed = await page.evaluate(() => {
+        return typeof (window as any).saveLocator === 'function';
       });
-      const result = await page.evaluate<LocatorSaveResult,{x:number; y:number;}>(async (params) => {
+
+      if (!isFunctionExposed) {
+        await page.exposeFunction('saveLocator', async (locatorData: locatorDetails) => {
+          console.log('Saving locator:', locatorData);
+          try {
+            await this.locatorService.addNewLocator(session.context, locatorData);
+            return { success: true, message: 'Locator saved successfully!' };
+          } catch (error) {
+            console.error('Error saving locator:', error);
+            return { success: false, message: 'Failed to save locator: ' + error.message };
+          }
+        });
+      }
+      const result = await page.evaluate<LocatorSaveResult, { x: number; y: number; }>(async (params) => {
 
         function getLocatorsInfoFromDom(element: HTMLElement) {
           const locatorForElement: locatorDetails = {
@@ -466,6 +473,24 @@ export class IseService implements OnModuleDestroy {
             }
           }
 
+          // Priority 8: Check by parent node
+          if (element.parentElement && !isRecursiveCall) {
+            let xpathFromParent = getUniqueXPathFromParent(element);
+            xpathFromParent = validateUniqueXPath(xpathFromParent, element);
+            if (xpathFromParent) locators.push({ "type": "parent", "locator": xpathFromParent });
+          }
+
+          // Priority 9: fallback to nth-of-type under parent
+          if (element.parentNode) {
+            const siblings = Array.from(element.parentNode.children).filter((e: any) => e.tagName === element.tagName);
+            if (siblings.length > 1) {
+              const idx = siblings.indexOf(element) + 1;
+              xpath = validateUniqueXPath(`//${tag}[${idx}]`, element);
+              if (xpath) locators.push({ "type": "nth-of-type", "locator": xpath });
+              else locators.push({ "type": "nth-of-type", "locator": `//${tag}[${idx}]` });
+            }
+          }
+
           // Priority 6: class (last resort, only if class is unique among siblings)
           if (element.className) {
             const classList: string[] = Array.from(element.classList);
@@ -517,23 +542,6 @@ export class IseService implements OnModuleDestroy {
             }
           }
 
-          // Priority 8: Check by parent node
-          if (element.parentElement && !isRecursiveCall) {
-            let xpathFromParent = getUniqueXPathFromParent(element);
-            xpathFromParent = validateUniqueXPath(xpathFromParent, element);
-            if (xpathFromParent) locators.push({ "type": "parent", "locator": xpathFromParent });
-          }
-
-          // Priority 9: fallback to nth-of-type under parent
-          if (element.parentNode) {
-            const siblings = Array.from(element.parentNode.children).filter((e: any) => e.tagName === element.tagName);
-            if (siblings.length > 1) {
-              const idx = siblings.indexOf(element) + 1;
-              xpath = validateUniqueXPath(`//${tag}[${idx}]`, element);
-              if (xpath) locators.push({ "type": "nth-of-type", "locator": xpath });
-              else locators.push({ "type": "nth-of-type", "locator": `//${tag}[${idx}]` });
-            }
-          }
 
           if (isRecursiveCall)
             return locators.length > 0 ? locators : null;
@@ -627,13 +635,13 @@ export class IseService implements OnModuleDestroy {
         infoBox.appendChild(elementTitle);
 
         // Add text content if available
+        const textDiv = document.createElement('div');
         if (textContent) {
-          const textDiv = document.createElement('div');
           textDiv.innerHTML = `<strong>Text:</strong> ${textContent}`;
-          textDiv.innerHTML = `<input type='text' id='locatorName' style='width:50%;border:1px solid #272626ff;borderRadius:4px;padding:2px 4px;' placeholder='Enter locator name'/>`
           Object.assign(textDiv.style, { marginBottom: '8px' });
-          infoBox.appendChild(textDiv);
         }
+        textDiv.innerHTML = `<input type='text' id='locatorName' style='width:50%;border:1px solid #272626ff;borderRadius:4px;padding:2px 4px;' placeholder='Enter locator name'/>`
+        infoBox.appendChild(textDiv);
 
         // Add locators
         const locatorsTitle = document.createElement('div');
@@ -686,7 +694,7 @@ export class IseService implements OnModuleDestroy {
           cursor: 'pointer',
           color: '#666'
         });
-        
+
 
         infoBox.appendChild(closeButton);
         infoBox.appendChild(saveButton);
@@ -707,7 +715,7 @@ export class IseService implements OnModuleDestroy {
 
               if (result.success) {
                 alert('✅ ' + result.message);
-                resolve({saved:true,data:data});
+                resolve({ saved: true, data: data });
               } else {
                 alert('❌ ' + result.message);
                 resolve({ saved: false, error: result.message });
@@ -722,17 +730,18 @@ export class IseService implements OnModuleDestroy {
 
           closeButton.addEventListener('click', () => {
             document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-            resolve({ saved: false, cancelled: true });
+            resolve({ saved: false, cancelled: true, message: "User cancelled" });
           });
 
           // Auto-remove after 20 seconds
           setTimeout(() => {
             document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-            resolve({ saved: false, error: "Timeout" });
+            resolve({ saved: false, error: "Timeout", message: "Highlight timed out"});
           }, 20000);
         });
       }, { x, y });
-      return result || {saved:false,message:"Failed to highlight element"};
+      console.log("Highlight result:", JSON.stringify(result));
+      return result || { saved: false, message: "Failed to highlight element" };
     } catch (error) {
       console.error('Error highlighting element:', error);
       return { saved: false, error: error.message };
