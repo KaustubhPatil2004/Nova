@@ -11,6 +11,11 @@ export class LocatorService {
         if (!existingLocator) {
             existingLocator = new this.locatorModel({ context: context, locators: [locatorDetails] });
         } else {
+            const existingLocatorIndex = existingLocator.locators.findIndex(loc => loc.locatorName === locatorDetails.locatorName);
+            if(existingLocatorIndex !== -1){
+                existingLocator.locators[existingLocatorIndex] = locatorDetails;
+                return existingLocator.save();
+            }
             existingLocator.locators.push(locatorDetails);
         }
         return existingLocator.save();
@@ -20,15 +25,7 @@ export class LocatorService {
         return this.locatorModel.find().exec();
     }
 
-    // async findLocatorById(id: string): Promise<LocatorDocument> {
-    //     return this.locatorModel.findById(id).exec();
-    // }
-
-    // async updateLocator(id: string, updateLocatorDto: UpdateLocatorDto): Promise<LocatorDocument> {
-    //     return this.locatorModel.findByIdAndUpdate(id, updateLocatorDto, { new: true }).exec();
-    // }
-
-    // async deleteLocator(id: string): Promise<LocatorDocument> {
-    //     return this.locatorModel.findByIdAndDelete(id).exec();
-    // }
+    async findLocatorsByContext(context: string): Promise<LocatorDocument | null> {
+        return this.locatorModel.findOne({ context }).exec();
+    }
 }

@@ -267,9 +267,20 @@ export class IseService implements OnModuleDestroy {
       });
 
       if (!isFunctionExposed) {
-        await page.exposeFunction('saveLocator', async (locatorData: locatorDetails) => {
+        await page.exposeFunction('saveLocator', async (locatorData: locatorDetails, replaceIfExists: boolean = false) => {
           console.log('Saving locator:', locatorData);
           try {
+            if (!replaceIfExists) {
+              const existingLocator = await this.locatorService.findLocatorsByContext(session.context);
+              console.log('Existing locator for context:', existingLocator);
+              if (existingLocator) {
+                const duplicateElementIndex = existingLocator.locators.findIndex(loc => loc.locatorName === locatorData.locatorName);
+                console.log('Duplicate locator check:', duplicateElementIndex);
+                if (duplicateElementIndex !== -1) {
+                  return { success: false, message: 'Locator name already exists. Please use a different name.', isDuplicate: true };
+                }
+              }
+            }
             await this.locatorService.addNewLocator(session.context, locatorData);
             return { success: true, message: 'Locator saved successfully!' };
           } catch (error) {
@@ -700,6 +711,210 @@ export class IseService implements OnModuleDestroy {
         infoBox.appendChild(saveButton);
         document.body.appendChild(infoBox);
 
+        // Function to create duplicate confirmation modal
+        function createDuplicateModal(message: string, onReplace: () => void, onRename: () => void, onCancel: () => void) {
+          // Remove any existing modal
+          document.querySelectorAll('.duplicate-modal').forEach(el => el.remove());
+
+          // Create modal overlay
+          const modalOverlay = document.createElement('div');
+          modalOverlay.className = 'duplicate-modal';
+          Object.assign(modalOverlay.style, {
+            position: 'fixed',
+            top: '0',
+            left: '0',
+            width: '100%',
+            height: '100%',
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            zIndex: '20000',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          });
+
+          // Create modal content
+          const modal = document.createElement('div');
+          Object.assign(modal.style, {
+            background: '#ffffff',
+            borderRadius: '8px',
+            padding: '20px',
+            minWidth: '400px',
+            maxWidth: '500px',
+            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)',
+            fontFamily: 'Segoe UI, Roboto, sans-serif'
+          });
+
+          // Modal title
+          const title = document.createElement('h3');
+          title.textContent = 'Duplicate Locator Name';
+          Object.assign(title.style, {
+            margin: '0 0 15px 0',
+            color: '#d73527',
+            fontSize: '18px',
+            fontWeight: 'bold'
+          });
+          modal.appendChild(title);
+
+          // Modal message
+          const messageDiv = document.createElement('div');
+          messageDiv.textContent = message;
+          Object.assign(messageDiv.style, {
+            marginBottom: '20px',
+            color: '#333',
+            fontSize: '14px',
+            lineHeight: '1.5'
+          });
+          modal.appendChild(messageDiv);
+
+          // New name input section
+          const inputSection = document.createElement('div');
+          Object.assign(inputSection.style, {
+            marginBottom: '20px',
+            padding: '15px',
+            backgroundColor: '#f8f9fa',
+            borderRadius: '6px',
+            border: '1px solid #e9ecef'
+          });
+
+          const inputLabel = document.createElement('label');
+          inputLabel.textContent = 'Enter a new locator name:';
+          Object.assign(inputLabel.style, {
+            display: 'block',
+            marginBottom: '8px',
+            fontWeight: 'bold',
+            color: '#495057',
+            fontSize: '13px'
+          });
+          inputSection.appendChild(inputLabel);
+
+          const newNameInput = document.createElement('input');
+          newNameInput.type = 'text';
+          newNameInput.placeholder = 'Enter new locator name';
+          newNameInput.value = (document.getElementById('locatorName') as HTMLInputElement)?.value || '';
+          Object.assign(newNameInput.style, {
+            width: '100%',
+            padding: '8px 12px',
+            border: '1px solid #ced4da',
+            borderRadius: '4px',
+            fontSize: '14px',
+            boxSizing: 'border-box'
+          });
+          inputSection.appendChild(newNameInput);
+
+          modal.appendChild(inputSection);
+
+          // Button container
+          const buttonContainer = document.createElement('div');
+          Object.assign(buttonContainer.style, {
+            display: 'flex',
+            gap: '10px',
+            justifyContent: 'flex-end',
+            flexWrap: 'wrap'
+          });
+
+          // Replace button
+          const replaceBtn = document.createElement('button');
+          replaceBtn.textContent = '🔄 Replace Existing';
+          Object.assign(replaceBtn.style, {
+            padding: '10px 16px',
+            backgroundColor: '#dc3545',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            fontSize: '13px',
+            fontWeight: 'bold'
+          });
+
+          replaceBtn.onmouseover = () => replaceBtn.style.backgroundColor = '#c82333';
+          replaceBtn.onmouseout = () => replaceBtn.style.backgroundColor = '#dc3545';
+
+          replaceBtn.onclick = () => {
+            document.querySelectorAll('.duplicate-modal').forEach(el => el.remove());
+            onReplace();
+          };
+
+          // Save with new name button
+          const renameBtn = document.createElement('button');
+          renameBtn.textContent = '✅ Save with New Name';
+          Object.assign(renameBtn.style, {
+            padding: '10px 16px',
+            backgroundColor: '#28a745',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            fontSize: '13px',
+            fontWeight: 'bold'
+          });
+
+          renameBtn.onmouseover = () => renameBtn.style.backgroundColor = '#218838';
+          renameBtn.onmouseout = () => renameBtn.style.backgroundColor = '#28a745';
+
+          renameBtn.onclick = () => {
+            const newName = newNameInput.value.trim();
+            if (!newName) {
+              newNameInput.style.borderColor = '#dc3545';
+              newNameInput.focus();
+              return;
+            }
+            // Update the original input
+            const originalInput = document.getElementById('locatorName') as HTMLInputElement;
+            if (originalInput) originalInput.value = newName;
+
+            document.querySelectorAll('.duplicate-modal').forEach(el => el.remove());
+            onRename();
+          };
+
+          // Cancel button
+          const cancelBtn = document.createElement('button');
+          cancelBtn.textContent = '❌ Cancel';
+          Object.assign(cancelBtn.style, {
+            padding: '10px 16px',
+            backgroundColor: '#6c757d',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            fontSize: '13px'
+          });
+
+          cancelBtn.onmouseover = () => cancelBtn.style.backgroundColor = '#5a6268';
+          cancelBtn.onmouseout = () => cancelBtn.style.backgroundColor = '#6c757d';
+
+          cancelBtn.onclick = () => {
+            document.querySelectorAll('.duplicate-modal').forEach(el => el.remove());
+            onCancel();
+          };
+
+          buttonContainer.appendChild(replaceBtn);
+          buttonContainer.appendChild(renameBtn);
+          buttonContainer.appendChild(cancelBtn);
+          modal.appendChild(buttonContainer);
+
+          modalOverlay.appendChild(modal);
+          document.body.appendChild(modalOverlay);
+
+          // Focus on input
+          setTimeout(() => newNameInput.focus(), 100);
+
+          // Handle Enter key
+          newNameInput.onkeydown = (e) => {
+            if (e.key === 'Enter') {
+              renameBtn.click();
+            } else if (e.key === 'Escape') {
+              cancelBtn.click();
+            }
+          };
+
+          // Close on overlay click
+          modalOverlay.onclick = (e) => {
+            if (e.target === modalOverlay) {
+              cancelBtn.click();
+            }
+          };
+        }
+
         return new Promise((resolve) => {
           saveButton.addEventListener('click', async () => {
             const locatorNameInput = document.getElementById('locatorName') as HTMLInputElement;
@@ -716,28 +931,73 @@ export class IseService implements OnModuleDestroy {
               if (result.success) {
                 alert('✅ ' + result.message);
                 resolve({ saved: true, data: data });
-              } else {
+                document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+              }
+              else if (result.isDuplicate) {
+                createDuplicateModal(
+                  result.message,
+                  // On Replace
+                  async () => {
+                    try {
+                      const replaceResult = await (window as any).saveLocator(data, true);
+                      if (replaceResult.success) {
+                        // Show success message
+                        const successDiv = document.createElement('div');
+                        successDiv.textContent = '✅ Locator replaced successfully!';
+                        Object.assign(successDiv.style, {
+                          position: 'fixed',
+                          top: '20px',
+                          right: '20px',
+                          backgroundColor: '#28a745',
+                          color: 'white',
+                          padding: '12px 16px',
+                          borderRadius: '6px',
+                          fontSize: '14px',
+                          fontWeight: 'bold',
+                          zIndex: '25000',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
+                        });
+                        document.body.appendChild(successDiv);
+                        setTimeout(() => successDiv.remove(), 3000);
+
+                        resolve({ saved: true, data: data });
+                        document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
+                      } else {
+                        alert('❌ ' + replaceResult.message);
+                        resolve({ saved: false, error: replaceResult.message });
+                      }
+                    } catch (error) {
+                      alert('❌ Error replacing locator: ' + error.message);
+                      resolve({ saved: false, error: error.message });
+                    }
+                  },
+                  // On Rename (save with new name)
+                  () => {
+                    // Trigger save again with the updated name
+                    saveButton.click();
+                  },
+                  // On Cancel
+                  () => {
+                    // Just do nothing, keep the modal open
+                  }
+                );
+              }
+              else {
                 alert('❌ ' + result.message);
                 resolve({ saved: false, error: result.message });
+                document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
               }
             } catch (error) {
               alert('❌ Error: ' + error.message);
               resolve({ saved: false, error: error.message });
+              document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
             }
-            // Clean up UI
-            document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
           });
 
           closeButton.addEventListener('click', () => {
             document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
             resolve({ saved: false, cancelled: true, message: "User cancelled" });
           });
-
-          // Auto-remove after 20 seconds
-          setTimeout(() => {
-            document.querySelectorAll('.highlight-box, .info-box').forEach(el => el.remove());
-            resolve({ saved: false, error: "Timeout", message: "Highlight timed out"});
-          }, 20000);
         });
       }, { x, y });
       console.log("Highlight result:", JSON.stringify(result));
