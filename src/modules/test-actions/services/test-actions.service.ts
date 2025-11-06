@@ -1,0 +1,20 @@
+import { Injectable } from "@nestjs/common";
+import { TestActionDocument, TestActionSchema } from "../schema/test-actions.schema";
+import { InjectModel } from "@nestjs/mongoose/dist/common/mongoose.decorators";
+import { Model } from "mongoose";
+import playwrightActions from "../data/playwright-actions.json";
+import { PlaywrightActionDto, PlaywrightActionDtoInterface } from "../dtos/playwright-action.dto";
+
+@Injectable()
+export class TestActionsService {
+    constructor(@InjectModel(TestActionSchema.name) private testActionModel: Model<TestActionDocument>) { }
+
+    async getAllPlaywrightActions(): Promise<PlaywrightActionDto[]> {
+        return playwrightActions.map(action => ({
+            action: action.action,
+            actionId: action.actionId,
+            description: action.description,
+            parameters: action.parameters?.map(param => param.name) || null
+        }));
+    }
+}

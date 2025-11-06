@@ -5,15 +5,15 @@ import { RedisModule } from './database/redis/redis.module';
 import { UsersModule } from './modules/users/users.module';
 import { IseModule } from './modules/ise/ise.module';
 import { HealthcheckModule } from './modules/healthcheck/healthcheck.module';
+import { TestActionsModule } from './modules/test-actions/test-actions.module';
 
 @Module({
   imports: [
-    // PostgresModule,
     MongoModule,
-    // RedisModule,
     UsersModule,
     HealthcheckModule,
     IseModule,
+    TestActionsModule,
   ],
 })
 export class AppModule {}

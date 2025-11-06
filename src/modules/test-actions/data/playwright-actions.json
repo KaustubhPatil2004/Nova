@@ -1,0 +1,179 @@
+[
+  {
+    "actionType": "Navigation",
+    "action": "Go to URL",
+    "actionId": "NAV_001",
+    "description": "Navigate the browser to a specific URL.",
+    "parameters": [
+      { "name": "url", "type": "string", "required": true, "description": "The web address to visit." }
+    ],
+    "playwrightMethod": "page.goto(url)"
+  },
+  {
+    "actionType": "Navigation",
+    "action": "Reload Page",
+    "actionId": "NAV_002",
+    "description": "Reload the current webpage.",
+    "parameters": null,
+    "playwrightMethod": "page.reload()"
+  },
+  {
+    "actionType": "Mouse",
+    "action": "Click Element",
+    "actionId": "MOU_001",
+    "description": "Simulate a mouse click on the chosen element.",
+    "parameters": null,
+    "playwrightMethod": "page.click(<selector>)"
+  },
+  {
+    "actionType": "Mouse",
+    "action": "Double Click Element",
+    "actionId": "MOU_002",
+    "description": "Perform a double-click on the chosen element.",
+    "parameters": null,
+    "playwrightMethod": "page.dblclick(<selector>)"
+  },
+  {
+    "actionType": "Mouse",
+    "action": "Hover Over Element",
+    "actionId": "MOU_003",
+    "description": "Move the mouse over the chosen element without clicking.",
+    "parameters": null,
+    "playwrightMethod": "page.hover(<selector>)"
+  },
+  {
+    "actionType": "Keyboard",
+    "action": "Press Key",
+    "actionId": "KEY_001",
+    "description": "Press a specific keyboard key.",
+    "parameters": [
+      { "name": "key", "type": "string", "required": true, "description": "The key to press, e.g., 'Enter' or 'ArrowDown'." }
+    ],
+    "playwrightMethod": "page.keyboard.press(key)"
+  },
+  {
+    "actionType": "Keyboard",
+    "action": "Type Text",
+    "actionId": "KEY_002",
+    "description": "Type text into a focused input field.",
+    "parameters": [
+      { "name": "text", "type": "string", "required": true, "description": "Text to type." }
+    ],
+    "playwrightMethod": "page.keyboard.type(text)"
+  },
+  {
+    "actionType": "Form Input",
+    "action": "Fill Input Field",
+    "actionId": "FOR_001",
+    "description": "Fill a text input with the given value.",
+    "parameters": [
+      { "name": "value", "type": "string", "required": true, "description": "The value to enter." }
+    ],
+    "playwrightMethod": "page.fill(<selector>, value)"
+  },
+  {
+    "actionType": "Form Input",
+    "action": "Select Dropdown Option",
+    "actionId": "FOR_002",
+    "description": "Select an option from a dropdown menu.",
+    "parameters": [
+      { "name": "value", "type": "string", "required": true, "description": "The value or label to select." }
+    ],
+    "playwrightMethod": "page.selectOption(<selector>, value)"
+  },
+  {
+    "actionType": "Form Input",
+    "action": "Check Checkbox",
+    "actionId": "FOR_003",
+    "description": "Check a checkbox element.",
+    "parameters": null,
+    "playwrightMethod": "page.check(<selector>)"
+  },
+  {
+    "actionType": "Form Input",
+    "action": "Uncheck Checkbox",
+    "actionId": "FOR_004",
+    "description": "Uncheck a checkbox element if it is selected.",
+    "parameters": null,
+    "playwrightMethod": "page.uncheck(<selector>)"
+  },
+  {
+    "actionType": "Assertions",
+    "action": "Verify Element Visible",
+    "actionId": "ASS_001",
+    "description": "Check if the chosen element is visible on the page.",
+    "parameters": null,
+    "playwrightMethod": "expect(page.locator(<selector>)).toBeVisible()"
+  },
+  {
+    "actionType": "Assertions",
+    "action": "Verify Text Content",
+    "actionId": "ASS_002",
+    "description": "Assert that the chosen element contains specific text.",
+    "parameters": [
+      { "name": "text", "type": "string", "required": true, "description": "Expected text content." }
+    ],
+    "playwrightMethod": "expect(page.locator(<selector>)).toHaveText(text)"
+  },
+  {
+    "actionType": "Assertions",
+    "action": "Verify Page URL",
+    "actionId": "ASS_003",
+    "description": "Assert that the current page URL matches the expected value.",
+    "parameters": [
+      { "name": "url", "type": "string", "required": true, "description": "Expected URL." }
+    ],
+    "playwrightMethod": "expect(page).toHaveURL(url)"
+  },
+  {
+    "actionType": "Assertions",
+    "action": "Verify Page Title",
+    "actionId": "ASS_004",
+    "description": "Assert that the current page title matches the expected text.",
+    "parameters": [
+      { "name": "title", "type": "string", "required": true, "description": "Expected page title." }
+    ],
+    "playwrightMethod": "expect(page).toHaveTitle(title)"
+  },
+  {
+    "actionType": "Wait",
+    "action": "Wait for Element to Appear",
+    "actionId": "WAIT_001",
+    "description": "Pause execution until the chosen element appears.",
+    "parameters": [
+      { "name": "timeout", "type": "number", "required": false, "description": "Maximum wait time in milliseconds (optional)." }
+    ],
+    "playwrightMethod": "page.waitForSelector(<selector>, { timeout })"
+  },
+  {
+    "actionType": "Wait",
+    "action": "Wait for Timeout",
+    "actionId": "WAIT_002",
+    "description": "Pause the test for a specific time duration.",
+    "parameters": [
+      { "name": "duration", "type": "number", "required": true, "description": "Time to wait in milliseconds." }
+    ],
+    "playwrightMethod": "page.waitForTimeout(duration)"
+  },
+  {
+    "actionType": "Screenshot",
+    "action": "Take Page Screenshot",
+    "actionId": "SCR_001",
+    "description": "Capture a screenshot of the entire page.",
+    "parameters": [
+      { "name": "path", "type": "string", "required": true, "description": "Path to save the screenshot file." }
+    ],
+    "playwrightMethod": "page.screenshot({ path })"
+  },
+  {
+    "actionType": "Network",
+    "action": "Wait for Network Response",
+    "actionId": "NET_001",
+    "description": "Wait for a specific network response from a URL or condition.",
+    "parameters": [
+      { "name": "urlOrPredicate", "type": "string|function", "required": true, "description": "The URL or condition to wait for." },
+      { "name": "timeout", "type": "number", "required": false, "description": "Maximum wait time in milliseconds." }
+    ],
+    "playwrightMethod": "page.waitForResponse(urlOrPredicate, { timeout })"
+  }
+]
