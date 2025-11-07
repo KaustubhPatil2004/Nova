@@ -25,6 +25,9 @@ export class TestActionSchema{
     @Prop({type: [PlaywrightStep]})
     steps: PlaywrightStep[];
 
+    @Prop({type:Number})
+    totalSteps: number;
+
     @Prop({default: true})
     isActive: boolean;
 

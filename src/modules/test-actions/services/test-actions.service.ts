@@ -4,6 +4,7 @@ import { InjectModel } from "@nestjs/mongoose/dist/common/mongoose.decorators";
 import { Model } from "mongoose";
 import playwrightActions from "../data/playwright-actions.json";
 import { PlaywrightActionDto, PlaywrightActionDtoInterface } from "../dtos/playwright-action.dto";
+import { TestActionSaveDto } from "../dtos/test-action-save.dto";
 
 @Injectable()
 export class TestActionsService {
@@ -21,5 +22,13 @@ export class TestActionsService {
                 description: param.description,
             })) || null
         }));
+    }
+
+    async saveTestAction(testActionSaveDto: TestActionSaveDto): Promise<any> {
+        const newTestAction = new this.testActionModel(testActionSaveDto);
+        newTestAction.isActive = true;
+        newTestAction.createdBy = "tanmay";
+        newTestAction.modifiedBy = "tanmay";
+        return await newTestAction.save();
     }
 }
