@@ -4,9 +4,9 @@ import { ScreenshotService } from './screenshot.service';
 import { FileUploadService } from './file-upload.service';
 import { BrowserSessionDto } from '../dtos/browser-session.dto';
 import { StreamingSessionEntity } from '../entities/streaming-session.entity';
-import { Locator, Page } from 'playwright';
-import { locatorDetails } from '../schema/locators.schema';
-import { LocatorService } from './locator.service';
+import { Page } from 'playwright';
+import { locatorDetails } from '../../locators/schema/locators.schema';
+import { LocatorService } from '../../locators/services/locator.service';
 
 interface LocatorSaveResult {
   saved: boolean;

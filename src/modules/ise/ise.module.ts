@@ -5,8 +5,8 @@ import { PlaywrightService } from './services/playwright.service';
 import { ScreenshotService } from './services/screenshot.service';
 import { FileUploadService } from './services/file-upload.service';
 import { IseGateway } from './gateway/ise.gateway';
-import { LocatorService } from './services/locator.service';
-import { LocatorSchema, LocatorsSchema } from './schema/locators.schema';
+import { LocatorService } from '../locators/services/locator.service';
+import { LocatorSchema, LocatorsSchema } from '../locators/schema/locators.schema';
 import { MongooseModule } from '@nestjs/mongoose';
 
 @Module({
