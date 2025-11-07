@@ -25,6 +25,15 @@ export class TestActionsService {
     }
 
     async saveTestAction(testActionSaveDto: TestActionSaveDto): Promise<any> {
+        const existingAction = await this.testActionModel.findOne({ actionName: testActionSaveDto.actionName });
+        if (existingAction) {
+            throw {
+                success: false,
+                message: `Context with name "${existingAction.actionName}" already exists`,
+                error: 'Conflict',
+                statusCode: 409
+            };
+        }
         const newTestAction = new this.testActionModel(testActionSaveDto);
         newTestAction.isActive = true;
         newTestAction.createdBy = "tanmay";
