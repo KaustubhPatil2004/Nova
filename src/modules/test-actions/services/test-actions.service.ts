@@ -14,7 +14,12 @@ export class TestActionsService {
             action: action.action,
             actionId: action.actionId,
             description: action.description,
-            parameters: action.parameters?.map(param => param.name) || null
+            parameters: action.parameters?.map(param => ({
+                name: param.name,
+                type: param.type,
+                required: param.required,
+                description: param.description,
+            })) || null
         }));
     }
 }

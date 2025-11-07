@@ -22,7 +22,9 @@
     "action": "Click Element",
     "actionId": "MOU_001",
     "description": "Simulate a mouse click on the chosen element.",
-    "parameters": null,
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to click."}
+    ],
     "playwrightMethod": "page.click(<selector>)"
   },
   {
@@ -30,7 +32,9 @@
     "action": "Double Click Element",
     "actionId": "MOU_002",
     "description": "Perform a double-click on the chosen element.",
-    "parameters": null,
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to double-click."}
+    ],
     "playwrightMethod": "page.dblclick(<selector>)"
   },
   {
@@ -38,7 +42,9 @@
     "action": "Hover Over Element",
     "actionId": "MOU_003",
     "description": "Move the mouse over the chosen element without clicking.",
-    "parameters": null,
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to hover over."}
+    ],
     "playwrightMethod": "page.hover(<selector>)"
   },
   {
@@ -67,6 +73,7 @@
     "actionId": "FOR_001",
     "description": "Fill a text input with the given value.",
     "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the input field to fill."},
       { "name": "value", "type": "string", "required": true, "description": "The value to enter." }
     ],
     "playwrightMethod": "page.fill(<selector>, value)"
@@ -77,6 +84,7 @@
     "actionId": "FOR_002",
     "description": "Select an option from a dropdown menu.",
     "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the dropdown element."},
       { "name": "value", "type": "string", "required": true, "description": "The value or label to select." }
     ],
     "playwrightMethod": "page.selectOption(<selector>, value)"
@@ -86,7 +94,9 @@
     "action": "Check Checkbox",
     "actionId": "FOR_003",
     "description": "Check a checkbox element.",
-    "parameters": null,
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the checkbox element."}
+    ],
     "playwrightMethod": "page.check(<selector>)"
   },
   {
@@ -94,7 +104,9 @@
     "action": "Uncheck Checkbox",
     "actionId": "FOR_004",
     "description": "Uncheck a checkbox element if it is selected.",
-    "parameters": null,
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the checkbox element."}
+    ],
     "playwrightMethod": "page.uncheck(<selector>)"
   },
   {
@@ -102,7 +114,9 @@
     "action": "Verify Element Visible",
     "actionId": "ASS_001",
     "description": "Check if the chosen element is visible on the page.",
-    "parameters": null,
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to verify."}
+    ],
     "playwrightMethod": "expect(page.locator(<selector>)).toBeVisible()"
   },
   {
@@ -111,6 +125,7 @@
     "actionId": "ASS_002",
     "description": "Assert that the chosen element contains specific text.",
     "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to verify."},
       { "name": "text", "type": "string", "required": true, "description": "Expected text content." }
     ],
     "playwrightMethod": "expect(page.locator(<selector>)).toHaveText(text)"
@@ -141,6 +156,7 @@
     "actionId": "WAIT_001",
     "description": "Pause execution until the chosen element appears.",
     "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to wait for."},
       { "name": "timeout", "type": "number", "required": false, "description": "Maximum wait time in milliseconds (optional)." }
     ],
     "playwrightMethod": "page.waitForSelector(<selector>, { timeout })"
