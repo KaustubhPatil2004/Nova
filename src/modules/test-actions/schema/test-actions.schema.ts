@@ -6,6 +6,7 @@ export interface TestActionInterface {
     actionName: string;
     description: string;
     steps: PlaywrightStep[];
+    context: string;
 }
 
 @Schema({collection: "TestAction"})
