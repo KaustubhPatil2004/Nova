@@ -1,0 +1,35 @@
+import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose"
+import { TestActionSchema } from "src/modules/test-actions/schema/test-actions.schema";
+
+@Schema({_id: false})
+export class TestCaseAction{
+    @Prop({type: String})
+    actionId: string;
+    @Prop({type: [String]})
+    parameters?: string[];
+}
+
+export const TestCaseActionSchema = SchemaFactory.createForClass(TestCaseAction);
+
+
+@Schema({ collection: "TestCase" })
+export class TestCaseSchema {
+    @Prop({type: String})
+    testName: string;
+    @Prop({type: String})
+    testId: string;
+    @Prop({type: [TestCaseActionSchema]})
+    actions: TestCaseAction[];
+    @Prop({type: String})
+    createdBy: string;
+    @Prop({type: Date, default: Date.now})
+    createdAt: Date;
+    @Prop({type: String})
+    modifiedBy: string;
+    @Prop({type: Date, default: Date.now})
+    modifiedAt: Date;
+    @Prop({type: String, enum: ['ACTIVE', 'INACTIVE', 'EDITING'], default: 'ACTIVE'})
+    status: string;
+}
+export type TestCaseDocument = TestCaseSchema & Document;
+export const TestCaseModel = SchemaFactory.createForClass(TestCaseSchema);

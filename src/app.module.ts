@@ -6,6 +6,7 @@ import { HealthcheckModule } from './modules/healthcheck/healthcheck.module';
 import { TestActionsModule } from './modules/test-actions/test-actions.module';
 import { LocatorModule } from './modules/locators/locator.module';
 import { ContextModule } from './modules/context/context.module';
+import { TestCaseModule } from './modules/test-case/test-case.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { ContextModule } from './modules/context/context.module';
     TestActionsModule,
     LocatorModule,
     ContextModule,
+    TestCaseModule,
   ],
 })
 export class AppModule {}

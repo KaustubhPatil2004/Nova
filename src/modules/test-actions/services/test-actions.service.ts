@@ -40,4 +40,8 @@ export class TestActionsService {
         newTestAction.modifiedBy = "tanmay";
         return await newTestAction.save();
     }
+
+    async getTestActionById(actionId: string): Promise<TestActionDocument | null> {
+        return this.testActionModel.findOne({ _id: actionId }).exec();
+    }
 }
