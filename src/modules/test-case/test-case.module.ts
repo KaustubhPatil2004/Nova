@@ -1,20 +1,22 @@
 import { Module } from "@nestjs/common";
 import { MongooseModule } from "@nestjs/mongoose";
-import { TestCaseModel, TestCaseSchema } from "./schema/test-case.schema"; // Import your schema
-import { TestCaseController } from "./controller/test-case.controller"; // Import controller
-import { TestCaseService } from "./service/test-case.service"; // Import service
+import { TestCaseModel, TestCaseSchema } from "./schema/test-case.schema"; 
+import { TestCaseController } from "./controller/test-case.controller"; 
+import { TestCaseService } from "./service/test-case.service";
 import { TestActionsService } from "../test-actions/services/test-actions.service";
 import { TestActionSchema } from "../test-actions/schema/test-actions.schema";
+import { TestExecutorModule } from "src/common/test-executor/test-executor.module";
 
 @Module({
     imports: [
         MongooseModule.forFeature([
-            { name: TestCaseSchema.name, schema: TestCaseModel }, // ✅ Use actual schema
-            { name: TestActionSchema.name, schema: TestActionSchema } // ✅ Add TestAction model
+            { name: TestCaseSchema.name, schema: TestCaseModel }, 
+            { name: TestActionSchema.name, schema: TestActionSchema } 
         ]),
+        TestExecutorModule,
     ],
-    controllers: [TestCaseController], // ✅ Add controllers
-    providers: [TestCaseService, TestActionsService], // ✅ Add services
-    exports: [TestCaseService] // ✅ Export if needed by other modules
-}) // ✅ Remove semicolon, add proper module declaration
+    controllers: [TestCaseController],
+    providers: [TestCaseService, TestActionsService], 
+    exports: [TestCaseService]
+})
 export class TestCaseModule { }

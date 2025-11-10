@@ -1,8 +1,8 @@
-import { TestActionInterface } from "src/modules/test-actions/schema/test-actions.schema";
+import { TestCaseAction } from "src/modules/test-case/schema/test-case.schema";
 
 export interface testCaseInterface {
     testId: string;
     testName: string;
     executionId: string|undefined|null;
-    actions: TestActionInterface[];
+    actions: TestCaseAction[];
 }

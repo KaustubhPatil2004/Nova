@@ -17,3 +17,13 @@ export class PlaywrightActionNotFoundError extends Error {
         this.testCase = testCase;
     }
 }
+
+export class TestActionNotFoundError extends Error {
+    actionId:string
+    testCase: string;
+    constructor(message: string, actionId: string, testCase: string) {
+        super(message);
+        this.actionId = actionId;
+        this.testCase = testCase;
+    }
+}

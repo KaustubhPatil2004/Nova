@@ -12,5 +12,6 @@ import { TestAction, TestActionSchema } from "./schema/test-actions.schema";
     ],
     controllers: [TestActionsController],
     providers: [TestActionsService],
+    exports: [TestActionsService]
 })
 export class TestActionsModule {}
