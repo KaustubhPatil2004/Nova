@@ -165,7 +165,7 @@ export class IseService implements OnModuleDestroy {
           await page.mouse.move(eventData.x, eventData.y);
           break;
         case 'keydown':
-          await page.keyboard.press(eventData.key);
+          await this.handleKeyDownEvent(page, eventData);
           break;
         case 'scroll':
           await page.mouse.wheel(eventData.deltaX || 0, eventData.deltaY || 0);
@@ -199,6 +199,52 @@ export class IseService implements OnModuleDestroy {
       return null;
     } catch (error) {
       console.error(`Error handling browser event for session ${sessionId}:`, error);
+    }
+  }
+
+  async handleKeyDownEvent(page: Page, eventData: any): Promise<void> {
+    try {
+      const locatorInput = page.locator('#locatorName');
+      const isVisible = await locatorInput.isVisible().catch(() => false);
+
+      if (isVisible) {
+        if (eventData.key.length === 1) {
+          const existingText = await locatorInput.inputValue();
+          const newText = `${existingText}${eventData.key}`;
+          await locatorInput.fill(newText);
+        } else {
+          switch (eventData.key) {
+            case 'Backspace':
+              const currentValue = await locatorInput.inputValue();
+              if (currentValue.length > 1) {
+                await locatorInput.fill(currentValue.slice(0, -1));
+              } else {
+                await page.evaluate(() => {
+                  (document.getElementById('locatorName') as HTMLInputElement).value = '';
+                });
+              }
+              break;
+
+            case 'Space':
+              const existingText = await locatorInput.inputValue();
+              await locatorInput.fill(`${existingText} `);
+              break;
+
+            case 'Delete':
+              await locatorInput.fill('');
+              break;
+
+            default:
+              break;
+          }
+        }
+
+      } else {
+        await page.keyboard.press(eventData.key);
+      }
+
+    } catch (error) {
+      console.error("❌ Error:", error);
     }
   }
 
