@@ -19,6 +19,9 @@ import { Browser, BrowserContext, chromium, Page } from "playwright";
 import { ActionUtils } from "../utils/action.utils";
 import { ExecutorConfig } from "../interfaces/executor.interface";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
+import { AssertionUtils } from "../utils/assertion.utils";
+import { WaitUtils } from "../utils/wait.utils";
+import { ScreenshotUtils } from "../utils/screenshot.utils";
 
 
 @Injectable()
@@ -28,6 +31,9 @@ export class BaseExecutor {
     private contexts: BrowserContext;
     private pages: Page;
     private actionUtils: ActionUtils;
+    private assertionUtils: AssertionUtils;
+    private waitUtils: WaitUtils;
+    private screenshotUtils: ScreenshotUtils;
 
     constructor(
         private readonly testCase: testCaseInterface,
@@ -45,7 +51,12 @@ export class BaseExecutor {
         };
         this.testCase.executionId = this.testCase.executionId || `tx-${this.testCase.testName}-exec-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
         const page: Page = await this.initializeBrowser(executorConfig, this.testCase.executionId);
+
         this.actionUtils = new ActionUtils();
+        this.assertionUtils = new AssertionUtils();
+        this.waitUtils = new WaitUtils();
+        this.screenshotUtils = new ScreenshotUtils();
+
         for (const actionDetails of this.testCase.actions) {
             // Get action details from TestActionsService
             const action = await this.testActionService.getTestActionById(actionDetails.actionId);
@@ -64,20 +75,72 @@ export class BaseExecutor {
 
     async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument): Promise<any> {
         const playwrightAction = step.action.toLowerCase();
+        const actionId = step.actionId;
         const locatorName = step.parameters?.locator;
         const url = step.parameters?.url;
         const value = step.parameters?.value;
+        const key = step.parameters?.key;
+        const text = step.parameters?.text;
+        const title = step.parameters?.title;
+        const timeout = step.parameters?.timeout;
+        const duration = step.parameters?.duration;
+        const apiEndPoint = step.parameters?.api;
 
         try {
-            switch (playwrightAction) {
-                case 'go to url':
+            switch (actionId) {
+                case 'NAV_001': // Navigate to URL
                     await page.goto(url);
                     break;
-                case 'fill input field':
+                case 'NAV_002': // Reload Page
+                    await page.reload();
+                    break;
+                case 'MOU_001': // Click Element
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.click);
+                    break;
+                case 'MOU_002': // Double Click Element
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.doubleClick);
+                    break;
+                case 'MOU_003': // Hover Over Element
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.hover);
+                    break;
+                case 'KEY_001': // Press Key
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.pressKey, key);
+                    break;
+                case 'FOR_001': // Fill a text input with the given value.
                     await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.fill, value);
                     break;
-                case 'click element':
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.click);
+                case 'FOR_002': // Select option(s) in a dropdown.
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.selectOption, value);
+                    break;  
+                case 'FOR_003': // Check a checkbox or radio button.
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.check);
+                    break;
+                case 'FOR_004': // Uncheck a checkbox.
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.uncheck);
+                    break;
+                case 'ASSERT_001': // Check if the chosen element is visible on the page.  
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.assertionUtils.assertVisible);
+                    break;
+                case 'ASSERT_002': // Assert if the chosen element contains specific text.
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.assertionUtils.assertText, text);
+                    break;
+                case 'ASSERT_003': // Assert the current page URL.
+                    await this.assertionUtils.assertURL(page, url);
+                    break;
+                case 'ASSERT_004': // Assert the page title.
+                    await this.assertionUtils.assertTitle(page, title);
+                    break;
+                case 'WAIT_001': // Wait for Element to Appear
+                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.waitUtils.waitForElement, timeout);
+                    break;
+                case 'WAIT_002': // Wait for a specific duration
+                    await this.waitUtils.waitForDuration(page,parseInt(duration));
+                    break;
+                case 'WAIT_003': // Wait for API Response
+                    await this.waitUtils.waitForApiResponse(page,apiEndPoint);
+                    break;
+                case 'SCR_001': // Take Page Screenshot
+                    await this.screenshotUtils.takeScreenshot(page, this.testCase.executionId, step.stepOrder);
                     break;
                 default:
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action, this.testCase.testName);
