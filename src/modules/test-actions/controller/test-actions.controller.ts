@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Get, NotFoundException, Post } from "@nestjs/common";
+import { Body, ConflictException, Controller, Get, NotFoundException, Param, Post } from "@nestjs/common";
 import { TestActionsService } from "../services/test-actions.service";
 import { TestActionSaveDto } from "../dtos/test-action-save.dto";
 import { TestActionCreateDto } from "../dtos/test-action-create.dto";
@@ -39,7 +39,7 @@ export class TestActionsController {
     }
 
     @Post("update/:actionId")
-    async updateTestAction(@Body() testActionUpdateDto: TestActionUpdateDto) {
+    async updateTestAction(@Body() testActionUpdateDto: TestActionUpdateDto, @Param("actionId") actionId: string) {
         try {
             return await this.testActionsService.updateTestAction(testActionUpdateDto.id, testActionUpdateDto);
         } catch (error) {
@@ -62,4 +62,16 @@ export class TestActionsController {
         };
     }
 
+    @Get(":actionId")
+    async getTestActionById(@Param("actionId") actionId: string) {
+        const action = await this.testActionsService.getTestActionById(actionId);
+        if (!action) {
+            throw new NotFoundException(`Action with id "${actionId}" not found`);
+        }
+        return {
+            success: true,
+            message: "Test action retrieved successfully",
+            data: action
+        };
+    }
 }
