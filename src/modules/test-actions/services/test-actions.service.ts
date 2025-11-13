@@ -36,7 +36,7 @@ export class TestActionsService {
         if (existingAction) {
             throw {
                 success: false,
-                message: `Context with name "${existingAction.actionName}" already exists`,
+                message: `Action with name "${existingAction.actionName}" already exists`,
                 error: 'Conflict',
                 statusCode: 409
             };
@@ -53,20 +53,20 @@ export class TestActionsService {
     }
 
     async createTestAction(testActionCreateDto: TestActionCreateDto): Promise<{ id: string }> {
-         const existingAction = await this.testActionModel.findOne({ actionName: testActionCreateDto.actionName });
+        const existingAction = await this.testActionModel.findOne({ actionName: testActionCreateDto.actionName });
         if (existingAction) {
             throw {
                 success: false,
-                message: `Context with name "${existingAction.actionName}" already exists`,
+                message: `Action with name "${existingAction.actionName}" already exists`,
                 error: 'Conflict',
                 statusCode: 409
             };
         }
-        const savedContext =  await this.contextService.getContextByName(testActionCreateDto.context);
-        if(!savedContext) {
+        const savedContext = await this.contextService.getContextByName(testActionCreateDto.context);
+        if (!savedContext) {
             throw {
                 success: false,
-                message: `Context with name "${testActionCreateDto.context}" does not exist`,
+                message: `Action with name "${testActionCreateDto.context}" does not exist`,
                 error: 'Not Found',
                 statusCode: 404
             };
@@ -80,8 +80,8 @@ export class TestActionsService {
     }
 
     async updateTestAction(actionId: string, updateData: TestActionUpdateDto): Promise<TestActionDocument | null> {
-        const savedContext =  await this.contextService.getContextByName(updateData.context);
-        if(!savedContext) {
+        const savedContext = await this.contextService.getContextByName(updateData.context);
+        if (!savedContext) {
             throw {
                 success: false,
                 message: `Context with name "${updateData.context}" does not exist`,
@@ -89,8 +89,8 @@ export class TestActionsService {
                 statusCode: 404
             };
         }
-        const existingAction = await this.testActionModel.findOne({ actionName: updateData.actionName});
-        if(existingAction && existingAction._id.toString() !== actionId) {
+        const existingAction = await this.testActionModel.findOne({ actionName: updateData.actionName });
+        if (existingAction && existingAction._id.toString() !== actionId) {
             throw {
                 success: false,
                 message: `Test Action with name "${updateData.actionName}" already exists`,
@@ -104,4 +104,21 @@ export class TestActionsService {
         newTestAction.modifiedBy = "tanmay";
         return this.testActionModel.findByIdAndUpdate(actionId, newTestAction, { new: true }).exec();
     }
+
+    async getAllTestActions(): Promise<TestActionDocument[]> {
+        return this.testActionModel
+            .find()
+            .select({
+                _id: 1,
+                context: 1,
+                actionName: 1,
+                description: 1,
+                isActive: 1,
+                parameters: 1,
+                createdAt: 1,
+                modifiedAt: 1
+            })
+            .exec();
+    }
+
 }

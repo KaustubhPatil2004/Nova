@@ -52,4 +52,14 @@ export class TestActionsController {
         }
     }
 
+    @Get("all")
+    async getAllActions(){
+        const data = await this.testActionsService.getAllTestActions();
+        return {
+            success: true,
+            message: "Test actions retrieved successfully",
+            data: data
+        };
+    }
+
 }
