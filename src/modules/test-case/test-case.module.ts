@@ -6,6 +6,7 @@ import { TestCaseService } from "./service/test-case.service";
 import { TestActionsService } from "../test-actions/services/test-actions.service";
 import { TestActionSchema } from "../test-actions/schema/test-actions.schema";
 import { TestExecutorModule } from "src/common/test-executor/test-executor.module";
+import { ContextModule } from "../context/context.module";
 
 @Module({
     imports: [
@@ -14,6 +15,7 @@ import { TestExecutorModule } from "src/common/test-executor/test-executor.modul
             { name: TestActionSchema.name, schema: TestActionSchema } 
         ]),
         TestExecutorModule,
+        ContextModule
     ],
     controllers: [TestCaseController],
     providers: [TestCaseService, TestActionsService], 

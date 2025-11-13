@@ -30,4 +30,8 @@ export class ContextService {
             .exec();
     }
 
+    async getContextByName(name: string): Promise<ContextDocument | null> {
+        return this.contextModel.findOne({ name: name }).exec();
+    }
+
 }

@@ -5,10 +5,17 @@ import { Model } from "mongoose";
 import playwrightActions from "../data/playwright-actions.json";
 import { PlaywrightActionDto, PlaywrightActionDtoInterface } from "../dtos/playwright-action.dto";
 import { TestActionSaveDto } from "../dtos/test-action-save.dto";
+import { ObjectId } from "typeorm";
+import { TestActionCreateDto } from "../dtos/test-action-create.dto";
+import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
+import { ContextService } from "src/modules/context/services/context.service";
 
 @Injectable()
 export class TestActionsService {
-    constructor(@InjectModel(TestActionSchema.name) private testActionModel: Model<TestActionDocument>) { }
+    constructor(
+        @InjectModel(TestActionSchema.name) private testActionModel: Model<TestActionDocument>,
+        private readonly contextService: ContextService
+    ) { }
 
     async getAllPlaywrightActions(): Promise<PlaywrightActionDto[]> {
         return playwrightActions.map(action => ({
@@ -43,5 +50,58 @@ export class TestActionsService {
 
     async getTestActionById(actionId: string): Promise<TestActionDocument | null> {
         return this.testActionModel.findOne({ _id: actionId }).exec();
+    }
+
+    async createTestAction(testActionCreateDto: TestActionCreateDto): Promise<{ id: string }> {
+         const existingAction = await this.testActionModel.findOne({ actionName: testActionCreateDto.actionName });
+        if (existingAction) {
+            throw {
+                success: false,
+                message: `Context with name "${existingAction.actionName}" already exists`,
+                error: 'Conflict',
+                statusCode: 409
+            };
+        }
+        const savedContext =  await this.contextService.getContextByName(testActionCreateDto.context);
+        if(!savedContext) {
+            throw {
+                success: false,
+                message: `Context with name "${testActionCreateDto.context}" does not exist`,
+                error: 'Not Found',
+                statusCode: 404
+            };
+        }
+        const newTestAction = new this.testActionModel(testActionCreateDto);
+        newTestAction.isActive = true;
+        newTestAction.createdBy = "tanmay";
+        newTestAction.modifiedBy = "tanmay";
+        const savedAction = await newTestAction.save();
+        return { id: `${savedAction._id}` };
+    }
+
+    async updateTestAction(actionId: string, updateData: TestActionUpdateDto): Promise<TestActionDocument | null> {
+        const savedContext =  await this.contextService.getContextByName(updateData.context);
+        if(!savedContext) {
+            throw {
+                success: false,
+                message: `Context with name "${updateData.context}" does not exist`,
+                error: 'Not Found',
+                statusCode: 404
+            };
+        }
+        const existingAction = await this.testActionModel.findOne({ actionName: updateData.actionName});
+        if(existingAction && existingAction._id.toString() !== actionId) {
+            throw {
+                success: false,
+                message: `Test Action with name "${updateData.actionName}" already exists`,
+                error: 'Conflict',
+                statusCode: 409
+            };
+        }
+        const newTestAction: any = updateData;
+        newTestAction.isActive = true;
+        newTestAction.createdBy = "tanmay";
+        newTestAction.modifiedBy = "tanmay";
+        return this.testActionModel.findByIdAndUpdate(actionId, newTestAction, { new: true }).exec();
     }
 }
