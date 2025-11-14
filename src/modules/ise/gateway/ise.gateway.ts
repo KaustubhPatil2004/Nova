@@ -52,43 +52,54 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const userId = this.generateUserId();
 
     // Create new browser session with config
-    const sessionId = await this.iseService.createUserSession(userId, sessionConfig);
+    try {
+      const sessionId = await this.iseService.createUserSession(userId, sessionConfig);
+      if (!sessionId) return;
 
-    // Initialize client session with unique session ID
-    const clientSession = {
-      sessionId, // ✅ Each client has unique session
-      userId,
-      frameRate: 15,
-      quality: 80,
-      connectionQuality: 'good' as const,
-      consecutiveSlowFrames: 0,
-      interval: null,
-      lastFrameTime: 0,
-    };
+      // Initialize client session with unique session ID
+      const clientSession = {
+        sessionId, // ✅ Each client has unique session
+        userId,
+        frameRate: 15,
+        quality: 80,
+        connectionQuality: 'good' as const,
+        consecutiveSlowFrames: 0,
+        interval: null,
+        lastFrameTime: 0,
+      };
 
-    this.clientSessions.set(client, clientSession);
+      this.clientSessions.set(client, clientSession);
 
-    // Send session info to client
-    this.sendMessage(client, {
-      type: 'sessionCreated',
-      sessionId: sessionId,
-      userId: userId,
-      config: sessionConfig
-    });
-
-    // Start screenshot streaming for this specific session
-    this.startScreenshotStream(client, clientSession);
-
-    // Setup file chooser handler for this user's page
-    const page = this.iseService.getPageBySessionId(sessionId);
-    if (page) {
-      this.fileUploadService.setupFileChooserHandler(page, () => {
-        this.sendMessage(client, {
-          type: 'fileUploadRequest',
-          message: 'Please select a file to upload',
-        });
+      // Send session info to client
+      this.sendMessage(client, {
+        type: 'sessionCreated',
+        sessionId: sessionId,
+        userId: userId,
+        config: sessionConfig
       });
-    }
+
+      // Start screenshot streaming for this specific session
+      this.startScreenshotStream(client, clientSession);
+
+      // Setup file chooser handler for this user's page
+      const page = this.iseService.getPageBySessionId(sessionId);
+      if (page) {
+        this.fileUploadService.setupFileChooserHandler(page, () => {
+          this.sendMessage(client, {
+            type: 'fileUploadRequest',
+            message: 'Please select a file to upload',
+          });
+        });
+      }
+    } catch (error) {
+      console.error('Error creating user session:', error);
+      this.sendMessage(client, {
+        type: 'error',
+        message: 'Failed to create browser session. Please try again later.',
+      });
+      client.close();
+      return;
+    };
   }
 
   async handleDisconnect(client: WebSocket) {
@@ -194,7 +205,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       // Handle other browser events for this specific session
       const responseMessage = await this.iseService.handleBrowserEvent(session.sessionId, data);
-      if(responseMessage) {
+      if (responseMessage) {
         this.sendMessage(client, responseMessage);
       }
     } catch (error) {

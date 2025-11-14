@@ -4,7 +4,7 @@ import { ScreenshotService } from './screenshot.service';
 import { FileUploadService } from './file-upload.service';
 import { BrowserSessionDto } from '../dtos/browser-session.dto';
 import { StreamingSessionEntity } from '../entities/streaming-session.entity';
-import { Page } from 'playwright';
+import { Locator, Page } from 'playwright';
 import { locatorDetails } from '../../locators/schema/locators.schema';
 import { LocatorService } from '../../locators/services/locator.service';
 
@@ -50,6 +50,8 @@ export class IseService implements OnModuleDestroy {
       url,
       width,
       height,
+    }).catch((error) => {
+      return Promise.reject(error);
     });
 
     // Create session entity for this specific user
@@ -83,7 +85,9 @@ export class IseService implements OnModuleDestroy {
 
   // Start browser session (legacy method - now creates session)
   async startBrowserSession(sessionDto: BrowserSessionDto): Promise<{ width: number; height: number; sessionId: string }> {
-    const sessionId = await this.createUserSession(undefined, sessionDto);
+    const sessionId = await this.createUserSession(undefined, sessionDto).catch((error) => {
+      throw new Error(`Failed to start browser session: ${error}`)
+    });
     const { width = 1280, height = 800 } = sessionDto;
     return { width, height, sessionId };
   }
@@ -208,43 +212,51 @@ export class IseService implements OnModuleDestroy {
       const isVisible = await locatorInput.isVisible().catch(() => false);
 
       if (isVisible) {
-        if (eventData.key.length === 1) {
-          const existingText = await locatorInput.inputValue();
-          const newText = `${existingText}${eventData.key}`;
-          await locatorInput.fill(newText);
-        } else {
-          switch (eventData.key) {
-            case 'Backspace':
-              const currentValue = await locatorInput.inputValue();
-              if (currentValue.length > 1) {
-                await locatorInput.fill(currentValue.slice(0, -1));
-              } else {
-                await page.evaluate(() => {
-                  (document.getElementById('locatorName') as HTMLInputElement).value = '';
-                });
-              }
-              break;
-
-            case 'Space':
-              const existingText = await locatorInput.inputValue();
-              await locatorInput.fill(`${existingText} `);
-              break;
-
-            case 'Delete':
-              await locatorInput.fill('');
-              break;
-
-            default:
-              break;
-          }
-        }
-
+        const renameLocator = page.locator('#renameInputSection');
+        if(await renameLocator.isVisible().catch(() => false))
+          await this.checkAndUpdatePopupInput(page, renameLocator, eventData);
+        else
+          await this.checkAndUpdatePopupInput(page, locatorInput, eventData);
       } else {
         await page.keyboard.press(eventData.key);
       }
 
     } catch (error) {
       console.error("❌ Error:", error);
+    }
+  }
+
+  async checkAndUpdatePopupInput(page: Page, locatorInput: Locator, eventData: any): Promise<void> {
+    if (eventData.key.length === 1) {
+      const existingText = await locatorInput.inputValue();
+      const newText = `${existingText}${eventData.key}`;
+      await locatorInput.fill(newText);
+    } 
+    else {
+      switch (eventData.key) {
+        case 'Backspace':
+          const currentValue = await locatorInput.inputValue();
+          if (currentValue.length > 1) {
+            await locatorInput.fill(currentValue.slice(0, -1));
+          } else {
+            await page.evaluate(() => {
+              (document.getElementById('locatorName') as HTMLInputElement).value = '';
+            });
+          }
+          break;
+
+        case 'Space':
+          const existingText = await locatorInput.inputValue();
+          await locatorInput.fill(`${existingText} `);
+          break;
+
+        case 'Delete':
+          await locatorInput.fill('');
+          break;
+
+        default:
+          break;
+      }
     }
   }
 
@@ -837,6 +849,7 @@ export class IseService implements OnModuleDestroy {
           newNameInput.type = 'text';
           newNameInput.placeholder = 'Enter new locator name';
           newNameInput.value = (document.getElementById('locatorName') as HTMLInputElement)?.value || '';
+          newNameInput.id = 'renameInputSection';
           Object.assign(newNameInput.style, {
             width: '100%',
             padding: '8px 12px',

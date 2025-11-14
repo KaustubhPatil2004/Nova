@@ -17,8 +17,8 @@ export class PlaywrightService {
 
     // Launch browser if not already running
     if (!this.browser) {
-      this.browser = await chromium.launch({ 
-        headless: true,
+      this.browser = await chromium.launch({
+        headless: false,
         args: ['--no-sandbox', '--disable-setuid-sandbox'] // Better for multi-user environments
       });
     }
@@ -37,11 +37,19 @@ export class PlaywrightService {
 
     // Create new page in this isolated context
     const page = await context.newPage();
-    
+
     // Set page properties for tracking
     (page as any)._contextId = contextId;
-    
-    await page.goto(url);
+
+    try {
+      await page.goto(url);
+    } catch (error) {
+      console.error('Error navigating to URL:', error);
+      await page.close();
+      await context.close();
+      this.contexts.delete(contextId);
+      return Promise.reject('Failed to navigate to the specified URL.');
+    }
 
     return page;
   }
@@ -51,10 +59,10 @@ export class PlaywrightService {
       if (page && !page.isClosed()) {
         // Get the context ID from the page
         const contextId = (page as any)._contextId;
-        
+
         // Close the page
         await page.close();
-        
+
         // Close and remove the associated context
         if (contextId && this.contexts.has(contextId)) {
           const context = this.contexts.get(contextId);
