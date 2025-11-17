@@ -1,8 +1,8 @@
-# ACCELQ Backend Project Documentation
+# NOVA Backend Project Documentation
 
 ## 📋 **Project Overview**
 
-The ACCELQ Backend is a comprehensive test automation platform built with NestJS, providing real-time browser interaction, test case management, and automated test execution capabilities. The system enables users to create locators, build test actions, compose test cases, and execute them with full browser automation.
+The NOVA Backend is a comprehensive test automation platform built with NestJS, providing real-time browser interaction, test case management, and automated test execution capabilities. The system enables users to create locators, build test actions, compose test cases, and execute them with full browser automation.
 
 ## 🏗️ **System Architecture**
 
@@ -602,10 +602,10 @@ async function executeTest(testCaseId: string) {
 ### **Environment Variables**
 ```env
 # Database Configuration
-MONGO_URI=mongodb://localhost:27017/accelq
+MONGO_URI=mongodb://localhost:27017/NOVA
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
-POSTGRES_DB=accelq
+POSTGRES_DB=NOVA
 REDIS_HOST=localhost
 REDIS_PORT=6379
 
@@ -630,14 +630,14 @@ services:
     ports:
       - "27017:27017"
     environment:
-      MONGO_INITDB_DATABASE: accelq
+      MONGO_INITDB_DATABASE: NOVA
     
   postgres:
     image: postgres:13
     ports:
       - "5432:5432"
     environment:
-      POSTGRES_DB: accelq
+      POSTGRES_DB: NOVA
       POSTGRES_USER: devuser
       POSTGRES_PASSWORD: devpass
     
@@ -756,7 +756,7 @@ async onModuleDestroy() {
 ```typescript
 // MongoDB Connection Timeout
 // Check: Connection string, network accessibility, auth credentials
-MONGO_URI=mongodb://username:password@localhost:27017/accelq?authSource=admin
+MONGO_URI=mongodb://username:password@localhost:27017/NOVA?authSource=admin
 
 // Mongoose connection with retry logic
 mongoose.connect(mongoUri, {
@@ -1142,27 +1142,27 @@ CMD ["npm", "run", "start:prod"]
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: accelq-backend
+  name: NOVA-backend
 spec:
   replicas: 3
   selector:
     matchLabels:
-      app: accelq-backend
+      app: NOVA-backend
   template:
     metadata:
       labels:
-        app: accelq-backend
+        app: NOVA-backend
     spec:
       containers:
-      - name: accelq-backend
-        image: accelq/backend:latest
+      - name: NOVA-backend
+        image: NOVA/backend:latest
         ports:
         - containerPort: 3000
         env:
         - name: MONGO_URI
           valueFrom:
             secretKeyRef:
-              name: accelq-secrets
+              name: NOVA-secrets
               key: mongo-uri
         - name: REDIS_HOST
           value: "redis-service"
@@ -1190,7 +1190,7 @@ spec:
 ### **CI/CD Pipeline**
 ```yaml
 # .github/workflows/deploy.yml
-name: Deploy ACCELQ Backend
+name: Deploy NOVA Backend
 
 on:
   push:
@@ -1214,11 +1214,11 @@ jobs:
     steps:
       - uses: actions/checkout@v3
       - name: Build Docker image
-        run: docker build -t accelq/backend:${{ github.sha }} .
+        run: docker build -t NOVA/backend:${{ github.sha }} .
       - name: Deploy to staging
         run: |
-          kubectl set image deployment/accelq-backend \
-            accelq-backend=accelq/backend:${{ github.sha }}
+          kubectl set image deployment/NOVA-backend \
+            NOVA-backend=NOVA/backend:${{ github.sha }}
 ```
 
 ## 📚 **Technology Stack & Dependencies**
@@ -1300,7 +1300,7 @@ export class TestCaseV2Controller {
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 
 const config = new DocumentBuilder()
-  .setTitle('ACCELQ Backend API')
+  .setTitle('NOVA Backend API')
   .setDescription('Comprehensive test automation platform API')
   .setVersion('1.0')
   .addTag('Context', 'Test context management')
@@ -1373,6 +1373,6 @@ SwaggerModule.setup('api-docs', app, document);
 
 **Last Updated:** November 11, 2025  
 **Version:** 1.0.0  
-**Project:** ACCELQ Backend Test Automation Platform  
-**Maintainer:** ACCELQ Development Team  
+**Project:** NOVA No-Code Visual Automation  
+**Maintainer:** NOVA Development Team  
 **License:** UNLICENSED

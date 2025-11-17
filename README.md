@@ -1,4 +1,4 @@
-# ACCELQ Backend
+# NOVA Backend
 
 A robust NestJS backend application with PostgreSQL, MongoDB, and Redis integration.
 
@@ -72,7 +72,7 @@ POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
 
 # MongoDB
-MONGO_URI=mongodb://localhost:27017/accelq
+MONGO_URI=mongodb://localhost:27017/NOVA
 
 # Redis
 REDIS_HOST=localhost
