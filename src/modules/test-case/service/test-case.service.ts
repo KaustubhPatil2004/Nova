@@ -24,4 +24,8 @@ export class TestCaseService {
     async getTestCaseById(id: string): Promise<TestCaseDocument | null> {
         return await this.testCaseModel.findById(id).exec();
     }
+
+    async getAllTestCases(): Promise<TestCaseDocument[]> {
+        return await this.testCaseModel.find().exec();
+    }
 }

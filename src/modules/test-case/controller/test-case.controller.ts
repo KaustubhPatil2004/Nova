@@ -13,15 +13,17 @@ export class TestCaseController {
         private readonly testExecutorService: TestExecutorService
     ) { }
 
+    @Get("all")
+    async getAllTestCases(): Promise<any> {
+        const response = await this.testCaseService.getAllTestCases();
+        return response;
+    }
+
     @Post("create")
     async createTestCase(@Body() createTestCaseDto: CreateTestCaseDto): Promise<any> {
         const testCase: TestCaseSchema = new TestCaseSchema();
         testCase.testName = createTestCaseDto.testName;
         testCase.actions = createTestCaseDto.actions;
-        console.log("Test Case to be created:", JSON.stringify(testCase));
-        console.log("Actions in Test Case:", JSON.stringify(testCase.actions));
-
-
         return await this.testCaseService.createTestCase(testCase);
     }
 
