@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post } from "@nestjs/common";
 import { TestCaseService } from "../service/test-case.service";
 import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestActionDocument } from "src/modules/test-actions/schema/test-actions.schema";
@@ -33,6 +33,7 @@ export class TestCaseController {
     }
 
     @Post(":testId/execute")
+    @HttpCode(200)
     async executeTestCase(@Param('testId') testId: string, @Body() executionOptions?: any): Promise<any> {
         try {
             console.log(`🚀 Controller: Executing test case ${testId}`);
@@ -85,6 +86,33 @@ export class TestCaseController {
 
         } catch (error) {
             console.error('❌ Controller: Execution error:', error);
+            return {
+                success: false,
+                message: error.message,
+                error: process.env.NODE_ENV === 'development' ? error.stack : undefined
+            };
+        }
+    }
+
+    @Post(":testId/abort")
+    @HttpCode(200)
+    async abortTestCaseExecution(@Param('testId') testId: string): Promise<any> {
+        try {
+            console.log(`🚀 Controller: Aborting execution for test case ${testId}`)
+            const result = await this.testCaseService.abortTestCaseExecution(testId)
+            if (result) {
+                return {
+                    success: true,
+                    message: 'Test case execution aborted successfully'
+                    };
+            } else {
+                return {
+                    success: false,
+                    message: 'Failed to abort test case execution'
+                };
+            }
+        } catch (error) {
+            console.error('❌ Controller: Abort execution error:', error);
             return {
                 success: false,
                 message: error.message,

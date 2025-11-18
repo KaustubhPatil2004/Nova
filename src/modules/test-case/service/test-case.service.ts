@@ -44,7 +44,17 @@ export class TestCaseService {
         console.log(`🚀 Service: Initiating execution for test case: ${testCaseForExecution.testId}`);
         await this.updateTestCaseById(testCaseForExecution.testId, { status: 'IN_PROGRESS' });
         const response = await this.testExecutorService.executeTestCase(testCaseForExecution);
+        console.log(`🚀 Service: Execution completed for test case: ${testCaseForExecution.testId} with status: ${response.status}`);
         await this.testExecutionLogService.createLog(response);
+        console.log(`🚀 Service: Log created for test case: ${testCaseForExecution.testId}`);
         await this.updateTestCaseById(testCaseForExecution.testId,{ status: 'ACTIVE', lastRunAt: new Date(), lastRunStatus: response.status } );
+        console.log(`🚀 Service: Test case updated post execution: ${testCaseForExecution.testId}`);
+        this.testExecutorService.deleteTestCaseExecutionRecord(testCaseForExecution.testId);
+    }
+
+    async abortTestCaseExecution(testCaseId: string): Promise<boolean> {
+        const result = await this.testExecutorService.abortTestCaseExecution(testCaseId);
+        await this.updateTestCaseById(testCaseId, { status: 'ACTIVE' });
+        return result;
     }
 }

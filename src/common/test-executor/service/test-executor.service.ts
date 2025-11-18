@@ -7,6 +7,7 @@ import { TestExecutionLog, TestExecutionLogDocument } from 'src/modules/test-cas
 
 @Injectable()
 export class TestExecutorService {
+    private runningExecutions: Map<string, BaseExecutor> = new Map();
     constructor(
         private readonly locatorService: LocatorService,
         private readonly testActionService: TestActionsService
@@ -24,7 +25,7 @@ export class TestExecutorService {
                 this.locatorService,
                 this.testActionService
             );
-
+            this.runningExecutions.set(testCase.testId, executor);
             // Execute the test case
             const result = await executor.executeTestCase();
             const executionCompletedAt = new Date();
@@ -41,7 +42,7 @@ export class TestExecutorService {
                     executionCompletedAt: executionCompletedAt
 
                 };
-            }else{
+            } else {
                 executionLog = {
                     executionId: testCase.executionId,
                     status: 'FAILED',
@@ -71,5 +72,25 @@ export class TestExecutorService {
             };
         }
         return executionLog;
+    }
+
+    async abortTestCaseExecution(testCaseId: string): Promise<boolean> {
+        const executor = this.runningExecutions.get(testCaseId);
+        if (executor) {
+            try {
+                await executor.abortExecution();
+                return true;
+            } catch (error) {
+                console.error(`Error aborting execution for test case ${testCaseId}:`, error);
+                return false;
+            } finally {
+                this.runningExecutions.delete(testCaseId);
+            }
+        }
+        return false;
+    }
+
+    async deleteTestCaseExecutionRecord(testCaseId: string): Promise<void> {
+        this.runningExecutions.delete(testCaseId);
     }
 }

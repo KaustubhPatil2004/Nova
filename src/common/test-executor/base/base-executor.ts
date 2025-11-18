@@ -76,7 +76,7 @@ export class BaseExecutor {
                     try {
                         await this.executeStep(page, step, locators, this.testCase.executionId, step.stepOrder);
                     } catch (stepError) {
-                        console.error(`Error executing step ${step.stepOrder} of action ${action.actionName}:`, stepError);
+                        // console.error(`Error executing step ${step.stepOrder} of action ${action.actionName}:`, stepError);
                         return{
                             status: 'FAILED',
                             errorDetails: {
@@ -178,7 +178,7 @@ export class BaseExecutor {
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action, this.testCase.testName);
             }
         } catch (error) {
-            console.error(`Error executing step "${step.action}":`, error);
+            // console.error(`Error executing step "${step.action}":`, error);
             error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page,executionId, stepNumber, false);
             this.closeBrowser();
             throw error;
@@ -232,6 +232,7 @@ export class BaseExecutor {
         } catch (error) {
             console.error('Error closing browser resources:', error);
         }
+        console.log(`Browser resources closed successfully.`);
     }
 
     setupPageListeners(page, executionId) {
@@ -244,6 +245,11 @@ export class BaseExecutor {
         return data.locators
             .filter(item => item.locatorName === locatorName)
             .flatMap(item => item.locators);
+    }
+
+    async abortExecution(): Promise<void> {
+        console.log(`Aborting execution for test case: ${this.testCase.testName}`);
+        await this.closeBrowser();
     }
 
 
