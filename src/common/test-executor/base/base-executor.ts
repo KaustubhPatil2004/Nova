@@ -22,6 +22,7 @@ import { TestActionsService } from "src/modules/test-actions/services/test-actio
 import { AssertionUtils } from "../utils/assertion.utils";
 import { WaitUtils } from "../utils/wait.utils";
 import { ScreenshotUtils } from "../utils/screenshot.utils";
+import { ErrorDetails } from "src/modules/test-case/schema/test-execution-log.schema";
 
 
 @Injectable()
@@ -41,7 +42,7 @@ export class BaseExecutor {
         private readonly testActionService: TestActionsService
     ) { }
 
-    async executeTestCase(): Promise<void> {
+    async executeTestCase(): Promise<{status:string, errorDetails?:ErrorDetails}> {
         const executorConfig: ExecutorConfig = {
             headless: false,
             slowMo: 50,
@@ -56,25 +57,56 @@ export class BaseExecutor {
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
         this.screenshotUtils = new ScreenshotUtils();
-
-        for (const actionDetails of this.testCase.actions) {
-            // Get action details from TestActionsService
-            const action = await this.testActionService.getTestActionById(actionDetails.actionId);
-            if (!action) {
-                throw new TestActionNotFoundError(`Test Action action with ID "${actionDetails.actionId}" not found`, actionDetails.actionId, this.testCase.testName);
+        let currentAction:string = "Not Started";
+        let currentStep:number = 0;
+        try {
+            for (const actionDetails of this.testCase.actions) {
+                // Get action details from TestActionsService
+                currentAction = actionDetails.actionId;
+                const action = await this.testActionService.getTestActionById(actionDetails.actionId);
+                if (!action) {
+                    throw new TestActionNotFoundError(`Test Action action with ID "${actionDetails.actionId}" not found`, actionDetails.actionId, this.testCase.testName);
+                }
+                const locators = await this.locatorService.findLocatorsByContext(action.context);
+                if (!locators) {
+                    throw new LocatorNotFoundError(`No locators found for context: ${action.context}`, action.context, this.testCase.testName);
+                }
+                currentStep = 0;
+                for (const step of action.steps) {
+                    try {
+                        await this.executeStep(page, step, locators, this.testCase.executionId, step.stepOrder);
+                    } catch (stepError) {
+                        console.error(`Error executing step ${step.stepOrder} of action ${action.actionName}:`, stepError);
+                        return{
+                            status: 'FAILED',
+                            errorDetails: {
+                                failedStepNo: step.stepOrder,
+                                failedAction: currentAction,
+                                errorMessage: stepError.message,
+                                screenshotBase64: stepError.screenshotBase64
+                            }
+                        }
+                    }
+                    currentStep++;
+                }
             }
-            const locators = await this.locatorService.findLocatorsByContext(action.context);
-            if (!locators) {
-                throw new LocatorNotFoundError(`No locators found for context: ${action.context}`, action.context, this.testCase.testName);
-            }
-            for (const step of action.steps) {
-                const result = await this.executeStep(page, step, locators);
-            }
+        } catch (error) {
+            console.error(`Error during test case execution:`, error);
+            return {
+                status: 'FAILED',
+                errorDetails: {
+                    errorMessage: error.message,
+                    failedAction: currentAction,
+                    failedStepNo: currentStep
+                }
+            };
+        }
+        return {
+            status: 'SUCCESS'
         }
     }
 
-    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument): Promise<any> {
-        const playwrightAction = step.action.toLowerCase();
+    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument, executionId: string, stepNumber: number): Promise<any> {
         const actionId = step.actionId;
         const locatorName = step.parameters?.locator;
         const url = step.parameters?.url;
@@ -111,7 +143,7 @@ export class BaseExecutor {
                     break;
                 case 'FOR_002': // Select option(s) in a dropdown.
                     await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.selectOption, value);
-                    break;  
+                    break;
                 case 'FOR_003': // Check a checkbox or radio button.
                     await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.check);
                     break;
@@ -134,10 +166,10 @@ export class BaseExecutor {
                     await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.waitUtils.waitForElement, timeout);
                     break;
                 case 'WAIT_002': // Wait for a specific duration
-                    await this.waitUtils.waitForDuration(page,parseInt(duration));
+                    await this.waitUtils.waitForDuration(page, parseInt(duration));
                     break;
                 case 'WAIT_003': // Wait for API Response
-                    await this.waitUtils.waitForApiResponse(page,apiEndPoint);
+                    await this.waitUtils.waitForApiResponse(page, apiEndPoint);
                     break;
                 case 'SCR_001': // Take Page Screenshot
                     await this.screenshotUtils.takeScreenshot(page, this.testCase.executionId, step.stepOrder);
@@ -147,6 +179,7 @@ export class BaseExecutor {
             }
         } catch (error) {
             console.error(`Error executing step "${step.action}":`, error);
+            error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page,executionId, stepNumber, false);
             this.closeBrowser();
             throw error;
         }

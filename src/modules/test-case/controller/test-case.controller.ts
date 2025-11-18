@@ -9,8 +9,7 @@ import { TestExecutorService } from "src/common/test-executor/service/test-execu
 @Controller("test-cases")
 export class TestCaseController {
     constructor(
-        private readonly testCaseService: TestCaseService,
-        private readonly testExecutorService: TestExecutorService
+        private readonly testCaseService: TestCaseService
     ) { }
 
     @Get("all")
@@ -44,20 +43,43 @@ export class TestCaseController {
                     message: 'Test case not found'
                 };
             }
+            if (!testCase.actions || testCase.actions.length === 0) {
+                return {
+                    success: false,
+                    message: 'No actions defined in the test case to execute'
+                };
+            }
+            switch (testCase.status) {
+                case 'INACTIVE':
+                    return {
+                        success: false,
+                        message: 'Test case is inactive and cannot be executed'
+                    };
+                case 'EDITING':
+                    return {
+                        success: false,
+                        message: 'Test case is being edited. Please finalize edits before execution'
+                    };
+                case 'IN_PROGRESS':
+                    return {
+                        success: false,
+                        message: 'Test case execution is already in progress'
+                    };
+            }
             const testCaseForExecution = {
                 testName: testCase.testName,
-                testId: testCase.testId,
+                testId: testId,
                 actions: testCase.actions,
-                executionId: `exec-${testCase.testId}-${Date.now()}`,
+                executionId: `exec-${testId}-${Date.now()}`,
                 ...executionOptions
             };
 
             console.log('🔧 Controller: Test case prepared for execution:', testCaseForExecution);
-            const executionResult = await this.testExecutorService.executeTestCase(testCaseForExecution);
+            // const executionResult = await this.testExecutorService.executeTestCase(testCaseForExecution);
+            this.testCaseService.executeTestCase(testCaseForExecution);
 
             return {
                 success: true,
-                data: executionResult,
                 message: 'Test case execution initiated'
             };
 

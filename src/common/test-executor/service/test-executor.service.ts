@@ -3,45 +3,73 @@ import { LocatorService } from 'src/modules/locators/services/locator.service';
 import { TestActionsService } from 'src/modules/test-actions/services/test-actions.service';
 import { BaseExecutor } from '../base/base-executor';
 import { testCaseInterface } from '../interfaces/test-case.interface';
+import { TestExecutionLog, TestExecutionLogDocument } from 'src/modules/test-case/schema/test-execution-log.schema';
 
 @Injectable()
 export class TestExecutorService {
     constructor(
         private readonly locatorService: LocatorService,
         private readonly testActionService: TestActionsService
-    ) {}
+    ) { }
 
     async executeTestCase(testCase: testCaseInterface): Promise<any> {
+        const executionStartedAt = new Date();
+        let executionLog: TestExecutionLog;
         try {
             console.log(`🚀 Starting execution for test case: ${testCase.testName}`);
-            
+
             // ✅ Create BaseExecutor with all required dependencies
             const executor = new BaseExecutor(
                 testCase,
                 this.locatorService,
                 this.testActionService
             );
-            
+
             // Execute the test case
             const result = await executor.executeTestCase();
-            
+            const executionCompletedAt = new Date();
             console.log(`✅ Test case execution completed: ${testCase.testName}`);
             await executor.closeBrowser();
-            return {
-                executionId: testCase.executionId,
-                status: 'SUCCESS',
-                testName: testCase.testName,
-                result: result
-            };
-            
-        } catch (error) {
-            console.error(`❌ Test case execution failed: ${testCase.testName}`, error);
-            return {
+
+            if (result.status === 'SUCCESS') {
+                executionLog = {
+                    executionId: testCase.executionId,
+                    status: 'PASSED',
+                    testName: testCase.testName,
+                    testCaseId: testCase.testId,
+                    executionStartedAt: executionStartedAt,
+                    executionCompletedAt: executionCompletedAt
+
+                };
+            }else{
+                executionLog = {
+                    executionId: testCase.executionId,
+                    status: 'FAILED',
+                    testName: testCase.testName,
+                    testCaseId: testCase.testId,
+                    executionStartedAt: executionStartedAt,
+                    executionCompletedAt: executionCompletedAt,
+                    errorDetails: result.errorDetails
+                };
+            }
+
+
+        } catch (executionError) {
+            console.error(`❌ Test case execution failed: ${testCase.testName}`, executionError);
+            executionLog = {
                 executionId: testCase.executionId,
                 status: 'FAILED',
                 testName: testCase.testName,
-                error: error.message
+                testCaseId: testCase.testId,
+                executionStartedAt: executionStartedAt,
+                executionCompletedAt: new Date(),
+                errorDetails: {
+                    failedStepNo: -1,
+                    failedAction: "UNKNOWN",
+                    errorMessage: executionError.message
+                }
             };
         }
+        return executionLog;
     }
 }
