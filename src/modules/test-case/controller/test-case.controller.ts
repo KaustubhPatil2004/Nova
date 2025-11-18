@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post } from "@nestjs/common";
 import { TestCaseService } from "../service/test-case.service";
 import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestActionDocument } from "src/modules/test-actions/schema/test-actions.schema";
@@ -9,19 +9,20 @@ import { TestExecutorService } from "src/common/test-executor/service/test-execu
 @Controller("test-cases")
 export class TestCaseController {
     constructor(
-        private readonly testCaseService: TestCaseService,
-        private readonly testExecutorService: TestExecutorService
+        private readonly testCaseService: TestCaseService
     ) { }
+
+    @Get("all")
+    async getAllTestCases(): Promise<any> {
+        const response = await this.testCaseService.getAllTestCases();
+        return response;
+    }
 
     @Post("create")
     async createTestCase(@Body() createTestCaseDto: CreateTestCaseDto): Promise<any> {
         const testCase: TestCaseSchema = new TestCaseSchema();
         testCase.testName = createTestCaseDto.testName;
         testCase.actions = createTestCaseDto.actions;
-        console.log("Test Case to be created:", JSON.stringify(testCase));
-        console.log("Actions in Test Case:", JSON.stringify(testCase.actions));
-
-
         return await this.testCaseService.createTestCase(testCase);
     }
 
@@ -32,6 +33,7 @@ export class TestCaseController {
     }
 
     @Post(":testId/execute")
+    @HttpCode(200)
     async executeTestCase(@Param('testId') testId: string, @Body() executionOptions?: any): Promise<any> {
         try {
             console.log(`🚀 Controller: Executing test case ${testId}`);
@@ -42,25 +44,75 @@ export class TestCaseController {
                     message: 'Test case not found'
                 };
             }
+            if (!testCase.actions || testCase.actions.length === 0) {
+                return {
+                    success: false,
+                    message: 'No actions defined in the test case to execute'
+                };
+            }
+            switch (testCase.status) {
+                case 'INACTIVE':
+                    return {
+                        success: false,
+                        message: 'Test case is inactive and cannot be executed'
+                    };
+                case 'EDITING':
+                    return {
+                        success: false,
+                        message: 'Test case is being edited. Please finalize edits before execution'
+                    };
+                case 'IN_PROGRESS':
+                    return {
+                        success: false,
+                        message: 'Test case execution is already in progress'
+                    };
+            }
             const testCaseForExecution = {
                 testName: testCase.testName,
-                testId: testCase.testId,
+                testId: testId,
                 actions: testCase.actions,
-                executionId: `exec-${testCase.testId}-${Date.now()}`,
+                executionId: `exec-${testId}-${Date.now()}`,
                 ...executionOptions
             };
 
             console.log('🔧 Controller: Test case prepared for execution:', testCaseForExecution);
-            const executionResult = await this.testExecutorService.executeTestCase(testCaseForExecution);
+            // const executionResult = await this.testExecutorService.executeTestCase(testCaseForExecution);
+            this.testCaseService.executeTestCase(testCaseForExecution);
 
             return {
                 success: true,
-                data: executionResult,
                 message: 'Test case execution initiated'
             };
 
         } catch (error) {
             console.error('❌ Controller: Execution error:', error);
+            return {
+                success: false,
+                message: error.message,
+                error: process.env.NODE_ENV === 'development' ? error.stack : undefined
+            };
+        }
+    }
+
+    @Post(":testId/abort")
+    @HttpCode(200)
+    async abortTestCaseExecution(@Param('testId') testId: string): Promise<any> {
+        try {
+            console.log(`🚀 Controller: Aborting execution for test case ${testId}`)
+            const result = await this.testCaseService.abortTestCaseExecution(testId)
+            if (result) {
+                return {
+                    success: true,
+                    message: 'Test case execution aborted successfully'
+                    };
+            } else {
+                return {
+                    success: false,
+                    message: 'Failed to abort test case execution'
+                };
+            }
+        } catch (error) {
+            console.error('❌ Controller: Abort execution error:', error);
             return {
                 success: false,
                 message: error.message,

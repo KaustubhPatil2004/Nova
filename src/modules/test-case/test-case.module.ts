@@ -7,18 +7,21 @@ import { TestActionsService } from "../test-actions/services/test-actions.servic
 import { TestActionSchema } from "../test-actions/schema/test-actions.schema";
 import { TestExecutorModule } from "src/common/test-executor/test-executor.module";
 import { ContextModule } from "../context/context.module";
+import { TestExecutionLogService } from "./service/test-execution-log.service";
+import { TestExecutionLog, TestExecutionLogSchema } from "./schema/test-execution-log.schema";
 
 @Module({
     imports: [
         MongooseModule.forFeature([
             { name: TestCaseSchema.name, schema: TestCaseModel }, 
-            { name: TestActionSchema.name, schema: TestActionSchema } 
+            { name: TestActionSchema.name, schema: TestActionSchema },
+            { name: TestExecutionLog.name, schema: TestExecutionLogSchema}
         ]),
         TestExecutorModule,
         ContextModule
     ],
     controllers: [TestCaseController],
-    providers: [TestCaseService, TestActionsService], 
-    exports: [TestCaseService]
+    providers: [TestCaseService, TestActionsService, TestExecutionLogService], 
+    exports: [TestCaseService, TestExecutionLogService]
 })
 export class TestCaseModule { }

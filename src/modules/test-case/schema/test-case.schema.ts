@@ -30,6 +30,10 @@ export class TestCaseSchema {
     modifiedAt: Date;
     @Prop({type: String, enum: ['ACTIVE', 'INACTIVE', 'EDITING'], default: 'ACTIVE'})
     status: string;
+    @Prop({type: Date})
+    lastRunAt?: Date;
+    @Prop({type: String, enum: ['PASSED', 'FAILED', 'SKIPPED']})
+    lastRunStatus?: string;
 }
 export type TestCaseDocument = TestCaseSchema & Document;
 export const TestCaseModel = SchemaFactory.createForClass(TestCaseSchema);

@@ -7,7 +7,7 @@ import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
 @Controller("test-actions")
 export class TestActionsController {
     constructor(private readonly testActionsService: TestActionsService) { }
-    @Get()
+    @Get("playwright/commands")
     async getPlaywrightActions() {
         return this.testActionsService.getAllPlaywrightActions();
     }
