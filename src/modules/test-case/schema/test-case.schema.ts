@@ -1,12 +1,12 @@
 import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose"
-import { TestActionSchema } from "src/modules/test-actions/schema/test-actions.schema";
+import { TestActionParameter, TestActionSchema } from "src/modules/test-actions/schema/test-actions.schema";
 
 @Schema({_id: false})
 export class TestCaseAction{
     @Prop({type: String})
     actionId: string;
-    @Prop({type: [String]})
-    parameters?: string[];
+    @Prop({type: [TestActionParameter]})
+    parameters?: TestActionParameter[];
 }
 
 export const TestCaseActionSchema = SchemaFactory.createForClass(TestCaseAction);

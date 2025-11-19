@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put } from "@nestjs/common";
 import { TestCaseService } from "../service/test-case.service";
 import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestActionDocument } from "src/modules/test-actions/schema/test-actions.schema";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
 import { TestCaseSchema } from "../schema/test-case.schema";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
+import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 
 @Controller("test-cases")
 export class TestCaseController {
@@ -104,7 +105,7 @@ export class TestCaseController {
                 return {
                     success: true,
                     message: 'Test case execution aborted successfully'
-                    };
+                };
             } else {
                 return {
                     success: false,
@@ -120,4 +121,23 @@ export class TestCaseController {
             };
         }
     }
+
+    @Put(":testId")
+    async updateTestCase(@Param("testId") testId: string, @Body() updateData: UpdateTestCaseDto): Promise<any> {
+        const response = await this.testCaseService.updateTestCase(testId, updateData);
+        if (response) {
+            return {
+                success: true,
+                message: "Test case updated successfully",
+                data: response
+            };
+        }
+        else {
+            throw new NotFoundException({
+                success: false,
+                message: "Test case not found for id " + testId
+            });
+        }
+    }
+
 }

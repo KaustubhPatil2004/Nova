@@ -6,6 +6,7 @@ import { TestActionDocument } from "src/modules/test-actions/schema/test-actions
 import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
 import { TestExecutionLogService } from "./test-execution-log.service";
+import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 
 
 @Injectable()
@@ -56,5 +57,19 @@ export class TestCaseService {
         const result = await this.testExecutorService.abortTestCaseExecution(testCaseId);
         await this.updateTestCaseById(testCaseId, { status: 'ACTIVE' });
         return result;
+    }
+
+    async updateTestCase(testId:string, updateData: UpdateTestCaseDto): Promise<TestCaseDocument | null> {
+        const updateFields: Partial<TestCaseSchema> = {
+            testName: updateData.testName,
+            actions: updateData.actions,
+            modifiedBy: "tanmay",
+            modifiedAt: new Date()
+        };
+        return await this.testCaseModel.findOneAndUpdate(
+            { _id: testId },
+            updateFields,
+            { new: true }
+        ).exec();
     }
 }
