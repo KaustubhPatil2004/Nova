@@ -9,6 +9,7 @@ import { ObjectId } from "typeorm";
 import { TestActionCreateDto } from "../dtos/test-action-create.dto";
 import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
 import { ContextService } from "src/modules/context/services/context.service";
+import { TestActionSummaryDto } from "../dtos/test-action-summary.dto";
 
 @Injectable()
 export class TestActionsService {
@@ -120,5 +121,27 @@ export class TestActionsService {
             })
             .exec();
     }
+
+    async getActionsSummary(actionIds:string[] | null): Promise<TestActionSummaryDto[]> {
+        if(!actionIds || actionIds.length === 0){
+            return this.testActionModel
+            .find()
+            .select({
+                _id: 1,
+                actionName: 1,
+                parameters: 1
+            })
+            .exec();
+        }
+        return this.testActionModel
+            .find({ _id: { $in: actionIds } })
+            .select({
+                _id: 1,
+                actionName: 1,
+                parameters: 1
+            })
+            .exec();
+    }
+        
 
 }
