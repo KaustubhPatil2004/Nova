@@ -542,23 +542,23 @@ export class IseService implements OnModuleDestroy {
             }
           }
 
-          // Priority 8: Check by parent node
-          if (element.parentElement && !isRecursiveCall) {
-            let xpathFromParent = getUniqueXPathFromParent(element);
-            xpathFromParent = validateUniqueXPath(xpathFromParent, element);
-            if (xpathFromParent) locators.push({ "type": "parent", "locator": xpathFromParent });
-          }
+          // // Priority 8: Check by parent node
+          // if (element.parentElement && !isRecursiveCall) {
+          //   let xpathFromParent = getUniqueXPathFromParent(element);
+          //   xpathFromParent = validateUniqueXPath(xpathFromParent, element);
+          //   if (xpathFromParent) locators.push({ "type": "parent", "locator": xpathFromParent });
+          // }
 
           // Priority 9: fallback to nth-of-type under parent
-          if (element.parentNode) {
-            const siblings = Array.from(element.parentNode.children).filter((e: any) => e.tagName === element.tagName);
-            if (siblings.length > 1) {
-              const idx = siblings.indexOf(element) + 1;
-              xpath = validateUniqueXPath(`//${tag}[${idx}]`, element);
-              if (xpath) locators.push({ "type": "nth-of-type", "locator": xpath });
-              else locators.push({ "type": "nth-of-type", "locator": `//${tag}[${idx}]` });
-            }
-          }
+          // if (element.parentNode) {
+          //   const siblings = Array.from(element.parentNode.children).filter((e: any) => e.tagName === element.tagName);
+          //   if (siblings.length > 1) {
+          //     const idx = siblings.indexOf(element) + 1;
+          //     xpath = validateUniqueXPath(`//${tag}[${idx}]`, element);
+          //     if (xpath) locators.push({ "type": "nth-of-type", "locator": xpath });
+          //     else locators.push({ "type": "nth-of-type", "locator": `//${tag}[${idx}]` });
+          //   }
+          // }
 
           // Priority 6: class (last resort, only if class is unique among siblings)
           if (element.className) {

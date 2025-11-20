@@ -68,9 +68,6 @@ export class BaseExecutor {
                     throw new TestActionNotFoundError(`Test Action action with ID "${actionDetails.actionId}" not found`, actionDetails.actionId, this.testCase.testName);
                 }
                 const locators = await this.locatorService.findLocatorsByContext(action.context);
-                if (!locators) {
-                    throw new LocatorNotFoundError(`No locators found for context: ${action.context}`, action.context, this.testCase.testName);
-                }
                 currentStep = 0;
                 for (const step of action.steps) {
                     try {
@@ -106,7 +103,7 @@ export class BaseExecutor {
         }
     }
 
-    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument, executionId: string, stepNumber: number): Promise<any> {
+    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument | null, executionId: string, stepNumber: number): Promise<any> {
         const actionId = step.actionId;
         const locatorName = step.parameters?.locator;
         const url = step.parameters?.url;
@@ -118,6 +115,10 @@ export class BaseExecutor {
         const duration = step.parameters?.duration;
         const apiEndPoint = step.parameters?.api;
 
+        if(locatorName && !locators){
+            throw new LocatorNotFoundError(`No locators found for context required by action "${actionId}"`, locatorName, this.testCase.testName);
+        }
+
         try {
             switch (actionId) {
                 case 'NAV_001': // Navigate to URL
@@ -127,34 +128,34 @@ export class BaseExecutor {
                     await page.reload();
                     break;
                 case 'MOU_001': // Click Element
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.click);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.click);
                     break;
                 case 'MOU_002': // Double Click Element
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.doubleClick);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.doubleClick);
                     break;
                 case 'MOU_003': // Hover Over Element
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.hover);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.hover);
                     break;
                 case 'KEY_001': // Press Key
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.pressKey, key);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.pressKey, key);
                     break;
                 case 'FOR_001': // Fill a text input with the given value.
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.fill, value);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.fill, value);
                     break;
                 case 'FOR_002': // Select option(s) in a dropdown.
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.selectOption, value);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.selectOption, value);
                     break;
                 case 'FOR_003': // Check a checkbox or radio button.
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.check);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.check);
                     break;
                 case 'FOR_004': // Uncheck a checkbox.
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.actionUtils.uncheck);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.uncheck);
                     break;
                 case 'ASSERT_001': // Check if the chosen element is visible on the page.  
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.assertionUtils.assertVisible);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.assertionUtils.assertVisible);
                     break;
                 case 'ASSERT_002': // Assert if the chosen element contains specific text.
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.assertionUtils.assertText, text);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.assertionUtils.assertText, text);
                     break;
                 case 'ASSERT_003': // Assert the current page URL.
                     await this.assertionUtils.assertURL(page, url);
@@ -163,7 +164,7 @@ export class BaseExecutor {
                     await this.assertionUtils.assertTitle(page, title);
                     break;
                 case 'WAIT_001': // Wait for Element to Appear
-                    await stepExecutor(page, this.getLocatorsByName(locators, locatorName), this.waitUtils.waitForElement, timeout);
+                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.waitUtils.waitForElement, timeout);
                     break;
                 case 'WAIT_002': // Wait for a specific duration
                     await this.waitUtils.waitForDuration(page, parseInt(duration));
@@ -180,7 +181,7 @@ export class BaseExecutor {
         } catch (error) {
             // console.error(`Error executing step "${step.action}":`, error);
             error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page,executionId, stepNumber, false);
-            this.closeBrowser();
+            await this.closeBrowser();
             throw error;
         }
     }
