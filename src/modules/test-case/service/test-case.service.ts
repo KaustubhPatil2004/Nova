@@ -17,13 +17,23 @@ export class TestCaseService {
         private readonly testExecutionLogService: TestExecutionLogService
     ) { }
 
-    async createTestCase(testCaseData: TestCaseSchema): Promise<TestCaseSchema> {
+    async createTestCase(testCaseData: TestCaseSchema): Promise<{id: String}> {
+        const existingTestCase = await this.testCaseModel.findOne({ testName: testCaseData.testName });
+        if (existingTestCase) {
+            throw {
+                success: false,
+                message: `Test case with name "${existingTestCase.testName}" already exists`,
+                error: 'Conflict',
+                statusCode: 409
+            };
+        }
         testCaseData.testId = `TC-${testCaseData.testName?.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
         testCaseData.status = "ACTIVE";
         testCaseData.createdBy = "tanmay";
         testCaseData.modifiedBy = "tanmay";
         const newTestCase = new this.testCaseModel(testCaseData);
-        return await newTestCase.save();
+        const response = await newTestCase.save();
+        return { id: `${response._id}` };
     }
 
     async getTestCaseById(id: string): Promise<TestCaseDocument | null> {

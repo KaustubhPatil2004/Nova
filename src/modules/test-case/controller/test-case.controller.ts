@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put } from "@nestjs/common";
+import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Post, Put } from "@nestjs/common";
 import { TestCaseService } from "../service/test-case.service";
 import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestActionDocument } from "src/modules/test-actions/schema/test-actions.schema";
@@ -24,7 +24,13 @@ export class TestCaseController {
         const testCase: TestCaseSchema = new TestCaseSchema();
         testCase.testName = createTestCaseDto.testName;
         testCase.actions = createTestCaseDto.actions;
-        return await this.testCaseService.createTestCase(testCase);
+        try {
+            return await this.testCaseService.createTestCase(testCase);
+        } catch (error) {
+            if (error.statusCode && error.statusCode === 409) {
+                throw new ConflictException(error.message);
+            }
+        }
     }
 
     @Get(":testId")
