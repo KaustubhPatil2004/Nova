@@ -23,6 +23,7 @@ import { AssertionUtils } from "../utils/assertion.utils";
 import { WaitUtils } from "../utils/wait.utils";
 import { ScreenshotUtils } from "../utils/screenshot.utils";
 import { ErrorDetails } from "src/modules/test-case/schema/test-execution-log.schema";
+import { TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
 
 
 @Injectable()
@@ -71,7 +72,7 @@ export class BaseExecutor {
                 currentStep = 0;
                 for (const step of action.steps) {
                     try {
-                        await this.executeStep(page, step, locators, this.testCase.executionId, step.stepOrder);
+                        await this.executeStep(page, step, locators, this.testCase.executionId, step.stepOrder, actionDetails.parameters, action.parameters);
                     } catch (stepError) {
                         // console.error(`Error executing step ${step.stepOrder} of action ${action.actionName}:`, stepError);
                         return{
@@ -103,17 +104,57 @@ export class BaseExecutor {
         }
     }
 
-    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument | null, executionId: string, stepNumber: number): Promise<any> {
+    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument | null, executionId: string, stepNumber: number, testCaseParameter?: TestActionParameter[], actionParameters?: TestActionParameter[]): Promise<any> {
         const actionId = step.actionId;
-        const locatorName = step.parameters?.locator;
-        const url = step.parameters?.url;
-        const value = step.parameters?.value;
-        const key = step.parameters?.key;
-        const text = step.parameters?.text;
-        const title = step.parameters?.title;
-        const timeout = step.parameters?.timeout;
-        const duration = step.parameters?.duration;
-        const apiEndPoint = step.parameters?.api;
+        let locatorName = '';
+        let url = '';
+        let value = '';
+        let key = '';
+        let text = '';
+        let title = '';
+        let timeout = 0;
+        let duration = '';
+        let apiEndPoint = '';
+        // If step parameters are of type action parameter, then step.parameter.value will be the name of action parameter else direct value
+        if(step.parameters && step.parameters.length > 0){
+            for(const param of step.parameters){
+                const paramValue = param.value;
+                const actionParamValue = (testCaseParameter ? testCaseParameter.find(p => p.name === paramValue)?.value || actionParameters?.find(p => p.name === paramValue)?.value : paramValue);
+                switch(param.name){
+                    case 'locator':
+                        locatorName = param.value||"";
+                        break;
+                    case 'url':
+                        url = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
+                        break;
+                    case 'value':
+                        value = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
+                        break;
+                    case 'key':
+                        key = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
+                        break;
+                    case 'text':
+                        text = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
+                        break;
+                    case 'title':
+                        title = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
+                        break;
+                    case 'timeout':
+                        timeout = param.type.toUpperCase()=="PARAMETER" ?  Number(actionParamValue) || Number(param.value||"0") : Number(param.value||"0");
+                        break;
+                    case 'duration':
+                        duration = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
+                        break;
+                    case 'api':
+                        apiEndPoint = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+
+        
 
         if(locatorName && !locators){
             throw new LocatorNotFoundError(`No locators found for context required by action "${actionId}"`, locatorName, this.testCase.testName);
