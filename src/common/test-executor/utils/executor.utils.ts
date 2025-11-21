@@ -12,5 +12,5 @@ export async function stepExecutor(page:Page, locators: locator[], action: Funct
             continue;
         }
     }
-    throw new LocatorError('All locators failed to execute the action', action.name, locators.map(loc => loc.locator));
+    throw new LocatorError('All locators failed to execute the action:'+action.name, action.name, locators.map(loc => loc.locator));
 }
