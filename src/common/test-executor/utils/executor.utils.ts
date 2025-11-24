@@ -1,16 +1,23 @@
-import { locator } from "src/modules/locators/schema/locators.schema";
+import { locator, locatorDetails } from "src/modules/locators/schema/locators.schema";
 import { LocatorError } from "../exceptions/locator.error";
 import { Page } from "playwright";
+import { IframeInfo } from "./action.utils";
 
-export async function stepExecutor(page:Page, locators: locator[], action: Function, ...args: any[]) {
-    for (const locator of locators) {
+export async function stepExecutor(page:Page, locators: locatorDetails, action: Function, ...args: any[]) {
+    const iframeDetails:IframeInfo = {
+        isFromIframe: locators.isFromIframe,
+        iframeId: locators.iframeId || undefined,
+        iframeSrc: locators.iframeSrc || undefined,
+        iframeName: locators.iframeName || undefined,
+    };
+    for (const locator of locators.locators) {
         try {
-            await action(page, locator.locator, ...args);
+            await action(page, locator.locator, iframeDetails, ...args);
             return;
         } catch (error) {
             console.error(`Action failed for locator: ${locator.locator}`, error);
             continue;
         }
     }
-    throw new LocatorError('All locators failed to execute the action:'+action.name, action.name, locators.map(loc => loc.locator));
+    throw new LocatorError('All locators failed to execute the action:'+action.name, action.name, locators.locators.map(loc => loc.locator));
 }
