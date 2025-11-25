@@ -6,6 +6,7 @@ import { TestActionDocument } from "src/modules/test-actions/schema/test-actions
 import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
 import { TestExecutionLogService } from "./test-execution-log.service";
+import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 
 
 @Injectable()
@@ -16,13 +17,23 @@ export class TestCaseService {
         private readonly testExecutionLogService: TestExecutionLogService
     ) { }
 
-    async createTestCase(testCaseData: TestCaseSchema): Promise<TestCaseSchema> {
+    async createTestCase(testCaseData: TestCaseSchema): Promise<{id: String}> {
+        const existingTestCase = await this.testCaseModel.findOne({ testName: testCaseData.testName });
+        if (existingTestCase) {
+            throw {
+                success: false,
+                message: `Test case with name "${existingTestCase.testName}" already exists`,
+                error: 'Conflict',
+                statusCode: 409
+            };
+        }
         testCaseData.testId = `TC-${testCaseData.testName?.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
         testCaseData.status = "ACTIVE";
         testCaseData.createdBy = "tanmay";
         testCaseData.modifiedBy = "tanmay";
         const newTestCase = new this.testCaseModel(testCaseData);
-        return await newTestCase.save();
+        const response = await newTestCase.save();
+        return { id: `${response._id}` };
     }
 
     async getTestCaseById(id: string): Promise<TestCaseDocument | null> {
@@ -56,5 +67,19 @@ export class TestCaseService {
         const result = await this.testExecutorService.abortTestCaseExecution(testCaseId);
         await this.updateTestCaseById(testCaseId, { status: 'ACTIVE' });
         return result;
+    }
+
+    async updateTestCase(testId:string, updateData: UpdateTestCaseDto): Promise<TestCaseDocument | null> {
+        const updateFields: Partial<TestCaseSchema> = {
+            testName: updateData.testName,
+            actions: updateData.actions,
+            modifiedBy: "tanmay",
+            modifiedAt: new Date()
+        };
+        return await this.testCaseModel.findOneAndUpdate(
+            { _id: testId },
+            updateFields,
+            { new: true }
+        ).exec();
     }
 }

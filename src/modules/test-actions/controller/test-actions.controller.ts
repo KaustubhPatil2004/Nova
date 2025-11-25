@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Get, NotFoundException, Param, Post } from "@nestjs/common";
+import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Post } from "@nestjs/common";
 import { TestActionsService } from "../services/test-actions.service";
 import { TestActionSaveDto } from "../dtos/test-action-save.dto";
 import { TestActionCreateDto } from "../dtos/test-action-create.dto";
@@ -72,6 +72,28 @@ export class TestActionsController {
             success: true,
             message: "Test action retrieved successfully",
             data: action
+        };
+    }
+
+    @Post("/summary")
+    @HttpCode(200)
+    async getActionsSummary(@Body() body: { actionIds: string[] }) {
+        const actions = await this.testActionsService.getActionsSummary(body.actionIds);
+        return {
+            success: true,
+            message: "Actions summary retrieved successfully",
+            data: actions
+        };
+    }
+
+    @Post("/summary/all")
+    @HttpCode(200)
+    async getAllActionsSummary() {
+        const actions = await this.testActionsService.getActionsSummary(null);
+        return {
+            success: true,
+            message: "Actions summary retrieved successfully",
+            data: actions
         };
     }
 }

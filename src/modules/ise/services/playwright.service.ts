@@ -18,7 +18,7 @@ export class PlaywrightService {
     // Launch browser if not already running
     if (!this.browser) {
       this.browser = await chromium.launch({
-        headless: false,
+        headless: true,
         args: ['--no-sandbox', '--disable-setuid-sandbox'] // Better for multi-user environments
       });
     }

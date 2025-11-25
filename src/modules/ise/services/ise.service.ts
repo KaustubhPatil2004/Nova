@@ -231,7 +231,7 @@ export class IseService implements OnModuleDestroy {
       const existingText = await locatorInput.inputValue();
       const newText = `${existingText}${eventData.key}`;
       await locatorInput.fill(newText);
-    } 
+    }
     else {
       switch (eventData.key) {
         case 'Backspace':
@@ -349,25 +349,26 @@ export class IseService implements OnModuleDestroy {
       }
       const result = await page.evaluate<LocatorSaveResult, { x: number; y: number; }>(async (params) => {
 
-        function getLocatorsInfoFromDom(element: HTMLElement) {
+        function getLocatorsInfoFromDom(element: HTMLElement, iframeChain: any[]): locatorDetails {
           const locatorForElement: locatorDetails = {
             locatorName: getLocatorName(element),
-            locators: getUniqueXPath(element, false) || [],
-            isFromIframe: false,
-            iframeSource: 'main-document',
-            iframeId: null,
-            iframeSrc: null
+            locators: getUniqueXPath(element, false, iframeChain) || [],
+            isFromIframe: iframeChain.length > 0 ? true : false,
+            iframeSource: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].src : 'main-document',
+            iframeId: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].id : null,
+            iframeSrc: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].src : null,
+            iframeName: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].name : null,
           };
           return locatorForElement;
         }
 
         //evaluate XPath and return all matching nodes
-        function evaluateXpath(xpath: any) {
+        function evaluateXpath(xpath: any, documentParam: Document | null = null) {
           // console.log(`Evaluating XPath: ${xpath}`);
           const xpathEvaluator = new XPathEvaluator();
           const expression = xpathEvaluator.createExpression(xpath);
           const result = expression.evaluate(
-            document,
+            documentParam || document,
             XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
           );
           return result;
@@ -378,8 +379,8 @@ export class IseService implements OnModuleDestroy {
           return "concat('" + text.replace(/'/g, "',\"'\",'") + "')";
         }
 
-        function validateUniqueXPath(xpath: string | null, element: string | null = null): string | null {
-          const matches = evaluateXpath(xpath);
+        function validateUniqueXPath(xpath: string | null, element: string | null = null, documentParam: Document | null = null): string | null {
+          const matches = evaluateXpath(xpath, documentParam);
           if (matches.snapshotLength === 0) {
             return null;
           }
@@ -431,21 +432,21 @@ export class IseService implements OnModuleDestroy {
           }
         }
 
-        function getUniqueXPathFromText(element) {
+        function getUniqueXPathFromText(element, documentParam: Document | null = null) {
           const text = element.textContent.trim().split("\n")[0];
           const tag = element.tagName.toLowerCase();
           let xpath: string | null = '';
           xpath = `//${tag}[text()=${escapeXPathText(text)}]`;
-          xpath = validateUniqueXPath(xpath, element);
+          xpath = validateUniqueXPath(xpath, element, documentParam);
           if (xpath) return xpath;
           xpath = `//${tag}[contains(text(),${escapeXPathText(text)})]`;
-          xpath = validateUniqueXPath(xpath, element);
+          xpath = validateUniqueXPath(xpath, element, documentParam);
           if (xpath) return xpath;
           xpath = `//${tag}[normalize-space(text())=${escapeXPathText(text)}]`;
-          xpath = validateUniqueXPath(xpath, element);
+          xpath = validateUniqueXPath(xpath, element, documentParam);
           if (xpath) return xpath;
           xpath = `//${tag}[normalize-space(.)=${escapeXPathText(text)}]`;
-          xpath = validateUniqueXPath(xpath, element);
+          xpath = validateUniqueXPath(xpath, element, documentParam);
           if (xpath) return xpath;
           return null;
         }
@@ -460,7 +461,17 @@ export class IseService implements OnModuleDestroy {
 
         }
 
-        function getUniqueXPath(element: any, isRecursiveCall: boolean = false): { type: string; locator: string; }[] | "" | null {
+        function getDocumentFromFrameChain(frameChain) {
+          let doc = document;
+          for (const f of frameChain) {
+            if (!f.accessible) break;
+            doc = f.iframe.contentDocument;
+          }
+          return doc;
+        }
+
+
+        function getUniqueXPath(element: any, isRecursiveCall: boolean = false, iframeChain: any[] = []): { type: string; locator: string; }[] | "" | null {
           if (!element || element.nodeType !== 1) return '';
           let xpath: string | null = '';
           const locators: { type: string; locator: string }[] = [];
@@ -468,36 +479,36 @@ export class IseService implements OnModuleDestroy {
           // Priority 1: data-testid
           if (element.hasAttribute('data-testid')) {
             xpath = `//*[@data-testid=${escapeXPathText(element.getAttribute('data-testid'))}]`;
-            xpath = validateUniqueXPath(xpath, element);
+            xpath = validateUniqueXPath(xpath, element, getDocumentFromFrameChain(iframeChain));
             if (xpath) locators.push({ "type": "data-testid", "locator": xpath });
           }
 
           // Priority 2: id
           if (element.id) {
             xpath = `//*[@id=${escapeXPathText(element.id)}]`;
-            xpath = validateUniqueXPath(xpath, element);
+            xpath = validateUniqueXPath(xpath, element, getDocumentFromFrameChain(iframeChain));
             if (xpath) locators.push({ "type": "id", "locator": xpath });
           }
 
           // Priority 3: name
           if (element.name) {
             xpath = `//*[@name=${escapeXPathText(element.name)}]`;
-            xpath = validateUniqueXPath(xpath, element);
+            xpath = validateUniqueXPath(xpath, element, getDocumentFromFrameChain(iframeChain));
             if (xpath) locators.push({ "type": "name", "locator": xpath });
           }
 
           // Priority 4: Placeholder
           if (element.placeholder) {
             xpath = `//*[@placeholder=${escapeXPathText(element.placeholder)}]`;
-            xpath = validateUniqueXPath(xpath, element);
+            xpath = validateUniqueXPath(xpath, element, getDocumentFromFrameChain(iframeChain));
             if (xpath) locators.push({ "type": "placeholder", "locator": xpath });
           }
 
           // Priority 4: text content (for buttons, links, etc.)
           const tag = element.tagName.toLowerCase();
           const textTags = ['button', 'a', 'span', 'label', 'div'];
-          if (textTags.includes(tag) && element.textContent.trim() && element.textContent.trim().length > 0) {
-            xpath = getUniqueXPathFromText(element);
+          if (element.textContent.trim() && element.textContent.trim().length > 0) {
+            xpath = getUniqueXPathFromText(element, getDocumentFromFrameChain(iframeChain));
             if (xpath) locators.push({ "type": "text", "locator": xpath });
           }
 
@@ -509,7 +520,7 @@ export class IseService implements OnModuleDestroy {
             while (prev) {
               try {
                 if (prev.id || prev.hasAttribute('data-testid') || prev.name || (prev.textContent && prev.textContent.trim())) {
-                  const prevUniquePath = getUniqueXPath(prev, IS_RECURSIVE);
+                  const prevUniquePath = getUniqueXPath(prev, IS_RECURSIVE, iframeChain);
                   siblingXPath = (prevUniquePath ? prevUniquePath[0].locator : prev.tagName) + `/following-sibling::*[name()='${tag}'][1]`;
                   break;
                 }
@@ -519,7 +530,7 @@ export class IseService implements OnModuleDestroy {
               prev = prev.previousElementSibling;
             }
             if (siblingXPath) {
-              xpath = validateUniqueXPath(siblingXPath);
+              xpath = validateUniqueXPath(siblingXPath, null, getDocumentFromFrameChain(iframeChain));
               if (xpath) locators.push({ "type": "preceding-sibling", "locator": siblingXPath });
             }
 
@@ -527,7 +538,7 @@ export class IseService implements OnModuleDestroy {
             while (next) {
               try {
                 if (next.id || next.hasAttribute('data-testid') || next.name || (next.textContent && next.textContent.trim())) {
-                  const nextUniquePath = getUniqueXPath(next, IS_RECURSIVE);
+                  const nextUniquePath = getUniqueXPath(next, IS_RECURSIVE, iframeChain);
                   siblingXPath = (nextUniquePath ? nextUniquePath[0].locator : next.tagName) + `/preceding-sibling::*[name()='${tag}'][1]`;
                   break;
                 }
@@ -537,26 +548,8 @@ export class IseService implements OnModuleDestroy {
               next = next.nextElementSibling;
             }
             if (siblingXPath) {
-              xpath = validateUniqueXPath(siblingXPath);
+              xpath = validateUniqueXPath(siblingXPath, null, getDocumentFromFrameChain(iframeChain));
               if (xpath) locators.push({ "type": "following-sibling", "locator": siblingXPath });
-            }
-          }
-
-          // Priority 8: Check by parent node
-          if (element.parentElement && !isRecursiveCall) {
-            let xpathFromParent = getUniqueXPathFromParent(element);
-            xpathFromParent = validateUniqueXPath(xpathFromParent, element);
-            if (xpathFromParent) locators.push({ "type": "parent", "locator": xpathFromParent });
-          }
-
-          // Priority 9: fallback to nth-of-type under parent
-          if (element.parentNode) {
-            const siblings = Array.from(element.parentNode.children).filter((e: any) => e.tagName === element.tagName);
-            if (siblings.length > 1) {
-              const idx = siblings.indexOf(element) + 1;
-              xpath = validateUniqueXPath(`//${tag}[${idx}]`, element);
-              if (xpath) locators.push({ "type": "nth-of-type", "locator": xpath });
-              else locators.push({ "type": "nth-of-type", "locator": `//${tag}[${idx}]` });
             }
           }
 
@@ -577,7 +570,7 @@ export class IseService implements OnModuleDestroy {
                     } else {
                       xpath = `//${tag}[contains(@class, ${escapeXPathText(cls)})]`;
                     }
-                    xpath = validateUniqueXPath(xpath, element);
+                    xpath = validateUniqueXPath(xpath, element, getDocumentFromFrameChain(iframeChain));
                     if (xpath) locators.push({ "type": "class", "locator": xpath });
                   }
                 }
@@ -596,15 +589,15 @@ export class IseService implements OnModuleDestroy {
               else
                 xpath = (Array.isArray(tempXpath) ? tempXpath[0]?.locator : null) + `//following-sibling::${tag}`;
 
-              xpath = validateUniqueXPath(xpath, element);
+              xpath = validateUniqueXPath(xpath, element, getDocumentFromFrameChain(iframeChain));
               if (xpath) locators.push({ "type": "label", "locator": xpath });
             }
             if (labels.length > 0) {
               for (let label of labels) {
                 if (label.htmlFor === element.id || label.contains(element)) {
-                  const tempXpath = getUniqueXPath(labels[0], true);
+                  const tempXpath = getUniqueXPath(labels[0], true, iframeChain);
                   xpath = (Array.isArray(tempXpath) ? tempXpath[0]?.locator : null) + `//${tag}`;
-                  xpath = validateUniqueXPath(xpath, element);
+                  xpath = validateUniqueXPath(xpath, element, getDocumentFromFrameChain(iframeChain));
                   if (xpath) locators.push({ "type": "label", "locator": xpath });
                 }
               }
@@ -616,11 +609,89 @@ export class IseService implements OnModuleDestroy {
             return locators.length > 0 ? locators : null;
 
           // If all else fails, use tag
-          locators.push({ "type": "tag", "locator": getRootXpath(element) });
+          // locators.push({ "type": "tag", "locator": getRootXpath(element) });
           // console.log(`Locators for element: ${element}`);
           // console.table(locators);
+          // Priority 8: CSS Selector
+          console.log('Generating CSS Selector for element:', element);
+          const cssSelector = getUniqueCssSelector(element);
+          console.log('Unique CSS Selector:', cssSelector);
+          if (cssSelector) {
+            locators.push({ "type": "css", "locator": cssSelector });
+          }
           return locators;
         }
+
+        function getUniqueCssSelector(el: Element | null): string | null {
+          if (!el) return null;
+
+          // Fix cross-frame instanceof issue:
+          // Always check against the element's own window
+          const ownerWin = el.ownerDocument.defaultView;
+          if (!ownerWin) {
+            console.warn("Element's owner window is null:", el);
+            return null;
+          }
+          if (!(el instanceof ownerWin.Element)) {
+            console.warn("Not a valid element:", el);
+            return null;
+          }
+
+          const parts: string[] = [];
+
+          function buildSelectorStep(element: Element): string {
+            let selector = element.tagName.toLowerCase();
+
+            // Use ID if present (strongest selector)
+            if (element.id) {
+              return `${selector}#${CSS.escape(element.id)}`;
+            }
+
+            // Add classes if any
+            if (element.classList.length > 0) {
+              selector += "." + [...element.classList]
+                .map((cls) => CSS.escape(cls))
+                .join(".");
+            }
+
+            // Add nth-of-type only if necessary
+            const parent = element.parentNode as Element | null;
+            if (parent) {
+              const siblings = [...parent.children].filter(
+                (child) => child.tagName === element.tagName
+              );
+
+              if (siblings.length > 1) {
+                const index = siblings.indexOf(element) + 1;
+                selector += `:nth-of-type(${index})`;
+              }
+            }
+
+            return selector;
+          }
+
+          let current: Element | null = el;
+
+          while (current && current.nodeType === Node.ELEMENT_NODE) {
+            const step = buildSelectorStep(current);
+            parts.unshift(step);
+
+            const selector = parts.join(" > ");
+
+            // Check uniqueness inside the correct document
+            const rootDoc = current.ownerDocument;
+            const matches = rootDoc.querySelectorAll(selector);
+
+            if (matches.length === 1 && matches[0] === el) {
+              return selector;
+            }
+
+            current = current.parentElement;
+          }
+
+          return parts.join(" > ");
+        }
+        
         function getLocatorName(element) {
           const attributes = ['name', 'id', 'data-testid', 'placeholder', 'alt', 'title'];
           for (const attr of attributes) {
@@ -638,16 +709,83 @@ export class IseService implements OnModuleDestroy {
           return element.tagName.toLowerCase();
         }
 
+        function deepElementFromPoint(doc, pageX, pageY) {
+          const el = doc.elementFromPoint(pageX, pageY);
+          if (!el) return null;
+
+          // CASE 1: Normal element (not iframe)
+          if (el.tagName !== "IFRAME") {
+            return {
+              element: el,
+              frameChain: []
+            };
+          }
+
+          // CASE 2: Click fell on an iframe → calculate local coordinates
+          const rect = el.getBoundingClientRect();
+          const localX = pageX - rect.left;
+          const localY = pageY - rect.top;
+
+          // CASE 3: Cross-origin iframe → cannot go inside
+          if (!el.contentDocument || !el.contentWindow) {
+            return {
+              element: null,
+              frameChain: [el]
+            };
+          }
+
+          // CASE 4: Normal same-origin iframe → go deeper
+          const result = deepElementFromPoint(el.contentDocument, localX, localY);
+
+          if (result) {
+            result.frameChain.unshift(el);   // add this iframe to chain
+          }
+
+          return result;
+        }
+        function getAbsoluteRect(element, frameChain) {
+          let rect = element.getBoundingClientRect();
+          let x = rect.left;
+          let y = rect.top;
+
+          // Add offsets of all parent iframes
+          for (const frameEl of frameChain) {
+            const frameRect = frameEl.getBoundingClientRect();
+            x += frameRect.left;
+            y += frameRect.top;
+          }
+
+          return {
+            left: x,
+            top: y,
+            width: rect.width,
+            height: rect.height,
+            bottom: y + rect.height,
+          };
+        }
+
+
+
+
 
         const { x, y } = params;
 
         // Get element at coordinates
-        const element = document.elementFromPoint(x, y) as HTMLElement;
-        if (!element) return { saved: false, error: 'No element found at the specified coordinates.' };
+        const found = deepElementFromPoint(document, x, y);
+        console.log('Found element at coordinates:', found);
+        console.log('Coordinates:', x, y);
 
-        const data = getLocatorsInfoFromDom(element);
+        if (!found || !found.element) {
+          return { saved: false, error: "No element found at coordinates." };
+        }
+
+        const element = found.element;
+        const iframeChain = found.frameChain || [];
+
+        const data = getLocatorsInfoFromDom(element, iframeChain);
         // Get element information
-        const rect = element.getBoundingClientRect();
+        // const rect = element.getBoundingClientRect();
+        const rect = getAbsoluteRect(element, iframeChain);
         const tagName = element.tagName.toLowerCase();
         const textContent = element.textContent?.trim().substring(0, 100) || '';
 
@@ -747,7 +885,8 @@ export class IseService implements OnModuleDestroy {
           padding: '4px 8px',
           fontSize: '12px',
           cursor: 'pointer',
-          color: '#666'
+          color: '#666',
+          zIndex: '10002'
         });
         const saveButton = document.createElement('button');
         saveButton.textContent = '✅ Save';
@@ -761,7 +900,8 @@ export class IseService implements OnModuleDestroy {
           padding: '4px 8px',
           fontSize: '12px',
           cursor: 'pointer',
-          color: '#666'
+          color: '#666',
+          zIndex: '10002'
         });
 
 

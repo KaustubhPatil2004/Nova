@@ -9,6 +9,21 @@ export interface TestActionInterface {
     context: string;
 }
 
+@Schema({_id: false})
+export class TestActionParameter{
+    @Prop({type: String})
+    name: string;
+    @Prop({type: String})
+    type: string;
+    @Prop({type: String, required:false})
+    value?: string;
+    @Prop({type: Boolean})
+    required: boolean;
+    @Prop({type: String})
+    description: string;
+}
+export const TestActionParameterSchema = SchemaFactory.createForClass(TestActionParameter);
+
 @Schema({collection: "TestAction"})
 export class TestActionSchema{
     @Prop({type: String})
@@ -44,8 +59,8 @@ export class TestActionSchema{
     @Prop({default: Date.now})
     modifiedAt: Date;
 
-    @Prop({type:[String], default:[], required:false})
-    parameters: string[];
+    @Prop({type:[TestActionParameterSchema], default:[], required:false})
+    parameters: TestActionParameter[];
 }
 
 export const TestAction = SchemaFactory.createForClass(TestActionSchema);

@@ -1,0 +1,59 @@
+import { Page } from "playwright";
+import { IframeInfo } from "./action.utils";
+
+export class CommonUtils {
+    static async getFrameForSelector(page: Page, selector: string, iframeInfo?: IframeInfo) {
+        // ----------------------------------------
+        // STEP 1 — If we KNOW the iframe, target it directly
+        // ----------------------------------------
+        if (iframeInfo?.isFromIframe) {
+
+            // A) Find by Name
+            if (iframeInfo.iframeName) {
+                const frame = page.frame({ name: iframeInfo.iframeName });
+                if (frame) return frame;
+            }
+
+            // B) Find by ID
+            if (iframeInfo.iframeId) {
+                const frame = page.frame({ name: iframeInfo.iframeId });
+                if (frame) return frame;
+            }
+
+            // C) Find by src / partial src match
+            if (iframeInfo.iframeSrc) {
+                const frame = page.frame({
+                    url: new RegExp(iframeInfo.iframeSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+                });
+                if (frame) return frame;
+            }
+        }
+
+        // ----------------------------------------
+        // STEP 2 — Try main page
+        // ----------------------------------------
+        try {
+            const locator = page.locator(selector);
+            await locator.waitFor({ state: "attached", timeout: 1500 });
+            const handle = await locator.elementHandle();
+            if (handle) {
+                const frame = await handle.ownerFrame();
+                if (frame) return frame;
+            }
+        } catch { }
+
+        // ----------------------------------------
+        // STEP 3 — Scan all frames as fallback
+        // ----------------------------------------
+        for (const frame of page.frames()) {
+            try {
+                const loc = frame.locator(selector);
+                await loc.waitFor({ state: "attached", timeout: 1500 });
+                const handle = await loc.elementHandle();
+                if (handle) return frame;
+            } catch { }
+        }
+
+        throw new Error(`Element not found in any frame: ${selector}`);
+    }
+}

@@ -12,7 +12,8 @@ export interface locatorDetails {
     isFromIframe: boolean,
     iframeSource: string,
     iframeId: string | null,
-    iframeSrc: string | null
+    iframeSrc: string | null,
+    iframeName?: string | null,
 }
 
 

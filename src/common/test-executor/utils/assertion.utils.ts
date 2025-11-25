@@ -1,13 +1,19 @@
-import {expect} from 'playwright/test';
+import { expect } from 'playwright/test';
 import type { Page } from "playwright";
+import { CommonUtils } from './common.utils';
+import { IframeInfo } from './action.utils';
 
-export class AssertionUtils{
-    async assertVisible(page:Page, selector: string): Promise<void> {
-        await expect(page.locator(selector)).toBeVisible();
+export class AssertionUtils {
+    async assertVisible(page: Page, selector: string, iframeDetails?: IframeInfo): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+        const loc = frame.locator(selector);
+        await expect(loc).toBeVisible();
     }
 
-    async assertText(page:Page, selector: string, text: string): Promise<void> {
-        await expect(page.locator(selector)).toHaveText(text);
+    async assertText(page: Page, selector: string, iframeDetails: IframeInfo, text: string): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+        const loc = frame.locator(selector);
+        await expect(loc).toHaveText(text);
     }
 
     async assertURL(page:Page, url: string): Promise<void> {
