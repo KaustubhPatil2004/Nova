@@ -7,6 +7,7 @@ import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
 import { TestExecutionLogService } from "./test-execution-log.service";
 import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
+import { ExecutedTestCaseDto } from "../dtos/executed-test-case.dto";
 
 
 @Injectable()
@@ -81,5 +82,16 @@ export class TestCaseService {
             updateFields,
             { new: true }
         ).exec();
+    }
+
+    async getExecutedTestCases(): Promise<ExecutedTestCaseDto[]> {
+        const data = await this.testCaseModel.find({ lastRunAt: { $exists: true } }).sort({ lastRunAt: -1 }).exec();
+        const executedTestCases = data.map(testCase => ({
+            testId: testCase._id.toString(),
+            testCaseName: testCase.testName || "",
+            lastExecutionDate: testCase.lastRunAt ? testCase.lastRunAt.toISOString() : "",
+            lastExecutionStatus: testCase.lastRunStatus || ""
+        }));
+        return executedTestCases;
     }
 }

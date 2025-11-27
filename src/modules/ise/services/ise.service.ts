@@ -213,7 +213,7 @@ export class IseService implements OnModuleDestroy {
 
       if (isVisible) {
         const renameLocator = page.locator('#renameInputSection');
-        if(await renameLocator.isVisible().catch(() => false))
+        if (await renameLocator.isVisible().catch(() => false))
           await this.checkAndUpdatePopupInput(page, renameLocator, eventData);
         else
           await this.checkAndUpdatePopupInput(page, locatorInput, eventData);
@@ -691,7 +691,7 @@ export class IseService implements OnModuleDestroy {
 
           return parts.join(" > ");
         }
-        
+
         function getLocatorName(element) {
           const attributes = ['name', 'id', 'data-testid', 'placeholder', 'alt', 'title'];
           for (const attr of attributes) {
@@ -737,6 +737,7 @@ export class IseService implements OnModuleDestroy {
           // CASE 4: Normal same-origin iframe → go deeper
           const result = deepElementFromPoint(el.contentDocument, localX, localY);
 
+
           if (result) {
             result.frameChain.unshift(el);   // add this iframe to chain
           }
@@ -769,10 +770,1479 @@ export class IseService implements OnModuleDestroy {
 
 
         const { x, y } = params;
+        function deepElementFromPointNew(x, y, root: Document | ShadowRoot = document) {
+          let element = root.elementFromPoint(x, y);
+          if (!element) return null;
 
+          // Enter Shadow DOM
+          if (element.shadowRoot) {
+            return deepElementFromPointNew(x, y, element.shadowRoot) || element;
+          }
+
+          // Enter iframe
+          if (element.tagName === "IFRAME") {
+            try {
+              const iframe = element as HTMLIFrameElement;
+              const rect = iframe.getBoundingClientRect();
+              const iframeX = x - rect.left;
+              const iframeY = y - rect.top;
+              return deepElementFromPointNew(iframeX, iframeY, iframe.contentDocument ?? undefined);
+            } catch (err) {
+              // cross-domain iframe (SFDC often does this)
+              return element;
+            }
+          }
+
+          return element;
+        }
+        function deepElementFromPointWithoutRecurssion(x, y) {
+          let el = document.elementFromPoint(x, y);
+          if (!el) return null;
+
+          let last: Element | null = null;
+
+          while (el && el !== last) {
+            last = el;
+
+            // --- Enter shadow DOM ---
+            const shadow = el.shadowRoot;
+            if (shadow) {
+              const shadowEl = shadow.elementFromPoint
+                ? shadow.elementFromPoint(x, y)
+                : null;
+
+              // If shadow returns a different element, continue deeper
+              if (shadowEl && shadowEl !== el) {
+                el = shadowEl;
+                continue;
+              }
+            }
+
+            // --- Enter iframe ---
+            if (el.tagName === "IFRAME") {
+              try {
+                const iframe = el as HTMLIFrameElement;
+                const rect = iframe.getBoundingClientRect();
+                const iframeX = x - rect.left;
+                const iframeY = y - rect.top;
+
+                const doc = iframe.contentDocument;
+                if (doc) {
+                  const iframeEl = doc.elementFromPoint(iframeX, iframeY);
+                  if (iframeEl && iframeEl !== el) {
+                    x = iframeX;
+                    y = iframeY;
+                    el = iframeEl;
+                    continue;
+                  }
+                }
+              } catch (e) {
+                // cross-domain iframe, cannot go inside
+              }
+            }
+
+            // No deeper element, we are done
+            break;
+          }
+
+          return el;
+        }
+
+        function getAllLocators(element) {
+          const locators: any[] = [];
+
+          if (!element) return locators;
+
+          // ID
+          if (element.id) {
+            const locator = { type: "cssID", locator: `#${element.id}` };
+            locators.push(locator);
+          }
+
+          // Class based
+          if (element.classList.length) {
+            const locator = { type: "cssClass", locator: element.tagName.toLowerCase() + '.' + [...element.classList].join('.') };
+            locators.push(locator);
+          }
+
+          // Data attributes
+          const dataAttrs = [...element.attributes]
+            .filter(a => a.name.startsWith("data-"))
+            .map(a => `[${a.name}="${a.value}"]`);
+
+          if (dataAttrs.length) {
+            const locator = { type: "cssDataAttr", locator: element.tagName.toLowerCase() + dataAttrs.join('') };
+            locators.push(locator);
+          }
+          return locators;
+        }
+
+
+        //----------- Helpers: CSS nth path ------------//
+
+        function getCssNthPath(el) {
+          let path: any = [];
+          while (el && el.nodeType === Node.ELEMENT_NODE) {
+            let index = 1;
+            let sibling = el;
+            while (sibling = sibling.previousElementSibling) index++;
+
+            path.unshift(`${el.tagName.toLowerCase()}:nth-child(${index})`);
+            el = el.parentElement;
+          }
+          return path.join(" > ");
+        }
+
+
+        //----------- Helpers: Full XPath ------------//
+
+        function getFullXPath(el) {
+          if (el === document.body) return "/html/body";
+          let index = 0;
+          const siblings = el.parentNode ? el.parentNode.childNodes : [];
+          for (let i = 0; i < siblings.length; i++) {
+            const sib = siblings[i];
+            if (sib.nodeName === el.nodeName) index++;
+            if (sib === el) {
+              return getFullXPath(el.parentNode) + "/" + el.nodeName.toLowerCase() + `[${index}]`;
+            }
+          }
+        }
+
+
+        //----------- Helpers: Short XPath ------------//
+
+        function getShortXPath(el) {
+          if (el.id) return `//*[@id="${el.id}"]`;
+          if (el.getAttribute("data-label"))
+            return `//*[@data-label="${el.getAttribute("data-label")}"]`;
+
+          return getFullXPath(el);
+        }
+
+        function isInsideShadowDom(element) {
+          const root = element.getRootNode();
+          return root instanceof ShadowRoot;
+        }
+
+        function resolveDeepElement(el, x, y) {
+          let last = null;
+          while (el && el !== last) {
+            last = el;
+
+            // Shadow DOM descent
+            if (el.shadowRoot) {
+              const inner = el.shadowRoot.elementFromPoint(x, y);
+              if (inner && inner !== el) {
+                el = inner;
+                continue;
+              }
+            }
+
+            // LWC synthetic shadow: try taking first meaningful child
+            if (el.shadowRoot) {
+              const firstChild = [...el.shadowRoot.querySelectorAll("*")].find(
+                c => !(c instanceof HTMLSlotElement)
+              );
+              if (firstChild) {
+                el = firstChild;
+                continue;
+              }
+            }
+
+            break;
+          }
+          return el;
+        }
+
+        function getUniversalLocators1(element) {
+          if (!element) return [];
+
+          const locators: any[] = [];
+          const tag = element.tagName.toLowerCase();
+
+          // -----------------------
+          // 1. ID locator (best)
+          // -----------------------
+          if (element.id) {
+            locators.push({
+              type: "css",
+              locator: `#${element.id}`
+            });
+          }
+
+          // -----------------------
+          // 2. Data attributes
+          // -----------------------
+          const dataAttrs = [...element.attributes]
+            .filter(a => a.name.startsWith("data-"))
+            .map(a => `[${a.name}="${a.value}"]`);
+
+          if (dataAttrs.length) {
+            locators.push({
+              type: "css",
+              locator: `${tag}${dataAttrs.join("")}`
+            });
+          }
+
+          // -----------------------
+          // 3. Class based selectors
+          // -----------------------
+          if (element.classList.length) {
+            locators.push({
+              type: "css",
+              locator: `${tag}.${[...element.classList].join('.')}`
+            });
+          }
+
+          // -----------------------
+          // 4. Text content selector
+          // Works for shadow/LWC internal <span>, <a>, <button>
+          // -----------------------
+          const txt = element.textContent?.trim();
+          if (txt && txt.length > 0 && txt.length < 80) {
+            locators.push({
+              type: "text",
+              locator: `text="${txt}"`
+            });
+          }
+
+          // -----------------------
+          // 5. Role + name locator
+          // -----------------------
+          const role = element.getAttribute("role");
+          if (role && txt) {
+            locators.push({
+              type: "role",
+              locator: `role=${role}[name="${txt}"]`
+            });
+          }
+
+          // -----------------------
+          // 6. CSS nth-child up the DOM tree
+          // -----------------------
+          const nth = getNthSelector(element);
+          if (nth) {
+            locators.push({
+              type: "css",
+              locator: nth
+            });
+          }
+
+          // -----------------------
+          // 7. Short XPath
+          // -----------------------
+          const shortXPath = getXPath(element, false);
+          if (shortXPath) {
+            locators.push({
+              type: "xpath",
+              locator: shortXPath
+            });
+          }
+
+          // -----------------------
+          // 8. Full XPath (fallback)
+          // -----------------------
+          const fullXPath = getXPath(element, true);
+          if (fullXPath) {
+            locators.push({
+              type: "xpath",
+              locator: fullXPath
+            });
+          }
+
+          // Sort by reliability score
+          locators.sort((a, b) => b.score - a.score);
+
+          return locators;
+        }
+
+        function getUniversalLocators2(element) {
+          const locators: any[] = [];
+
+          // ================================================
+          // UTILITY: Resolve slot assigned element
+          // ================================================
+          function resolveSlot(el) {
+            if (el instanceof HTMLSlotElement) {
+              const assigned = el.assignedElements();
+              return assigned.length ? assigned[0] : el;
+            }
+            return el;
+          }
+          element = resolveSlot(element);
+
+          // ================================================
+          // UTILITY: Generate a strict CSS selector
+          // ================================================
+          function buildCSS(el) {
+            if (el.id) return `#${el.id}`;
+
+            const parts: any[] = [];
+            let current = el;
+
+            while (current && current.nodeType === 1) {
+              let s = current.nodeName.toLowerCase();
+
+              if (current.classList.length)
+                s += "." + [...current.classList].join(".");
+
+              // nth-of-type for siblings
+              if (current.parentElement) {
+                const same = [...current.parentElement.children].filter(n => n.nodeName === current.nodeName);
+                if (same.length > 1) {
+                  s += `:nth-of-type(${same.indexOf(current) + 1})`;
+                }
+              }
+
+              parts.unshift(s);
+
+              if (current.id) break;
+              current = current.parentElement;
+            }
+
+            return parts.join(" > ");
+          }
+
+          // ================================================
+          // UTILITY: Build XPath
+          // ================================================
+          function buildXPath(el) {
+            if (el.id) return `//*[@id="${el.id}"]`;
+
+            const parts: any[] = [];
+            let current = el;
+
+            while (current && current.nodeType === 1) {
+              let index = 1;
+              let sibling = current.previousElementSibling;
+
+              while (sibling) {
+                if (sibling.nodeName === current.nodeName) index++;
+                sibling = sibling.previousElementSibling;
+              }
+
+              parts.unshift(`${current.nodeName}[${index}]`);
+
+              const root = current.getRootNode();
+              current = current.parentElement || root.host;
+            }
+
+            return "//" + parts.join("/");
+          }
+
+          // ================================================
+          // SHADOW DOM CHAIN (open + closed best effort)
+          // ================================================
+          function getShadowChain(el) {
+            const chain: any[] = [];
+            let cur = el;
+
+            while (cur) {
+              const root = cur.getRootNode();
+              if (root instanceof ShadowRoot) {
+                chain.unshift(buildCSS(root.host));
+              }
+              cur = root.host;
+            }
+
+            return chain;
+          }
+
+          const shadowChain = getShadowChain(element);
+
+          // ================================================
+          // IFRAME CHAIN
+          // ================================================
+          function getIframeChain(el) {
+            const chain: any[] = [];
+            let doc = el.ownerDocument;
+
+            while (doc.defaultView && doc.defaultView.frameElement) {
+              const frame = doc.defaultView.frameElement;
+              chain.unshift(buildCSS(frame));
+              doc = frame.ownerDocument;
+            }
+
+            return chain;
+          }
+
+          const iframeChain = getIframeChain(element);
+
+          // ================================================
+          // ADD: Pure CSS
+          // ================================================
+          const css = buildCSS(element);
+          locators.push({ type: "css", locator: css });
+
+          // ================================================
+          // ADD: XPath
+          // ================================================
+          const xpath = buildXPath(element);
+          locators.push({ type: "xpath", locator: xpath });
+
+          // ================================================
+          // ADD: Playwright strict text
+          // ================================================
+          if (element.textContent && element.textContent.trim().length > 0) {
+            locators.push({
+              type: "text",
+              locator: `text="${element.textContent.trim()}"`
+            });
+          }
+
+          // ================================================
+          // ADD: Playwright CHAINS → iframe → shadow → CSS
+          // Example:
+          // frameLocator("#f1").frameLocator("#f2")
+          //   .locator("css=button.btn-primary")
+          // ================================================
+          function buildPWChain(iframeChain, shadowChain, finalCss) {
+            let chain = "";
+
+            iframeChain.forEach(f => {
+              chain += `frameLocator("${f}").`;
+            });
+
+            shadowChain.forEach(s => {
+              chain += `locator("${s}").`;
+            });
+
+            chain += `locator("${finalCss}")`;
+            return chain;
+          }
+
+          const pwChain = buildPWChain(iframeChain, shadowChain, css);
+
+          locators.push({
+            type: "pw-chain",
+            locator: pwChain
+          });
+
+          return locators;
+        }
+
+        function getUniversalLocatorsLatestWorking(el: HTMLElement) {
+          const locators: any[] = [];
+
+          const tag = el.tagName.toLowerCase();
+          const text = getDeepText(el);
+          console.log('Element text content:', text);
+
+
+
+          // --- 2. data-label ---
+          const dataLabel = el.getAttribute("data-label");
+          if (dataLabel) {
+            locators.push({
+              type: "data-label",
+              locator: `${tag}[data-label="${dataLabel}"]`
+            });
+          }
+
+          // --- 3. data-field (used in record forms) ---
+          const dataField = el.getAttribute("data-field");
+          if (dataField) {
+            locators.push({
+              type: "data-field",
+              locator: `[data-field="${dataField}"]`
+            });
+          }
+
+          // --- 4. role + name (Playwright recommended) ---
+          const role = el.getAttribute("role");
+          if (role && text) {
+            locators.push({
+              type: "role",
+              locator: `role=${role}[name="${text}"]`
+            });
+          }
+          // --- 5. tag + attribute ---
+          ["name", "aria-label", "title"].forEach(attr => {
+            const v = el.getAttribute(attr);
+            if (v) {
+              locators.push({
+                type: attr,
+                locator: `${tag}[${attr}="${v}"]`
+              });
+            }
+          });
+
+          // --- 1. Text-based locator ---
+          if (text && text.length < 80) {
+            locators.push({
+              type: "text",
+              locator: `text="${text}"`
+            });
+          }
+          if (el.shadowRoot) {
+            locators.push({
+              type: "shadow-text",
+              locator: `${el.tagName.toLowerCase()} >> text="${text}"`
+            });
+          }
+
+          locators.push({
+            type: "hasText",
+            locator: `${tag}[has-text="${text}"]`
+          });
+
+
+
+          return locators;
+        }
+        function getAllElementsIncludingShadow(root: Document | ShadowRoot = document) {
+          const all: HTMLElement[] = [];
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+
+          while (walker.nextNode()) {
+            const el = walker.currentNode as HTMLElement;
+            all.push(el);
+
+            // Shadow DOM recursion
+            if (el.shadowRoot) {
+              all.push(...getAllElementsIncludingShadow(el.shadowRoot));
+            }
+          }
+          return all;
+        }
+
+        function isUniqueSelector(selector: string): boolean {
+          const all = getAllElementsIncludingShadow();
+          let count = 0;
+
+          for (const el of all) {
+            try {
+              if (el.matches(selector)) count++;
+            } catch (_) { }
+          }
+          return count === 1;
+        }
+
+        function isUniquePlaywrightSelector(selector, el) {
+          try {
+            // 1. text="X"
+            if (selector.startsWith("text=") || selector.startsWith("text=\"")) {
+              const value = selector.replace(/^text="?|"?$/g, "");
+              const matches = [...document.querySelectorAll("*")]
+                .filter(x => x.textContent.trim() === value);
+              return matches.length === 1 && matches[0] === el;
+            }
+
+            // 2. role=tab[name="X"]
+            if (selector.startsWith("role=")) {
+              const m = selector.match(/^role=([^[]+)\[name="(.+)"\]$/);
+              if (!m) return false;
+
+              const role = m[1];
+              const name = m[2];
+
+              const matches = [...document.querySelectorAll(`[role="${role}"]`)]
+                .filter(x => getDeepText(x) === name);
+
+              return matches.length === 1 && matches[0] === el;
+            }
+
+            // 3. CSS only
+            const cssOnly = selector.includes(":has-text") ? null : selector;
+            if (cssOnly) {
+              const nodes = document.querySelectorAll(cssOnly);
+              return nodes.length === 1 && nodes[0] === el;
+            }
+
+            // 4. :has-text("X")
+            if (selector.includes(":has-text")) {
+              const [_, tag, txt] = selector.match(/(.*):has-text\("(.*)"\)/);
+              const candidates = [...document.querySelectorAll(tag)]
+                .filter(x => x.textContent.trim() === txt);
+
+              return candidates.length === 1 && candidates[0] === el;
+            }
+          } catch (e) {
+            return false;
+          }
+
+          return false;
+        }
+
+
+        function makeSelectorUnique(selector, el) {
+          if (isUniquePlaywrightSelector(selector, el)) return selector;
+
+          const tag = el.tagName.toLowerCase();
+
+          // Add stable LWC classes
+          if (el.classList.length) {
+            const classSelector = selector + [...el.classList].map(c => "." + c).join("");
+            if (isUniquePlaywrightSelector(classSelector, el)) return classSelector;
+          }
+
+          // nth-of-type fallback
+          if (el.parentElement) {
+            const siblings = [...el.parentElement.children]
+              .filter(n => n.tagName === el.tagName);
+
+            const index = siblings.indexOf(el) + 1;
+            const nth = `${selector}:nth-of-type(${index})`;
+
+            if (isUniquePlaywrightSelector(nth, el)) return nth;
+          }
+
+          // Full parent chain (shadow safe)
+          let chain = selector;
+          let cur = el;
+
+          while (cur && cur !== document.body) {
+            const tag = cur.tagName.toLowerCase();
+            let part = tag;
+
+            if (cur.classList.length) {
+              part += "." + [...cur.classList].join(".");
+            }
+
+            chain = `${part} >> ${chain}`;
+
+            if (isUniquePlaywrightSelector(chain, el)) return chain;
+
+            cur = cur.parentElement;
+          }
+
+          return selector;
+        }
+
+
+
+        function getUniversalLocators(el: HTMLElement) {
+          const locators: any[] = [];
+
+          const tag = el.tagName.toLowerCase();
+          const text = getDeepText(el);
+
+          function pushUnique(type: string, selector: string) {
+            const uniqueSelector = makeSelectorUnique(selector, el);
+            locators.push({
+              type,
+              locator: uniqueSelector
+            });
+          }
+
+          // --- 2. data-label ---
+          const dataLabel = el.getAttribute("data-label");
+          if (dataLabel) {
+            pushUnique("data-label", `${tag}[data-label="${dataLabel}"]`);
+          }
+
+          // --- 3. data-field ---
+          const dataField = el.getAttribute("data-field");
+          if (dataField) {
+            pushUnique("data-field", `[data-field="${dataField}"]`);
+          }
+
+          // --- 4. role + name ---
+          const role = el.getAttribute("role");
+          if (role && text) {
+            pushUnique("role", `${tag}[role="${role}"][name="${text}"]`);
+          }
+
+          // --- 5. tag + attributes ---
+          ["name", "aria-label", "title"].forEach(attr => {
+            const v = el.getAttribute(attr);
+            if (v) {
+              pushUnique(attr, `${tag}[${attr}="${v}"]`);
+            }
+          });
+
+          // --- 1. text locator ---
+          if (text && text.length < 80) {
+            pushUnique("text", `${tag}:has-text("${text}")`);
+          }
+
+          // Shadow DOM text
+          if (el.shadowRoot && text) {
+            pushUnique("shadow-text", `${tag} >> text="${text}"`);
+          }
+
+          // hasText
+          pushUnique("hasText", `${tag}[has-text="${text}"]`);
+
+          return locators;
+        }
+
+
+        function getDeepText(el) {
+          if (!el) return "";
+
+          // if element has shadow root → extract text inside it
+          if (el.shadowRoot) {
+            return el.shadowRoot.textContent.trim();
+          }
+
+          // fallback to normal textContent
+          return el.textContent?.trim() ?? "";
+        }
+
+
+
+
+        function getNthSelector(el) {
+          let cur = el;
+          const path: any[] = [];
+
+          while (cur && cur.nodeType === 1 && cur !== document.body) {
+            const parent = cur.parentNode;
+            if (!parent) break;
+
+            const tag = cur.tagName.toLowerCase();
+            const siblings = [...parent.children];
+            const index = siblings.indexOf(cur) + 1;
+
+            path.unshift(`${tag}:nth-child(${index})`);
+            cur = parent;
+          }
+
+          return path.length ? path.join(" > ") : null;
+        }
+
+        function getXPath(el, full = false) {
+          if (el.id && !full) {
+            return `//*[@id="${el.id}"]`;
+          }
+
+          const parts: any[] = [];
+          while (el && el.nodeType === 1) {
+            const tag = el.tagName.toLowerCase();
+            const index =
+              [...el.parentNode?.children || []].filter(n => n.tagName === el.tagName).indexOf(el) + 1;
+
+            parts.unshift(`${tag}[${index}]`);
+            el = el.parentNode;
+          }
+          return "/" + parts.join("/");
+        }
+
+        function promoteToActionable(el) {
+          if (!el) return null;
+
+          let cur = el;
+
+          while (cur) {
+            const tag = cur.tagName?.toLowerCase();
+
+            // ✔ Actionable check
+            if (
+              tag === "button" ||
+              tag === "a" ||
+              cur.getAttribute("role") === "button" ||
+              cur.closest?.("button, a") // <- SUPER IMPORTANT (covers LWC)
+            ) {
+              return cur.closest("button, a") || cur;
+            }
+
+            // ✔ If inside shadow → always climb via host FIRST
+            const root = cur.getRootNode();
+            if (root && root instanceof ShadowRoot && root.host) {
+              cur = root.host;
+              continue;
+            }
+
+            // ✔ Only outside shadow: use parentElement
+            if (!(root instanceof ShadowRoot) && cur.parentElement) {
+              cur = cur.parentElement;
+              continue;
+            }
+
+            break;
+          }
+
+          return el;
+        }
+        function makeUniqueSelector(el: HTMLElement): string {
+          if (!el) return "";
+
+          const tag = el.tagName.toLowerCase();
+
+          // 1) Try ID (always unique if exists)
+          if (el.id) {
+            const sel = `${tag}#${el.id}`;
+            if (isUniqueSelector(sel)) return sel;
+          }
+
+          // 2) Try tag.class1.class2...
+          if (el.classList.length > 0) {
+            const sel = `${tag}.${[...el.classList].join('.')}`;
+            if (isUniqueSelector(sel)) return sel;
+          }
+
+          // 3) Try attribute combinations (data-label, name, aria-label, title)
+          const attrs = ["data-label", "data-field", "name", "aria-label", "title"];
+          for (const a of attrs) {
+            const v = el.getAttribute(a);
+            if (v) {
+              const sel = `${tag}[${a}="${v}"]`;
+              if (isUniqueSelector(sel)) return sel;
+            }
+          }
+
+          // 4) Try nth-of-type
+          const parent = el.parentElement;
+          if (parent) {
+            const siblings = [...parent.children].filter(x => x.tagName === el.tagName);
+            const index = siblings.indexOf(el) + 1;
+            const sel = `${tag}:nth-of-type(${index})`;
+            if (isUniqueSelector(sel)) return sel;
+          }
+
+          // 5) Build full parent chain
+          let path = tag;
+          let cur: HTMLElement | null = el;
+
+          while (cur && cur !== document.body) {
+            let part = cur.tagName.toLowerCase();
+
+            if (cur.id) {
+              part += `#${cur.id}`;
+              path = path === tag ? part : `${part} > ${path}`;
+              if (isUniqueSelector(path)) return path;
+            }
+
+            if (cur.classList.length) {
+              part += "." + [...cur.classList].join(".");
+              path = path === tag ? part : `${part} > ${path}`;
+              if (isUniqueSelector(path)) return path;
+            }
+
+            // fallback to nth-of-type for each parent
+            const p = cur.parentElement;
+            if (p) {
+              const siblings = [...p.children].filter(x => x.tagName === cur?.tagName);
+              const idx = siblings.indexOf(cur) + 1;
+              part = `${cur.tagName.toLowerCase()}:nth-of-type(${idx})`;
+              path = `${part} > ${path}`;
+              if (isUniqueSelector(path)) return path;
+            }
+
+            cur = cur.parentElement;
+          }
+
+          // 6) Last resort: full path from document root
+          return path; // may not be unique but best-effort fallback
+        }
+
+
+
+
+
+        function getAllNodes(root: Document | ShadowRoot = document): any[] {
+          const out: any[] = [];
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+
+          while (walker.nextNode()) {
+            const el = walker.currentNode as HTMLElement;
+            out.push(el);
+
+            if (el.shadowRoot) {
+              out.push(...getAllNodes(el.shadowRoot));
+            }
+          }
+          return out;
+        }
+
+        // --- Playwright-valid uniqueness check ---
+        function matchesPlaywright(selector, el) {
+          try {
+            // ---------- text="X" ----------
+            if (selector.startsWith("text=")) {
+              const v = selector.replace(/^text="/, "").replace(/"$/, "");
+              const all = getAllNodes().filter(x => x.textContent.trim() === v);
+              return all.length === 1 && all[0] === el;
+            }
+
+            // ---------- role=button[name="X"] ----------
+            if (selector.startsWith("role=")) {
+              const m = selector.match(/^role=([^[]+)\[name="(.+)"\]$/);
+              if (!m) return false;
+              const role = m[1], name = m[2];
+
+              const all: any[] = getAllNodes().filter(x =>
+                x.getAttribute("role") === role &&
+                x.textContent.trim() === name
+              );
+
+              return all.length === 1 && all[0] === el;
+            }
+
+            // ---------- css= ----------
+            if (selector.startsWith("css=")) {
+              const css = selector.replace(/^css=/, "");
+              const all = [...document.querySelectorAll(css)];
+              return all.length === 1 && all[0] === el;
+            }
+
+            return false;
+          } catch {
+            return false;
+          }
+        }
+
+        // --- make any selector unique (Playwright style) ---
+        function makePWUnique(selector, el) {
+          if (matchesPlaywright(selector, el)) return selector;
+
+          // 1) Add classes
+          if (el.classList.length) {
+            const cls = [...el.classList].map(c => "." + c).join("");
+            const s2 = selector + cls;
+            if (matchesPlaywright(s2, el)) return s2;
+          }
+
+          // 2) nth-of-type
+          if (el.parentElement) {
+            const siblings = [...el.parentElement.children]
+              .filter(n => n.tagName === el.tagName);
+            const index = siblings.indexOf(el) + 1;
+            const s3 = `${selector}:nth-of-type(${index})`;
+            if (matchesPlaywright(s3, el)) return s3;
+          }
+
+          // 3) Build parent → child chain for shadow & DOM
+          let chain = selector;
+          let cur = el;
+
+          while (cur && cur !== document.body) {
+            let part = `css=${cur.tagName.toLowerCase()}`;
+            if (cur.classList.length)
+              part += "." + [...cur.classList].join(".");
+
+            chain = `${part} >> ${chain}`;
+            if (matchesPlaywright(chain, el)) return chain;
+
+            cur = cur.parentElement;
+          }
+
+          return selector;
+        }
+
+        // ---------------- Main API ----------------
+        function getUniversalPlaywrightLocators(el) {
+          const out: any[] = [];
+          const tag = el.tagName.toLowerCase();
+          const text = el.textContent.trim();
+
+          function push(type, raw) {
+            const selector = makePWUnique(raw, el);
+            out.push({ type, locator: selector });
+          }
+
+          // --- 1. TEXT ---
+          if (text && text.length < 100) {
+            push("text", `text="${text}"`);
+            push("css-has-text", `css=${tag}:has-text("${text}")`);
+          }
+
+          // --- 2. ROLE ---
+          const role = el.getAttribute("role");
+          if (role && text) {
+            push("role", `role=${role}[name="${text}"]`);
+          }
+
+          // --- 3. DATA ATTRS ---
+          const dataLabel = el.getAttribute("data-label");
+          if (dataLabel) push("data-label", `css=${tag}[data-label="${dataLabel}"]`);
+
+          const dataField = el.getAttribute("data-field");
+          if (dataField) push("data-field", `css=[data-field="${dataField}"]`);
+
+          // --- 4. GENERIC ATTRIBUTES ---
+          ["name", "aria-label", "title"].forEach(attr => {
+            const v = el.getAttribute(attr);
+            if (v) push(attr, `css=${tag}[${attr}="${v}"]`);
+          });
+
+          // --- 5. PURE CSS ---
+          push("css-tag", `css=${tag}`);
+
+          if (el.id) push("css-id", `css=${tag}#${el.id}`);
+
+          if (el.classList.length) {
+            push("css-class", `css=${tag}.${[...el.classList].join(".")}`);
+          }
+
+          // nth-of-type fallback
+          if (el.parentElement) {
+            const siblings = [...el.parentElement.children]
+              .filter(n => n.tagName === el.tagName);
+            const idx = siblings.indexOf(el) + 1;
+            push("nth-of-type", `css=${tag}:nth-of-type(${idx})`);
+          }
+
+          return out;
+        }
+
+        // SelectorEngineV3.ts
+        interface SelectorResult {
+          type: string;      // e.g. "role", "text", "attr", "structural", "ancestor", "shadow-chain", "absolute"
+          locator: string;   // Playwright-valid locator string, e.g. 'role=button[name="Edit"]' or 'css=div.foo >> text="Edit"'
+          score: number;     // lower = better (used to sort best-first)
+          reason?: string;   // human-readable reason
+        }
+
+        interface GenerateOptions {
+          maxDepth?: number;         // how many ancestors to climb
+          requireVisible?: boolean;  // verify matched node is visible
+          maxResults?: number;       // how many results to return
+        }
+
+        const SelectorEngineV3 = (() => {
+          // Config defaults
+          const DEFAULT_MAX_DEPTH = 12;
+          const DEFAULT_VISIBLE_REQUIRED = true;
+          const DEFAULT_MAX_RESULTS = 8;
+
+          // ----------------- Utilities -----------------
+          function normText(s: string | null | undefined): string {
+            return (s || "").toString().trim().replace(/\s+/g, " ");
+          }
+
+          function nodeIsVisible(el: Element | null): boolean {
+            if (!el) return false;
+            try {
+              const style = getComputedStyle(el);
+              if (style.visibility === "hidden" || style.display === "none" || parseFloat(style.opacity || "1") === 0) return false;
+              const r = el.getBoundingClientRect();
+              if (r.width === 0 && r.height === 0) return false;
+              return true;
+            } catch {
+              return false;
+            }
+          }
+
+          // Walk subtree including native shadow roots
+          function getAllNodes(root: Document | ShadowRoot | Element = document): Element[] {
+            const out: Element[] = [];
+            const walker = document.createTreeWalker(root as Node, NodeFilter.SHOW_ELEMENT);
+            while (walker.nextNode()) {
+              const node = walker.currentNode as Element;
+              out.push(node);
+              // dive into native shadow roots
+              try {
+                const el = node as HTMLElement;
+                if (el.shadowRoot) {
+                  out.push(...getAllNodes(el.shadowRoot));
+                }
+              } catch { }
+            }
+            return out;
+          }
+
+          // nth-of-type among element tag siblings
+          function nthOfTypeIndex(el: Element): number {
+            const p = el.parentElement;
+            if (!p) return 1;
+            const same = Array.from(p.children).filter(ch => ch.tagName === el.tagName);
+            return same.indexOf(el) + 1;
+          }
+
+          // prefer stable attributes
+          function stableAttrs(el: Element): { attr: string; value: string }[] {
+            const prefer = ["id", "data-testid", "data-test", "data-id", "data-label", "data-key", "part", "name", "aria-label", "title"];
+            const out: { attr: string; value: string }[] = [];
+            for (const a of prefer) {
+              const v = el.getAttribute && el.getAttribute(a);
+              if (v) out.push({ attr: a, value: v });
+            }
+            return out;
+          }
+
+          // ----------------- Playwright-like selector evaluator (shadow-aware) -----------------
+          // Supports: text=..., role=..., css=..., and chains with >>.
+          // Returns matched elements (can be 0..n). Uses getAllNodes to search across shadow roots.
+          function evaluateSelector(selector: string): Element[] {
+            try {
+              const parts = selector.split(">>").map(p => p.trim()).filter(Boolean);
+              let scopes: (Document | ShadowRoot | Element)[] = [document];
+
+              for (const raw of parts) {
+                let engine: "css" | "text" | "role" = "css";
+                let val = raw;
+
+                if (raw.startsWith("text=")) { engine = "text"; val = raw.replace(/^text=/, ""); }
+                else if (raw.startsWith("role=")) { engine = "role"; val = raw.replace(/^role=/, ""); }
+                else if (raw.startsWith("css=")) { engine = "css"; val = raw.replace(/^css=/, ""); }
+
+                const next: Element[] = [];
+                for (const sc of scopes) {
+                  // getAllNodes in scope (handles nested shadow roots under sc)
+                  const candidates = getAllNodes(sc as any);
+
+                  if (engine === "text") {
+                    const txt = normText(val).replace(/^"|"$/g, "");
+                    for (const c of candidates) {
+                      if (normText(c.textContent) === txt) next.push(c);
+                    }
+                    continue;
+                  }
+
+                  if (engine === "role") {
+                    const m = val.match(/^([^\[]+)(?:\[name="(.+)"\])?$/);
+                    if (!m) continue;
+                    const roleName = m[1];
+                    const nameVal = m[2];
+                    for (const c of candidates) {
+                      if (c.getAttribute && c.getAttribute("role") === roleName) {
+                        if (nameVal) {
+                          if (normText(c.textContent) === normText(nameVal)) next.push(c);
+                        } else next.push(c);
+                      }
+                    }
+                    continue;
+                  }
+
+                  // engine === "css"
+                  // support Playwright extension :has-text("x") in value
+                  const hasTextMatch = val.match(/^(.*):has-text\("([\s\S]*)"\)$/);
+                  if (hasTextMatch) {
+                    const baseSel = hasTextMatch[1] || "*";
+                    const txt = normText(hasTextMatch[2]);
+                    for (const c of candidates) {
+                      try {
+                        if ((baseSel === "*" || c.matches(baseSel)) && normText(c.textContent) === txt) next.push(c);
+                      } catch { }
+                    }
+                  } else {
+                    for (const c of candidates) {
+                      try {
+                        if (c.matches && c.matches(val)) next.push(c);
+                      } catch { }
+                    }
+                  }
+                }
+
+                scopes = Array.from(new Set(next));
+                if (!scopes.length) return [];
+              }
+
+              return scopes as Element[];
+            } catch {
+              return [];
+            }
+          }
+
+          // verify selector is unique and points to target and optionally visible
+          function isUniqueForTarget(selector: string, target: Element, requireVisible: boolean): boolean {
+            const found = evaluateSelector(selector);
+            if (found.length !== 1) return false;
+            if (found[0] !== target) return false;
+            if (requireVisible && !nodeIsVisible(found[0])) return false;
+            return true;
+          }
+
+          // ----------------- Candidate builders -----------------
+
+          // Build primary element-level candidates (text, role, stable attrs, classes, tag, nth)
+          function buildElementLevel(el: Element): { type: string; locator: string; reason?: string }[] {
+            const out: { type: string; locator: string; reason?: string }[] = [];
+            const tag = el.tagName.toLowerCase();
+            const text = normText(el.textContent);
+
+            if (text) {
+              out.push({ type: "text", locator: `text="${text}"`, reason: "exact text" });
+              out.push({ type: "css-has-text", locator: `css=${tag}:has-text("${text}")`, reason: "tag has-text" });
+            }
+
+            const role = el.getAttribute && el.getAttribute("role");
+            if (role && text) out.push({ type: "role", locator: `role=${role}[name="${text}"]`, reason: "role + name" });
+            else if (role) out.push({ type: "role", locator: `role=${role}`, reason: "role only" });
+
+            // stable attrs
+            for (const a of stableAttrs(el)) {
+              if (a.attr === "id") out.push({ type: "attr-id", locator: `css=${tag}#${CSS.escape(a.value)}`, reason: "id" });
+              else out.push({ type: `attr-${a.attr}`, locator: `css=${tag}[${a.attr}="${a.value}"]`, reason: a.attr });
+            }
+
+            // classes if present
+            if ((el.classList && el.classList.length)) {
+              const cls = [...el.classList].map(c => CSS.escape(c)).join(".");
+              out.push({ type: "class", locator: `css=${tag}.${cls}`, reason: "class list" });
+            }
+
+            // tag and nth
+            out.push({ type: "tag", locator: `css=${tag}`, reason: "tag only" });
+            out.push({ type: "nth", locator: `css=${tag}:nth-of-type(${nthOfTypeIndex(el)})`, reason: "nth-of-type" });
+
+            return out;
+          }
+
+          // Build relational sibling anchors: sibling with stable attr or text then child
+          function buildSiblingRelational(el: Element): { type: string; locator: string; reason?: string }[] {
+            const out: { type: string; locator: string; reason?: string }[] = [];
+            const parent = el.parentElement;
+            if (!parent) return out;
+            const tag = el.tagName.toLowerCase();
+
+            for (const sib of Array.from(parent.children)) {
+              if (sib === el) continue;
+              const sText = normText(sib.textContent);
+              const sAttrs = stableAttrs(sib);
+              const sTag = sib.tagName.toLowerCase();
+
+              if (sAttrs.length) {
+                const a = sAttrs[0];
+                const anchor = a.attr === "id" ? `css=${sTag}#${CSS.escape(a.value)}` : `css=${sTag}[${a.attr}="${a.value}"]`;
+                out.push({ type: "sibling-attr", locator: `${anchor} >> css=${tag}`, reason: "sibling anchor by attr" });
+              }
+              if (sText && sText.length < 120) {
+                out.push({ type: "sibling-text", locator: `text="${sText}" >> css=${tag}`, reason: "sibling anchor by text" });
+              }
+            }
+            return out;
+          }
+
+          // Build ancestor relational selectors up to maxDepth
+          function buildAncestorRelational(el: Element, maxDepth: number): { type: string; locator: string; reason?: string }[] {
+            const out: { type: string; locator: string; reason?: string }[] = [];
+            const ancestors: Element[] = [];
+            let cur: Element | null = el;
+            let depth = 0;
+
+            while (cur && depth < maxDepth) {
+              ancestors.push(cur);
+              const root = cur.getRootNode();
+              if (root instanceof ShadowRoot && (root as ShadowRoot).host) cur = (root as ShadowRoot).host as Element;
+              else cur = cur.parentElement;
+              depth++;
+            }
+
+            const tag = el.tagName.toLowerCase();
+            // start from nearest parent (index 1)
+            for (let i = 1; i < ancestors.length; i++) {
+              const anchor = ancestors[i];
+              const aTag = anchor.tagName.toLowerCase();
+              const aText = normText(anchor.textContent);
+              const aAttrs = stableAttrs(anchor);
+
+              if (aAttrs.length) {
+                const a = aAttrs[0];
+                const anchorSel = a.attr === "id" ? `css=${aTag}#${CSS.escape(a.value)}` : `css=${aTag}[${a.attr}="${a.value}"]`;
+                out.push({ type: "ancestor-attr", locator: `${anchorSel} >> css=${tag}`, reason: "ancestor attr anchor" });
+                // more precise child attr if available
+                const childAttrs = stableAttrs(el);
+                if (childAttrs.length) {
+                  const c = childAttrs[0];
+                  if (c.attr !== "id") out.push({ type: "ancestor-attr-child-attr", locator: `${anchorSel} >> css=${tag}[${c.attr}="${c.value}"]`, reason: "ancestor attr -> child attr" });
+                }
+              }
+
+              if (aText && aText.length < 120) {
+                out.push({ type: "ancestor-text", locator: `text="${aText}" >> css=${tag}`, reason: "ancestor text anchor" });
+              }
+            }
+            return out;
+          }
+
+          // Build a shadow host chain selector (walk host boundaries and form css=host >> css=inner >> ...)
+          function buildShadowChain(el: Element, maxDepth: number): { type: string; locator: string; reason?: string }[] {
+            const chainParts: string[] = [];
+            const results: { type: string; locator: string; reason?: string }[] = [];
+
+            // build from element up to maxDepth, recording host boundaries
+            let cur: Element | null = el;
+            let depth = 0;
+            while (cur && depth < maxDepth) {
+              const sel = buildSimpleElementSelector(cur);
+              chainParts.unshift(`css=${sel}`);
+              const root = cur.getRootNode();
+              if (root instanceof ShadowRoot && root.host) {
+                const host = root.host as Element;
+                // include host as part of chain as host selector (do not dive into host's internal internals here)
+                const hostSel = buildSimpleElementSelector(host);
+                chainParts.unshift(`css=${hostSel}`); // host above element
+                cur = host.parentElement;
+              } else {
+                cur = cur.parentElement;
+              }
+              depth++;
+            }
+
+            // produce progressive chains (short → longer)
+            for (let i = chainParts.length - 1; i >= 0; i--) {
+              const parts = chainParts.slice(i);
+              if (!parts.length) continue;
+              const locator = parts.join(" >> ");
+              results.push({ type: "shadow-chain", locator, reason: "shadow / host chain" });
+            }
+            return results;
+          }
+
+          // Build absolute (full) chain using nth-of-type / classes / ids (last resort)
+          function buildAbsoluteChain(el: Element, maxDepth: number): string | null {
+            const parts: string[] = [];
+            let cur: Element | null = el;
+            let depth = 0;
+            while (cur && depth < maxDepth) {
+              const sel = buildSimpleElementSelector(cur);
+              const tag = cur.tagName.toLowerCase();
+              const cls = cur.classList && cur.classList.length ? "." + [...cur.classList].map(c => CSS.escape(c)).join(".") : "";
+              const nth = nthOfTypeIndex(cur);
+              parts.unshift(`${tag}${cls}:nth-of-type(${nth})`);
+              const root = cur.getRootNode();
+              if (root instanceof ShadowRoot && root.host) {
+                const host = root.host as Element;
+                parts.unshift(host.tagName.toLowerCase() + (host.classList.length ? "." + [...host.classList].map(c => CSS.escape(c)).join(".") : ""));
+                cur = host.parentElement;
+              } else {
+                cur = cur.parentElement;
+              }
+              depth++;
+            }
+            return parts.length ? `css=${parts.join(" > ")}` : null;
+          }
+
+          // build a concise selector for single element (id > data-* > aria > class > tag)
+          function buildSimpleElementSelector(el: Element): string {
+            const tag = el.tagName.toLowerCase();
+            if (el.id) return `${tag}#${CSS.escape(el.id)}`;
+            const attrs = stableAttrs(el);
+            if (attrs.length) {
+              const a = attrs[0];
+              return a.attr === "id" ? `${tag}#${CSS.escape(a.value)}` : `${tag}[${a.attr}="${a.value}"]`;
+            }
+            if (el.classList && el.classList.length) return `${tag}.${[...el.classList].map(c => CSS.escape(c)).join(".")}`;
+            return tag;
+          }
+
+          // ----------------- Scoring function (lower = better) -----------------
+          function scoreForType(type: string): number {
+            const m: Record<string, number> = {
+              "role": 10,
+              "attr-id": 12,
+              "attr-data-testid": 13,
+              "attr-data-test": 14,
+              "attr-data-label": 15,
+              "attr": 17,
+              "text": 20,
+              "css-has-text": 25,
+              "class": 30,
+              "ancestor-attr": 35,
+              "ancestor-text": 38,
+              "sibling-attr": 40,
+              "sibling-text": 45,
+              "shadow-chain": 50,
+              "rel-ancestor-attr": 52,
+              "rel-ancestor-text": 55,
+              "tag": 70,
+              "nth": 90,
+              "absolute": 110,
+              "fallback": 200
+            };
+            return m[type] ?? 80;
+          }
+
+          // ----------------- Main generator -----------------
+          function generate(targetEl: Element, opts: GenerateOptions = {}): SelectorResult[] {
+            if (!(targetEl instanceof Element)) throw new Error("targetEl must be an Element");
+
+            const maxDepth = opts.maxDepth ?? DEFAULT_MAX_DEPTH;
+            const requireVisible = opts.requireVisible ?? DEFAULT_VISIBLE_REQUIRED;
+            const maxResults = opts.maxResults ?? DEFAULT_MAX_RESULTS;
+
+            const candidates: { type: string; locator: string; reason?: string }[] = [];
+
+            // 1) Element-level candidates
+            candidates.push(...buildElementLevel(targetEl));
+
+            // 2) sibling relational
+            candidates.push(...buildSiblingRelational(targetEl));
+
+            // 3) ancestor relational
+            candidates.push(...buildAncestorRelational(targetEl, maxDepth));
+
+            // 4) shadow chain candidates
+            candidates.push(...buildShadowChain(targetEl, maxDepth));
+
+            // 5) absolute chain fallback
+            const abs = buildAbsoluteChain(targetEl, maxDepth);
+            if (abs) candidates.push({ type: "absolute", locator: abs, reason: "absolute chain fallback" });
+
+            // 6) dedupe candidate.locator preserving first occurrence
+            const seen = new Set<string>();
+            const deduped = candidates.filter(c => {
+              if (!c.locator) return false;
+              if (seen.has(c.locator)) return false;
+              seen.add(c.locator);
+              return true;
+            });
+
+            // 7) verify uniqueness & visibility; collect scored results
+            const results: SelectorResult[] = [];
+            for (const c of deduped) {
+              try {
+                if (isUniqueForTarget(c.locator, targetEl, requireVisible)) {
+                  results.push({ type: c.type, locator: c.locator, score: scoreForType(c.type), reason: c.reason });
+                }
+              } catch { }
+              if (results.length >= maxResults) break;
+            }
+
+            // 8) If not enough results, produce parent-chain progressive fallbacks (unique by construction attempts)
+            if (results.length < Math.min(4, maxResults)) {
+              // Build progressive parent chains starting from nearest parent up to maxDepth
+              let chainParts: string[] = [`css=${buildSimpleElementSelector(targetEl)}`];
+              let cur: Element | null = targetEl;
+              let depth = 0;
+              while (cur && depth < maxDepth && results.length < Math.min(4, maxResults)) {
+                const parent = (cur.getRootNode() instanceof ShadowRoot) ? (cur.getRootNode() as ShadowRoot).host as Element : cur.parentElement;
+                if (!parent) break;
+                const parentSel = `css=${buildSimpleElementSelector(parent)}`;
+                chainParts.push(parentSel);
+                // create locator candidate with parent chain (parent closest to child first)
+                const chain = chainParts.slice().reverse().join(" >> ");
+                // try both "chain >> css=childTag" and "chain" forms
+                if (isUniqueForTarget(chain, targetEl, requireVisible)) {
+                  results.push({ type: "fallback", locator: chain, score: scoreForType("fallback"), reason: "parent chain fallback" });
+                } else {
+                  const childTag = targetEl.tagName.toLowerCase();
+                  const chain2 = `${chain} >> css=${childTag}`;
+                  if (isUniqueForTarget(chain2, targetEl, requireVisible)) {
+                    results.push({ type: "fallback", locator: chain2, score: scoreForType("fallback"), reason: "parent chain fallback with child" });
+                  }
+                }
+                cur = parent;
+                depth++;
+              }
+            }
+
+            // 9) Final fallback: ensure at least one locator (if no unique found, return empty array - safer)
+            // We intentionally return [] if nothing unique (so runner fails fast)
+            if (results.length === 0) return [];
+
+            // sort results best-first by score then reason length (smaller reason length for tie-break)
+            results.sort((a, b) => a.score - b.score || ((a.reason || "").length - (b.reason || "").length));
+
+            // limit to requested maxResults
+            return results.slice(0, maxResults);
+          }
+
+          return { generate };
+        })();
+
+
+
+
+
+        // Usage:
+        // const el = deepElementFromPointNew(x, y);
+        const base = deepElementFromPointWithoutRecurssion(x, y);
+        let el = resolveDeepElement(base, x, y);
+        console.log("Initial element:", el);
+        el = promoteToActionable(el);
+        console.log("Final element:", el);
+        console.log('Is inside shadow DOM:', isInsideShadowDom(el));
         // Get element at coordinates
         const found = deepElementFromPoint(document, x, y);
-        console.log('Found element at coordinates:', found);
+
+
+
+        // console.log('Found element at coordinates:', found);
         console.log('Coordinates:', x, y);
 
         if (!found || !found.element) {
@@ -780,12 +2250,33 @@ export class IseService implements OnModuleDestroy {
         }
 
         const element = found.element;
+        const element1 = el;
         const iframeChain = found.frameChain || [];
+        // const iframeChain = [];
 
-        const data = getLocatorsInfoFromDom(element, iframeChain);
+        let data;
+        if (!isInsideShadowDom(element1)) {
+          data = getLocatorsInfoFromDom(element, iframeChain);
+        } else {
+          const locatorsAll = SelectorEngineV3.generate(el);
+          console.log('All locators by new way:', locatorsAll);
+          data = {
+            locatorName: getLocatorName(element),
+            locators: locatorsAll,
+            isFromIframe: iframeChain.length > 0 ? true : false,
+            iframeSource: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].src : 'main-document',
+            iframeId: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].id : null,
+            iframeSrc: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].src : null,
+            iframeName: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].name : null,
+          };
+        }
+        console.log('Locator data aaaaaaa:', data);
         // Get element information
         // const rect = element.getBoundingClientRect();
-        const rect = getAbsoluteRect(element, iframeChain);
+        let rect = getAbsoluteRect(element, iframeChain);
+        const rectnew = getAbsoluteRect(el, []);
+        console.log('Element rect:', rect, rectnew);
+        rect = rectnew;
         const tagName = element.tagName.toLowerCase();
         const textContent = element.textContent?.trim().substring(0, 100) || '';
 

@@ -177,6 +177,14 @@ export class BaseExecutor {
                 case 'MOU_003': // Hover Over Element
                     await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.hover.bind(this.actionUtils));
                     break;
+                case 'MOU_004': // Click If Exists
+                    try{
+                        await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.click.bind(this.actionUtils));
+                        break;
+                    } catch (error) {
+                        // Handle the case where the element does not exist
+                        break;
+                    }
                 case 'KEY_001': // Press Key
                     await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.pressKey.bind(this.actionUtils), key);
                     break;
@@ -192,6 +200,10 @@ export class BaseExecutor {
                 case 'FOR_004': // Uncheck a checkbox.
                     await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.uncheck.bind(this.actionUtils));
                     break;
+                case 'FOR_005':
+                    // Get Text from Element
+                    const extractedText = await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.getText.bind(this.actionUtils));
+                    return extractedText;
                 case 'ASSERT_001': // Check if the chosen element is visible on the page.  
                     await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.assertionUtils.assertVisible.bind(this.actionUtils));
                     break;
@@ -213,6 +225,13 @@ export class BaseExecutor {
                 case 'WAIT_003': // Wait for API Response
                     await this.waitUtils.waitForApiResponse(page, apiEndPoint);
                     break;
+                case 'WAIT_004': // Wait for Page Load
+                    await this.waitUtils.waitForPageLoad(page, timeout);
+                    break;
+                case 'WAIT_005': // Wait for Network Idle
+                    await this.waitUtils.waitForNetworkIdle(page, timeout);
+                    break;
+                
                 case 'SCR_001': // Take Page Screenshot
                     await this.screenshotUtils.takeScreenshot(page, this.testCase.executionId, step.stepOrder);
                     break;

@@ -33,6 +33,15 @@ export class TestCaseController {
         }
     }
 
+    @Get("executed")
+    async getExecutedTestCases(): Promise<any> {
+        const response = await this.testCaseService.getExecutedTestCases();
+        if(!response || response.length === 0) {
+            return [];
+        }
+        return response;
+    }
+
     @Get(":testId")
     async getTestCaseById(@Param("testId") testId: string): Promise<any> {
         const response = await this.testCaseService.getTestCaseById(testId);
