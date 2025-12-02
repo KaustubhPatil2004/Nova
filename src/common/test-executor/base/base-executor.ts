@@ -22,7 +22,7 @@ import { TestActionsService } from "src/modules/test-actions/services/test-actio
 import { AssertionUtils } from "../utils/assertion.utils";
 import { WaitUtils } from "../utils/wait.utils";
 import { ScreenshotUtils } from "../utils/screenshot.utils";
-import { ErrorDetails } from "src/modules/test-case/schema/test-execution-log.schema";
+import { ErrorDetails } from "src/modules/test-reports/schema/test-execution-log.schema";
 import { TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
 
 

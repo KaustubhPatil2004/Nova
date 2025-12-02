@@ -3,7 +3,7 @@ import { LocatorService } from 'src/modules/locators/services/locator.service';
 import { TestActionsService } from 'src/modules/test-actions/services/test-actions.service';
 import { BaseExecutor } from '../base/base-executor';
 import { testCaseInterface } from '../interfaces/test-case.interface';
-import { TestExecutionLog, TestExecutionLogDocument } from 'src/modules/test-case/schema/test-execution-log.schema';
+import { TestExecutionLog, TestExecutionLogDocument } from 'src/modules/test-reports/schema/test-execution-log.schema';
 
 @Injectable()
 export class TestExecutorService {
