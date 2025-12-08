@@ -6,6 +6,7 @@ import { TestActionsService } from "src/modules/test-actions/services/test-actio
 import { TestCaseSchema } from "../schema/test-case.schema";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
 import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
+import { TestCaseActionSteps } from "../dtos/test-case-action-steps.dto";
 
 @Controller("test-cases")
 export class TestCaseController {
@@ -31,6 +32,15 @@ export class TestCaseController {
                 throw new ConflictException(error.message);
             }
         }
+    }
+
+    @Get("executed")
+    async getExecutedTestCases(): Promise<any> {
+        const response = await this.testCaseService.getExecutedTestCases();
+        if(!response || response.length === 0) {
+            return [];
+        }
+        return response;
     }
 
     @Get(":testId")
@@ -144,6 +154,12 @@ export class TestCaseController {
                 message: "Test case not found for id " + testId
             });
         }
+    }
+
+    @Get(":testId/actions/steps")
+    async getTestCaseActionsSteps(@Param("testId") testId: string): Promise<TestActionDocument[]> {
+        const response = await this.testCaseService.getTestCaseActionsSteps(testId);
+        return response;
     }
 
 }

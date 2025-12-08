@@ -10,7 +10,7 @@ export interface IframeInfo {
 }
 
 export class ActionUtils {
-    async click(page: Page, selector: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
+    async click(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
 
@@ -21,7 +21,7 @@ export class ActionUtils {
         await loc.click({ force: options.force });
     }
 
-    async doubleClick(page: Page, selector: string,iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
+    async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
 
@@ -32,8 +32,8 @@ export class ActionUtils {
         await loc.dblclick({ force: options.force });
     }
 
-    async hover(page: Page, selector: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector,iframeDetails);
+    async hover(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
 
         await loc.waitFor({ state: "attached", timeout: options.timeout });
@@ -44,8 +44,8 @@ export class ActionUtils {
     }
 
     // KEYS DO NOT REQUIRE VISIBLE
-    async pressKey(page: Page, selector: string, iframeDetails: IframeInfo, key: string, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector,iframeDetails);
+    async pressKey(page: Page, selector: string, type: string, iframeDetails: IframeInfo, key: string, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
 
         await loc.waitFor({ state: "attached", timeout: options.timeout });
@@ -53,7 +53,7 @@ export class ActionUtils {
     }
 
     // FILL requires visible in most UIs
-    async fill(page: Page, selector: string, iframeDetails: IframeInfo,value: string, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
+    async fill(page: Page, selector: string, type: string, iframeDetails: IframeInfo, value: string, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
 
@@ -63,7 +63,7 @@ export class ActionUtils {
         await loc.fill(value);
     }
 
-    async selectOption(page: Page, selector: string, iframeDetails: IframeInfo, value: string | string[], options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
+    async selectOption(page: Page, selector: string, type: string, iframeDetails: IframeInfo, value: string | string[], options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
 
@@ -71,7 +71,7 @@ export class ActionUtils {
         await loc.selectOption(value);
     }
 
-    async check(page: Page, selector: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
+    async check(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
 
@@ -79,12 +79,28 @@ export class ActionUtils {
         await loc.check();
     }
 
-    async uncheck(page: Page, selector: string, iframeDetails: IframeInfo,options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
+    async uncheck(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
 
         await loc.waitFor({ state: "attached", timeout: options.timeout });
         await loc.uncheck();
     }
-    
+
+    async getText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<string> {
+        if (type === "pw-chain") {
+            const text = await eval(`page.${selector}`).innerText();
+            console.log("Extracted text using pw-chain:", text);
+            return text;
+        } else {
+            const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+            const loc = frame.locator(selector);
+            await loc.waitFor({ state: "attached", timeout: options.timeout });
+            await loc.waitFor({ state: "visible", timeout: options.timeout });
+            const text = await loc.innerText();
+            console.log("Extracted text:", text);
+            return text;
+        }
+    }
+
 }

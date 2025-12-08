@@ -48,6 +48,16 @@
     "playwrightMethod": "page.hover(<selector>)"
   },
   {
+    "actionType": "Mouse",
+    "action": "Click If Exists",
+    "actionId": "MOU_004",
+    "description": "Simulate a mouse click on the chosen element if it exists.",
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to click."}
+    ],
+    "playwrightMethod": "page.click(<selector>)"
+  },
+  {
     "actionType": "Keyboard",
     "action": "Press Key",
     "actionId": "KEY_001",
@@ -98,6 +108,16 @@
       {"name":"locator","type":"string","required":true,"description":"The selector of the checkbox element."}
     ],
     "playwrightMethod": "page.uncheck(<selector>)"
+  },
+  {
+    "actionType": "Form Input",
+    "action": "Get Text",
+    "actionId": "FOR_005",
+    "description": "Get the text content of an element.",
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to get text from."}
+    ],
+    "playwrightMethod": "page.locator(<selector>).innerText()"
   },
   {
     "actionType": "Assertions",
@@ -170,6 +190,26 @@
       { "name": "api", "type": "string", "required": true, "description": "API endpoint to wait for." }
     ],
     "playwrightMethod": "page.waitForResponse(urlOrPredicate, { timeout })"
+  },
+  {
+    "actionType": "Wait",
+    "action": "Wait for Page Load",
+    "actionId": "WAIT_004",
+    "description": "Pause the test until the page is fully loaded.",
+    "parameters": [
+      { "name": "timeout", "type": "number", "required": false, "description": "Maximum wait time in milliseconds (optional)." }
+    ],
+    "playwrightMethod": "page.waitForLoadState('load', { timeout })"
+  },
+  {
+    "actionType": "Wait",
+    "action": "Wait for Network Idle",
+    "actionId": "WAIT_005",
+    "description": "Pause the test until the network is idle.",
+    "parameters": [
+      { "name": "timeout", "type": "number", "required": false, "description": "Maximum wait time in milliseconds (optional)." }
+    ],
+    "playwrightMethod": "page.waitForLoadState('networkidle', { timeout })"
   },
   {
     "actionType": "Screenshot",

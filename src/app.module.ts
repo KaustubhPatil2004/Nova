@@ -8,6 +8,7 @@ import { LocatorModule } from './modules/locators/locator.module';
 import { ContextModule } from './modules/context/context.module';
 import { TestCaseModule } from './modules/test-case/test-case.module';
 import { TestExecutorModule } from './common/test-executor/test-executor.module';
+import { TestReportModule } from './modules/test-reports/test-report.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { TestExecutorModule } from './common/test-executor/test-executor.module'
     ContextModule,
     TestCaseModule,
     TestExecutorModule,
+    TestReportModule,
   ],
 })
 export class AppModule {}

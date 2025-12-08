@@ -4,13 +4,13 @@ import { CommonUtils } from './common.utils';
 import { IframeInfo } from './action.utils';
 
 export class AssertionUtils {
-    async assertVisible(page: Page, selector: string, iframeDetails?: IframeInfo): Promise<void> {
+    async assertVisible(page: Page, selector: string,type: string, iframeDetails?: IframeInfo): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
         await expect(loc).toBeVisible();
     }
 
-    async assertText(page: Page, selector: string, iframeDetails: IframeInfo, text: string): Promise<void> {
+    async assertText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, text: string): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
         const loc = frame.locator(selector);
         await expect(loc).toHaveText(text);

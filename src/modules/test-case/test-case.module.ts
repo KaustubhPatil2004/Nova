@@ -7,8 +7,8 @@ import { TestActionsService } from "../test-actions/services/test-actions.servic
 import { TestActionSchema } from "../test-actions/schema/test-actions.schema";
 import { TestExecutorModule } from "src/common/test-executor/test-executor.module";
 import { ContextModule } from "../context/context.module";
-import { TestExecutionLogService } from "./service/test-execution-log.service";
-import { TestExecutionLog, TestExecutionLogSchema } from "./schema/test-execution-log.schema";
+import { TestExecutionLogService } from "../test-reports/service/test-execution-log.service";
+import { TestExecutionLog, TestExecutionLogSchema } from "../test-reports/schema/test-execution-log.schema";
 
 @Module({
     imports: [
@@ -22,6 +22,6 @@ import { TestExecutionLog, TestExecutionLogSchema } from "./schema/test-executio
     ],
     controllers: [TestCaseController],
     providers: [TestCaseService, TestActionsService, TestExecutionLogService], 
-    exports: [TestCaseService, TestExecutionLogService]
+    exports: [TestCaseService]
 })
 export class TestCaseModule { }

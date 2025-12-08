@@ -30,6 +30,12 @@ export class TestExecutionLog {
     executionCompletedAt: Date;
     @Prop({type: ErrorDetailsSchema})
     errorDetails?: ErrorDetails;
+    @Prop({type: String})
+    executedBy?: string;
+    @Prop({type: String})
+    browser?: string;
+    @Prop({type: String})
+    trigger?: 'MANUAL' | 'SCHEDULED' | 'CI/CD';
 }
 export const TestExecutionLogSchema = SchemaFactory.createForClass(TestExecutionLog);
 export type TestExecutionLogDocument = TestExecutionLog & Document;

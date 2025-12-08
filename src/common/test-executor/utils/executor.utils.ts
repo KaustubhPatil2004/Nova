@@ -12,8 +12,8 @@ export async function stepExecutor(page:Page, locators: locatorDetails, action: 
     };
     for (const locator of locators.locators) {
         try {
-            await action(page, locator.locator, iframeDetails, ...args);
-            return;
+            const returnedValue = await action(page, locator.locator,locator.type, iframeDetails, ...args);
+            return returnedValue;
         } catch (error) {
             console.error(`Action failed for locator: ${locator.locator}`, error);
             continue;
