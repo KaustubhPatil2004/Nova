@@ -62,6 +62,7 @@ export class BaseExecutor {
         let currentStep:number = 0;
         try {
             for (const actionDetails of this.testCase.actions) {
+                const localVariables: {[key:string]: string} = {};
                 // Get action details from TestActionsService
                 currentAction = actionDetails.actionId;
                 const action = await this.testActionService.getTestActionById(actionDetails.actionId);
@@ -72,7 +73,7 @@ export class BaseExecutor {
                 currentStep = 0;
                 for (const step of action.steps) {
                     try {
-                        await this.executeStep(page, step, locators, this.testCase.executionId, step.stepOrder, actionDetails.parameters, action.parameters);
+                        await this.executeStep(page, step, locators, this.testCase.executionId, step.stepOrder, actionDetails.parameters, action.parameters, localVariables);
                     } catch (stepError) {
                         // console.error(`Error executing step ${step.stepOrder} of action ${action.actionName}:`, stepError);
                         return{
@@ -104,7 +105,7 @@ export class BaseExecutor {
         }
     }
 
-    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument | null, executionId: string, stepNumber: number, testCaseParameter?: TestActionParameter[], actionParameters?: TestActionParameter[]): Promise<any> {
+    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument | null, executionId: string, stepNumber: number, testCaseParameter?: TestActionParameter[], actionParameters?: TestActionParameter[], localVariables?: {[key:string]: string}): Promise<any> {
         const actionId = step.actionId;
         let locatorName = '';
         let url = '';
@@ -115,11 +116,13 @@ export class BaseExecutor {
         let timeout = 0;
         let duration = '';
         let apiEndPoint = '';
+        let variableName = '';
         // If step parameters are of type action parameter, then step.parameter.value will be the name of action parameter else direct value
         if(step.parameters && step.parameters.length > 0){
             for(const param of step.parameters){
-                const paramValue = param.value;
-                const actionParamValue = (testCaseParameter ? testCaseParameter.find(p => p.name === paramValue)?.value || actionParameters?.find(p => p.name === paramValue)?.value : paramValue);
+                const paramValue = param.value || "";
+                const isLocalParam = testCaseParameter ? testCaseParameter.find(p => p.name === paramValue && p.paramType === "local") : null;
+                const actionParamValue = isLocalParam?localVariables![paramValue]:(testCaseParameter ? testCaseParameter.find(p => p.name === paramValue)?.value || actionParameters?.find(p => p.name === paramValue)?.value : paramValue);
                 switch(param.name){
                     case 'locator':
                         locatorName = param.value||"";
@@ -147,6 +150,9 @@ export class BaseExecutor {
                         break;
                     case 'api':
                         apiEndPoint = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
+                        break;
+                    case 'variableName':
+                        variableName = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
                         break;
                     default:
                         break;
@@ -203,7 +209,8 @@ export class BaseExecutor {
                 case 'FOR_005':
                     // Get Text from Element
                     const extractedText = await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.getText.bind(this.actionUtils));
-                    return extractedText;
+                    localVariables![variableName] = extractedText;
+                    break;
                 case 'ASSERT_001': // Check if the chosen element is visible on the page.  
                     await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.assertionUtils.assertVisible.bind(this.actionUtils));
                     break;

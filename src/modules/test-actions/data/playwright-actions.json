@@ -111,11 +111,12 @@
   },
   {
     "actionType": "Form Input",
-    "action": "Get Text",
+    "action": "Get Text and Store in Variable",
     "actionId": "FOR_005",
     "description": "Get the text content of an element.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to get text from."}
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to get text from."},
+      {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the text in."}
     ],
     "playwrightMethod": "page.locator(<selector>).innerText()"
   },
