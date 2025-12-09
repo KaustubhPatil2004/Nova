@@ -18,9 +18,11 @@ export class TestActionParameter{
     @Prop({type: String, required:false})
     value?: string;
     @Prop({type: Boolean})
-    required: boolean;
+    required?: boolean;
     @Prop({type: String})
     description: string;
+    @Prop({type: String, required:false, default:"input"})
+    paramType: "input" | "output" | "inputoutput" | "local";
 }
 export const TestActionParameterSchema = SchemaFactory.createForClass(TestActionParameter);
 
