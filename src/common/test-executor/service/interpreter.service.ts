@@ -12,12 +12,13 @@ export class InterpreterService {
 
     async interpret(step: PlaywrightStep, context: ExecutionContext,baseExecutor: BaseExecutor, previousStatementResult?: PreviousStatementResult): Promise<InterpreterResult> {
         try {
+            let isStepExecuted = true;
             if (step.stepType === "STATEMENT") {
-                await this.statementResolverService.resolve(step, context, baseExecutor, this.interpret.bind(this), previousStatementResult);
+                isStepExecuted = await this.statementResolverService.resolve(step, context, baseExecutor, this.interpret.bind(this), previousStatementResult);
             } else {
                 await baseExecutor.executeStep(step,context);
             }
-            return { success: true };
+            return { success: isStepExecuted };
         } catch (error) {
             return { success: false, error };
         }

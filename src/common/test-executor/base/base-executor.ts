@@ -80,15 +80,11 @@ export class BaseExecutor {
                     actionParameters: action.parameters,
                     localVariables: localVariables
                 };
-                let previousStatementResult: PreviousStatementResult | undefined = undefined;
+                let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
                 for (const step of action.steps) {
                     try {
                         const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
-                        if (!previousStatementResult)
-                            previousStatementResult = {} as PreviousStatementResult;
-                        previousStatementResult.stepType = step.stepType;
-                        previousStatementResult.statementType = step.statementType;
-                        previousStatementResult = result.success ? { stepType: step.stepType, statementType: step.statementType } : undefined;
+                        previousStatementResult = {stepType: step.stepType, statementType: step.statementType, conditionResult: result.success};
                     } catch (stepError) {
                         return {
                             status: 'FAILED',

@@ -47,10 +47,10 @@ export class ConditionEvaluatorService {
 
     private async evaluateExpression(conditionItem: ConditionItem, context: ExecutionContext): Promise<boolean> {
         const rightOperandValue = conditionItem.rightOperandType === "PARAMETER"
-            ? CommonUtils.getParameterValue({ name: conditionItem.rightOperand || "", type: "PARAMETER", value: "" }, context)
+            ? CommonUtils.getParameterValue({ name: conditionItem.rightOperand || "", type: "PARAMETER", value: conditionItem.rightOperand }, context)
             : conditionItem.rightOperand || "";
         const leftOperandValue = conditionItem.leftOperandType === "PARAMETER"
-            ? CommonUtils.getParameterValue({ name: conditionItem.leftOperand || "", type: "PARAMETER", value: "" }, context)
+            ? CommonUtils.getParameterValue({ name: conditionItem.leftOperand || "", type: "PARAMETER", value: conditionItem.leftOperand }, context)
             : conditionItem.leftOperand || "";
         const comparison = conditionItem.comparison;
         switch (comparison) {
