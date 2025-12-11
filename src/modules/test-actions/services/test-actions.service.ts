@@ -3,9 +3,9 @@ import { TestActionDocument, TestActionSchema } from "../schema/test-actions.sch
 import { InjectModel } from "@nestjs/mongoose/dist/common/mongoose.decorators";
 import { Model } from "mongoose";
 import playwrightActions from "../data/playwright-actions.json";
-import { PlaywrightActionDto, PlaywrightActionDtoInterface } from "../dtos/playwright-action.dto";
+import playwrightConditions from "../data/playwright-conditions.json";
+import { PlaywrightActionDto, PlaywrightConditionDto } from "../dtos/playwright-action.dto";
 import { TestActionSaveDto } from "../dtos/test-action-save.dto";
-import { ObjectId } from "typeorm";
 import { TestActionCreateDto } from "../dtos/test-action-create.dto";
 import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
 import { ContextService } from "src/modules/context/services/context.service";
@@ -31,6 +31,24 @@ export class TestActionsService {
             })) || null
         }));
     }
+
+    async getAllPlaywrightConditions(): Promise<PlaywrightConditionDto[]> {
+        const comparisonOperators = playwrightConditions.comparisonOperators.map(operator => ({
+            value: operator.value,
+            label: operator.label,
+        }));
+        const conditionActions = playwrightConditions.conditionActions.map(condition => ({
+            action: condition.action,
+            label: condition.label,
+            hasLocator: condition.hasLocator,
+            hasValue: condition.hasValue,
+        }));
+        return [{
+            comparisonOperators,
+            conditionActions
+        }];
+    }
+
 
     async saveTestAction(testActionSaveDto: TestActionSaveDto): Promise<any> {
         const existingAction = await this.testActionModel.findOne({ actionName: testActionSaveDto.actionName });

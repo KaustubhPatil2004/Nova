@@ -3,14 +3,16 @@ import { LocatorService } from 'src/modules/locators/services/locator.service';
 import { TestActionsService } from 'src/modules/test-actions/services/test-actions.service';
 import { BaseExecutor } from '../base/base-executor';
 import { testCaseInterface } from '../interfaces/test-case.interface';
-import { TestExecutionLog, TestExecutionLogDocument } from 'src/modules/test-reports/schema/test-execution-log.schema';
+import { TestExecutionLog } from 'src/modules/test-reports/schema/test-execution-log.schema';
+import { InterpreterService } from './interpreter.service';
 
 @Injectable()
 export class TestExecutorService {
     private runningExecutions: Map<string, BaseExecutor> = new Map();
     constructor(
         private readonly locatorService: LocatorService,
-        private readonly testActionService: TestActionsService
+        private readonly testActionService: TestActionsService,
+        private readonly interpreterService: InterpreterService
     ) { }
 
     async executeTestCase(testCase: testCaseInterface): Promise<any> {
@@ -23,7 +25,8 @@ export class TestExecutorService {
             const executor = new BaseExecutor(
                 testCase,
                 this.locatorService,
-                this.testActionService
+                this.testActionService,
+                this.interpreterService
             );
             this.runningExecutions.set(testCase.testId, executor);
             // Execute the test case

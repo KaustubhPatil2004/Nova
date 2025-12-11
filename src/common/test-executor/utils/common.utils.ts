@@ -1,5 +1,8 @@
 import { Page } from "playwright";
 import { IframeInfo } from "./action.utils";
+import { LocatorDocument, locatorDetails } from "src/modules/locators/schema/locators.schema";
+import { StepParameter } from "src/modules/test-actions/schema/playwright-step.schema";
+import { ExecutionContext } from "../interfaces/executor.interface";
 
 export class CommonUtils {
     static async getFrameForSelector(page: Page, selector: string, iframeInfo?: IframeInfo) {
@@ -55,5 +58,31 @@ export class CommonUtils {
         }
 
         throw new Error(`Element not found in any frame: ${selector}`);
+    }
+
+    static getLocatorsByName(data: LocatorDocument, locatorName: string): locatorDetails {
+        if (!data?.locators) return {
+            locatorName: locatorName,
+            locators: [],
+            isFromIframe: false,
+            iframeSource: '',
+            iframeId: null,
+            iframeSrc: null
+        };
+
+        return data.locators
+            .filter(item => item.locatorName === locatorName)[0];
+    }
+
+    static getParameterValue(param: StepParameter, context: ExecutionContext): string {
+        const paramValue = param.value || "";
+        const isLocalParam = context.testCaseParameter ? context.testCaseParameter.find(p => p.name === paramValue && p.paramType === "local") : null;
+        const result = isLocalParam
+            ? context.localVariables![paramValue]
+            : (context.testCaseParameter
+                ? context.testCaseParameter.find(p => p.name === paramValue)?.value || context.actionParameters?.find(p => p.name === paramValue)?.value || paramValue
+                : paramValue);
+
+        return result || ""; // Ensure we always return a string
     }
 }

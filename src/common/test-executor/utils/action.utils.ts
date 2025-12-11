@@ -94,12 +94,84 @@ export class ActionUtils {
             return text;
         } else {
             const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-            const loc = frame.locator(selector);
-            await loc.waitFor({ state: "attached", timeout: options.timeout });
-            await loc.waitFor({ state: "visible", timeout: options.timeout });
-            const text = await loc.innerText();
-            console.log("Extracted text:", text);
-            return text;
+            const locator = frame.locator(selector);
+
+            await locator.waitFor({ state: "attached", timeout: options.timeout });
+            await locator.waitFor({ state: "visible", timeout: options.timeout });
+
+            // Get the element's tag name to determine extraction method
+            const tagName = await locator.evaluate((el) => el.tagName.toLowerCase());
+
+            let text: string = '';
+
+            try {
+                switch (tagName) {
+                    case 'input':
+                        // For input elements, check the type
+                        const inputType = await locator.getAttribute('type') || 'text';
+                        if (['text', 'email', 'password', 'number', 'tel', 'url', 'search'].includes(inputType)) {
+                            text = await locator.inputValue();
+                        } else if (inputType === 'checkbox' || inputType === 'radio') {
+                            const isChecked = await locator.isChecked();
+                            text = isChecked ? 'checked' : 'unchecked';
+                        } else {
+                            // For other input types, try to get value attribute
+                            text = (await locator.getAttribute('value')) || '';
+                        }
+                        break;
+
+                    case 'textarea':
+                        text = await locator.inputValue();
+                        break;
+
+                    case 'select':
+                        // For select elements, get the selected option's text
+                        text = await locator.evaluate((select: HTMLSelectElement) => {
+                            const selectedOption = select.options[select.selectedIndex];
+                            return selectedOption ? selectedOption.text : '';
+                        });
+                        break;
+
+                    case 'img':
+                        // For images, return alt text or src
+                        text = (await locator.getAttribute('alt')) || (await locator.getAttribute('src')) || '';
+                        break;
+
+                    default:
+                        // For all other elements (div, span, p, etc.), use innerText
+                        // Try innerText first, fallback to textContent if empty
+                        text = await locator.innerText();
+                        if (!text.trim()) {
+                            text = await locator.textContent() || '';
+                        }
+                        break;
+                }
+            } catch (error) {
+                console.warn(`Primary text extraction failed for ${tagName}, trying fallback methods:`, error.message);
+
+                // Fallback methods in order of preference
+                try {
+                    text = await locator.inputValue();
+                } catch {
+                    try {
+                        text = await locator.innerText();
+                    } catch {
+                        try {
+                            text = await locator.textContent() || '';
+                        } catch {
+                            try {
+                                text = (await locator.getAttribute('value')) || '';
+                            } catch {
+                                console.error(`All text extraction methods failed for selector: ${selector}`);
+                                text = '';
+                            }
+                        }
+                    }
+                }
+            }
+
+            console.log(`Extracted text from ${tagName}:`, text);
+            return text.trim();
         }
     }
 

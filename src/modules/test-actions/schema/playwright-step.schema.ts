@@ -24,7 +24,7 @@ export class ConditionItem {
     // For ACTION type
     action?: string;
     actionId?: string;
-    parameters?: { name: string; value: string }[];
+    parameters?: { name: string; value: string; type?:string }[];
     negate?: boolean; // For "is not visible", etc.
 }
 

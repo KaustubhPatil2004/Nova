@@ -18,3 +18,20 @@ export class PlaywrightActionDto implements PlaywrightActionDtoInterface {
     readonly description: string;
     readonly parameters: parameterInterface[] | null;
 }
+
+interface ComparisionOperator {
+    value: string;
+    label: string;
+}
+
+interface PlaywrightConditionDtoInterface {
+    action:string,
+    label:string,
+    hasLocator: boolean,
+    hasValue?: boolean,
+}
+
+export class PlaywrightConditionDto {
+    comparisonOperators: ComparisionOperator[];
+    conditionActions: PlaywrightConditionDtoInterface[];
+}
