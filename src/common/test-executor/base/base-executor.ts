@@ -145,7 +145,7 @@ export class BaseExecutor {
             const param = step.parameters?.find(p => p.name === paramName);
             if (!param) return '';
 
-            return paramName === 'locator'
+            return (paramName === 'locator' || paramName === 'variableName')
                 ? param.value || '' // Locator is always direct value
                 : resolveParameterValue(param);
         };
