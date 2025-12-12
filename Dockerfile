@@ -6,7 +6,7 @@ WORKDIR /app
 
 # Copy package.json and package-lock.json
 COPY package*.json ./
-RUN npm ci --only=production || npm install --only=production
+RUN npm ci
 RUN npx playwright install
 
 COPY . .
