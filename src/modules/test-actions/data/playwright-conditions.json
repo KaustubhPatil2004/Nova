@@ -1,0 +1,75 @@
+{
+    "comparisonOperators": [
+        {
+            "value": "==",
+            "label": "equals (==)"
+        },
+        {
+            "value": "!=",
+            "label": "not equals (!=)"
+        },
+        {
+            "value": ">",
+            "label": "greater than (>)"
+        },
+        {
+            "value": "<",
+            "label": "less than (<)"
+        },
+        {
+            "value": ">=",
+            "label": "greater or equal (>=)"
+        },
+        {
+            "value": "<=",
+            "label": "less or equal (<=)"
+        },
+        {
+            "value": "contains",
+            "label": "contains"
+        },
+        {
+            "value": "exists",
+            "label": "exists"
+        },
+        {
+            "value": "not_exists",
+            "label": "not exists"
+        }
+    ],
+    "conditionActions": [
+        {
+            "action": "isVisible",
+            "label": "is visible",
+            "hasLocator": true
+        },
+        {
+            "action": "isEnabled",
+            "label": "is enabled",
+            "hasLocator": true
+        },
+        {
+            "action": "isSelected",
+            "label": "is selected",
+            "hasLocator": true
+        },
+        {
+            "action": "textEquals",
+            "label": "text equals",
+            "hasLocator": true,
+            "hasValue": true
+        },
+        {
+            "action": "textContains",
+            "label": "text contains",
+            "hasLocator": true,
+            "hasValue": true
+        },
+        {
+            "action": "attributeEquals",
+            "label": "attribute equals",
+            "hasLocator": true,
+            "hasValue": true
+        }
+    ]
+}

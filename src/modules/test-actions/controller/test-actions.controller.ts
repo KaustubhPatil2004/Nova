@@ -11,6 +11,11 @@ export class TestActionsController {
     async getPlaywrightActions() {
         return this.testActionsService.getAllPlaywrightActions();
     }
+    
+    @Get("playwright/conditions")
+    async getPlaywrightConditions() {
+        return this.testActionsService.getAllPlaywrightConditions();
+    }
 
     @Post("save")
     async saveTestAction(@Body() testActionSaveDto: TestActionSaveDto) {

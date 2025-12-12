@@ -112,7 +112,9 @@ sequenceDiagram
     participant User
     participant TCC as Test Case Controller
     participant TCS as Test Case Service
-    particle TES as Test Executor Service
+    participant TES as Test Executor Service
+    participant IS as Interpreter Service
+    participant SRS as Statement Resolver Service
     participant BE as Base Executor
     participant DB as MongoDB
     
@@ -131,8 +133,21 @@ sequenceDiagram
     TCS-->>TCC: Test Case Data
     TCC->>TES: executeTestCase()
     TES->>BE: Create BaseExecutor
+    Note over TES,BE: Inject InterpreterService
     BE->>BE: Initialize Browser
-    BE->>BE: Execute Each Action
+    
+    loop For Each Action Step
+        BE->>IS: interpret(step, context)
+        alt Step Type is STATEMENT
+            IS->>SRS: resolve(step, context)
+            Note over SRS: Handle IF/ELSE/LOOP/ASSIGNMENT
+            SRS->>BE: executeStep() for nested steps
+        else Step Type is ACTION
+            IS->>BE: executeStep(step, context)
+        end
+        IS-->>BE: InterpreterResult
+    end
+    
     BE->>BE: Generate Results
     BE-->>TES: Execution Complete
     TES-->>TCC: Results

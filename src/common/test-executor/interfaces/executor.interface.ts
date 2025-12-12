@@ -1,3 +1,7 @@
+import { Page } from "playwright";
+import { LocatorDocument } from "src/modules/locators/schema/locators.schema";
+import { TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
+
 export interface ExecutorConfig{
     headless: boolean;
     timeout?: number;
@@ -6,4 +10,27 @@ export interface ExecutorConfig{
     recordVideo?: boolean;
     videoDir?: string;
 
+}
+export interface ExecutionContext {
+    page: Page;
+    locators: LocatorDocument | null;
+    executionId: string;
+    testCaseParameter?: TestActionParameter[];
+    actionParameters?: TestActionParameter[];
+    localVariables: {[key:string]: string};
+    globalVariables?: {[key:string]: string};
+}
+
+export interface InterpreterResult {
+    success: boolean;
+    result?: any;
+    skipped?: boolean;
+    reason?: string;
+    error?: any;
+}
+
+export interface PreviousStatementResult{
+    stepType: string;
+    statementType?:string;
+    conditionResult?: boolean;
 }

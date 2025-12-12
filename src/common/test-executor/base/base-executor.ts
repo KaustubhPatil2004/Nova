@@ -10,20 +10,20 @@
  */
 import { Injectable } from "@nestjs/common";
 import type { testCaseInterface } from "../interfaces/test-case.interface";
-import { PlaywrightStep } from "src/modules/test-actions/schema/playwright-step.schema";
+import { PlaywrightStep, StepParameter } from "src/modules/test-actions/schema/playwright-step.schema";
 import { LocatorService } from "src/modules/locators/services/locator.service";
-import { locatorDetails, LocatorDocument } from "src/modules/locators/schema/locators.schema";
 import { LocatorNotFoundError, PlaywrightActionNotFoundError, TestActionNotFoundError } from "../exceptions/execution.error";
 import { stepExecutor } from "../utils/executor.utils";
 import { Browser, BrowserContext, chromium, Page } from "playwright";
 import { ActionUtils } from "../utils/action.utils";
-import { ExecutorConfig } from "../interfaces/executor.interface";
+import { ExecutionContext, ExecutorConfig, PreviousStatementResult } from "../interfaces/executor.interface";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
 import { AssertionUtils } from "../utils/assertion.utils";
 import { WaitUtils } from "../utils/wait.utils";
 import { ScreenshotUtils } from "../utils/screenshot.utils";
 import { ErrorDetails } from "src/modules/test-reports/schema/test-execution-log.schema";
-import { TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
+import { CommonUtils } from "../utils/common.utils";
+import { InterpreterService } from "../service/interpreter.service";
 
 
 @Injectable()
@@ -40,10 +40,11 @@ export class BaseExecutor {
     constructor(
         private readonly testCase: testCaseInterface,
         private readonly locatorService: LocatorService,
-        private readonly testActionService: TestActionsService
+        private readonly testActionService: TestActionsService,
+        private readonly interpreterService: InterpreterService
     ) { }
 
-    async executeTestCase(): Promise<{status:string, errorDetails?:ErrorDetails}> {
+    async executeTestCase(): Promise<{ status: string, errorDetails?: ErrorDetails }> {
         const executorConfig: ExecutorConfig = {
             headless: false,
             slowMo: 50,
@@ -58,11 +59,11 @@ export class BaseExecutor {
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
         this.screenshotUtils = new ScreenshotUtils();
-        let currentAction:string = "Not Started";
-        let currentStep:number = 0;
+        let currentAction: string = "Not Started";
+        let currentStep: number = 0;
         try {
             for (const actionDetails of this.testCase.actions) {
-                const localVariables: {[key:string]: string} = {};
+                const localVariables: { [key: string]: string } = {};
                 // Get action details from TestActionsService
                 currentAction = actionDetails.actionId;
                 const action = await this.testActionService.getTestActionById(actionDetails.actionId);
@@ -71,12 +72,21 @@ export class BaseExecutor {
                 }
                 const locators = await this.locatorService.findLocatorsByContext(action.context);
                 currentStep = 0;
+                const executionContext: ExecutionContext = {
+                    page: page,
+                    locators: locators,
+                    executionId: this.testCase.executionId,
+                    testCaseParameter: actionDetails.parameters,
+                    actionParameters: action.parameters,
+                    localVariables: localVariables
+                };
+                let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
                 for (const step of action.steps) {
                     try {
-                        await this.executeStep(page, step, locators, this.testCase.executionId, step.stepOrder, actionDetails.parameters, action.parameters, localVariables);
+                        const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
+                        previousStatementResult = {stepType: step.stepType, statementType: step.statementType, conditionResult: result.success};
                     } catch (stepError) {
-                        // console.error(`Error executing step ${step.stepOrder} of action ${action.actionName}:`, stepError);
-                        return{
+                        return {
                             status: 'FAILED',
                             errorDetails: {
                                 failedStepNo: step.stepOrder,
@@ -105,149 +115,149 @@ export class BaseExecutor {
         }
     }
 
-    async executeStep(page: Page, step: PlaywrightStep, locators: LocatorDocument | null, executionId: string, stepNumber: number, testCaseParameter?: TestActionParameter[], actionParameters?: TestActionParameter[], localVariables?: {[key:string]: string}): Promise<any> {
+    async executeStep(step: PlaywrightStep, executionContext: ExecutionContext): Promise<any> {
+        const { page, locators, executionId, testCaseParameter, actionParameters, localVariables } = executionContext;
         const actionId = step.actionId;
-        let locatorName = '';
-        let url = '';
-        let value = '';
-        let key = '';
-        let text = '';
-        let title = '';
-        let timeout = 0;
-        let duration = '';
-        let apiEndPoint = '';
-        let variableName = '';
-        // If step parameters are of type action parameter, then step.parameter.value will be the name of action parameter else direct value
-        if(step.parameters && step.parameters.length > 0){
-            for(const param of step.parameters){
-                const paramValue = param.value || "";
-                const isLocalParam = testCaseParameter ? testCaseParameter.find(p => p.name === paramValue && p.paramType === "local") : null;
-                const actionParamValue = isLocalParam?localVariables![paramValue]:(testCaseParameter ? testCaseParameter.find(p => p.name === paramValue)?.value || actionParameters?.find(p => p.name === paramValue)?.value : paramValue);
-                switch(param.name){
-                    case 'locator':
-                        locatorName = param.value||"";
-                        break;
-                    case 'url':
-                        url = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
-                        break;
-                    case 'value':
-                        value = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
-                        break;
-                    case 'key':
-                        key = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
-                        break;
-                    case 'text':
-                        text = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
-                        break;
-                    case 'title':
-                        title = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
-                        break;
-                    case 'timeout':
-                        timeout = param.type.toUpperCase()=="PARAMETER" ?  Number(actionParamValue) || Number(param.value||"0") : Number(param.value||"0");
-                        break;
-                    case 'duration':
-                        duration = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
-                        break;
-                    case 'api':
-                        apiEndPoint = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
-                        break;
-                    case 'variableName':
-                        variableName = param.type.toUpperCase()=="PARAMETER" ?  actionParamValue || (param.value||"") : (param.value||"");
-                        break;
-                    default:
-                        break;
-                }
+        const stepNumber: number = step.stepOrder;
+
+        // Helper function to resolve parameter value
+        const resolveParameterValue = (param: StepParameter): string => {
+            const paramValue = param.value || "";
+
+            if (param.type.toUpperCase() !== "PARAMETER") {
+                return paramValue;
             }
-        }
 
-        
+            // Check if it's a local parameter first
+            const isLocalParam = testCaseParameter?.find(p => p.name === paramValue && p.paramType === "local");
+            if (isLocalParam && paramValue in (localVariables || {})) {
+                return localVariables![paramValue] || "";
+            }
 
-        if(locatorName && !locators){
-            throw new LocatorNotFoundError(`No locators found for context required by action "${actionId}"`, locatorName, this.testCase.testName);
+            // Check test case parameters, then action parameters, fallback to original value
+            return testCaseParameter?.find(p => p.name === paramValue)?.value
+                || actionParameters?.find(p => p.name === paramValue)?.value
+                || paramValue;
+        };
+
+        // Helper function to get parameter by name
+        const getParam = (paramName: string): string => {
+            const param = step.parameters?.find(p => p.name === paramName);
+            if (!param) return '';
+
+            return (paramName === 'locator' || paramName === 'variableName')
+                ? param.value || '' // Locator is always direct value
+                : resolveParameterValue(param);
+        };
+
+        // Helper function to get numeric parameter
+        const getNumericParam = (paramName: string): number => {
+            const value = getParam(paramName);
+            return Number(value) || 0;
+        };
+
+        // Extract all parameters using helper functions - much cleaner!
+        const params = {
+            locator: getParam('locator'),
+            url: getParam('url'),
+            value: getParam('value'),
+            key: getParam('key'),
+            text: getParam('text'),
+            title: getParam('title'),
+            timeout: getNumericParam('timeout'),
+            duration: getParam('duration'),
+            api: getParam('api'),
+            variableName: getParam('variableName')
+        };
+
+
+
+        if (params.locator && !locators) {
+            throw new LocatorNotFoundError(`No locators found for context required by action "${actionId}"`, params.locator, this.testCase.testName);
         }
 
         try {
             switch (actionId) {
                 case 'NAV_001': // Navigate to URL
-                    await page.goto(url);
+                    await page.goto(params.url);
                     break;
                 case 'NAV_002': // Reload Page
                     await page.reload();
                     break;
                 case 'MOU_001': // Click Element
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.click.bind(this.actionUtils));
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.click.bind(this.actionUtils));
                     break;
                 case 'MOU_002': // Double Click Element
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.doubleClick.bind(this.actionUtils));
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.doubleClick.bind(this.actionUtils));
                     break;
                 case 'MOU_003': // Hover Over Element
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.hover.bind(this.actionUtils));
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.hover.bind(this.actionUtils));
                     break;
                 case 'MOU_004': // Click If Exists
-                    try{
-                        await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.click.bind(this.actionUtils));
+                    try {
+                        await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.click.bind(this.actionUtils));
                         break;
                     } catch (error) {
                         // Handle the case where the element does not exist
                         break;
                     }
                 case 'KEY_001': // Press Key
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.pressKey.bind(this.actionUtils), key);
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.pressKey.bind(this.actionUtils), params.key);
                     break;
                 case 'FOR_001': // Fill a text input with the given value.
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.fill.bind(this.actionUtils), value);
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.fill.bind(this.actionUtils), params.value);
                     break;
                 case 'FOR_002': // Select option(s) in a dropdown.
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.selectOption.bind(this.actionUtils), value);
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.selectOption.bind(this.actionUtils), params.value);
                     break;
                 case 'FOR_003': // Check a checkbox or radio button.
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.check.bind(this.actionUtils));
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.check.bind(this.actionUtils));
                     break;
                 case 'FOR_004': // Uncheck a checkbox.
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.uncheck.bind(this.actionUtils));
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.uncheck.bind(this.actionUtils));
                     break;
                 case 'FOR_005':
                     // Get Text from Element
-                    const extractedText = await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.actionUtils.getText.bind(this.actionUtils));
-                    localVariables![variableName] = extractedText;
+                    const extractedText = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.getText.bind(this.actionUtils));
+                    localVariables![params.variableName] = extractedText;
                     break;
                 case 'ASSERT_001': // Check if the chosen element is visible on the page.  
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.assertionUtils.assertVisible.bind(this.actionUtils));
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertVisible.bind(this.actionUtils));
                     break;
                 case 'ASSERT_002': // Assert if the chosen element contains specific text.
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.assertionUtils.assertText.bind(this.actionUtils), text);
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertText.bind(this.actionUtils), params.text);
                     break;
                 case 'ASSERT_003': // Assert the current page URL.
-                    await this.assertionUtils.assertURL(page, url);
+                    await this.assertionUtils.assertURL(page, params.url);
                     break;
                 case 'ASSERT_004': // Assert the page title.
-                    await this.assertionUtils.assertTitle(page, title);
+                    await this.assertionUtils.assertTitle(page, params.title);
                     break;
                 case 'WAIT_001': // Wait for Element to Appear
-                    await stepExecutor(page, this.getLocatorsByName(locators!, locatorName), this.waitUtils.waitForElement.bind(this.waitUtils), timeout);
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.waitUtils.waitForElement.bind(this.waitUtils), params.timeout);
                     break;
                 case 'WAIT_002': // Wait for a specific duration
-                    await this.waitUtils.waitForDuration(page, parseInt(duration));
+                    await this.waitUtils.waitForDuration(page, parseInt(params.duration));
                     break;
                 case 'WAIT_003': // Wait for API Response
-                    await this.waitUtils.waitForApiResponse(page, apiEndPoint);
+                    await this.waitUtils.waitForApiResponse(page, params.api);
                     break;
                 case 'WAIT_004': // Wait for Page Load
-                    await this.waitUtils.waitForPageLoad(page, timeout);
+                    await this.waitUtils.waitForPageLoad(page, params.timeout);
                     break;
                 case 'WAIT_005': // Wait for Network Idle
-                    await this.waitUtils.waitForNetworkIdle(page, timeout);
+                    await this.waitUtils.waitForNetworkIdle(page, params.timeout);
                     break;
-                
+
                 case 'SCR_001': // Take Page Screenshot
                     await this.screenshotUtils.takeScreenshot(page, this.testCase.executionId, step.stepOrder);
                     break;
                 default:
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action, this.testCase.testName);
-            } 
+            }
         } catch (error) {
             // console.error(`Error executing step "${step.action}":`, error);
-            error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page,executionId, stepNumber, false);
+            error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
             await this.closeBrowser();
             throw error;
         }
@@ -307,19 +317,6 @@ export class BaseExecutor {
 
     }
 
-    getLocatorsByName(data: LocatorDocument, locatorName: string): locatorDetails {
-        if (!data?.locators) return {
-            locatorName: locatorName,
-            locators: [],
-            isFromIframe: false,
-            iframeSource: '',
-            iframeId: null,
-            iframeSrc: null
-        };
-
-        return data.locators
-            .filter(item => item.locatorName === locatorName)[0];
-    }
 
     async abortExecution(): Promise<void> {
         console.log(`Aborting execution for test case: ${this.testCase.testName}`);
