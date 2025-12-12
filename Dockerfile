@@ -7,7 +7,7 @@ WORKDIR /app
 # Copy package.json and package-lock.json
 COPY package*.json ./
 RUN npm ci
-RUN npx playwright install
+RUN npx playwright install chromium
 ENV NODE_ENV=development 
 COPY . .
 RUN npm run build
