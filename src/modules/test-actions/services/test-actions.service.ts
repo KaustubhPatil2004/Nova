@@ -32,7 +32,7 @@ export class TestActionsService {
         }));
     }
 
-    async getAllPlaywrightConditions(): Promise<PlaywrightConditionDto[]> {
+    async getAllPlaywrightConditions(): Promise<PlaywrightConditionDto> {
         const comparisonOperators = playwrightConditions.comparisonOperators.map(operator => ({
             value: operator.value,
             label: operator.label,
@@ -43,10 +43,10 @@ export class TestActionsService {
             hasLocator: condition.hasLocator,
             hasValue: condition.hasValue,
         }));
-        return [{
+        return {
             comparisonOperators,
             conditionActions
-        }];
+        };
     }
 
 
