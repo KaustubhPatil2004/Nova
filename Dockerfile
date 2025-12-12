@@ -8,9 +8,11 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 RUN npx playwright install
+ENV NODE_ENV=development 
+RUN npm run build
 
 COPY . .
 
 EXPOSE 3000
 
-RUN npm run start:dev
+CMD ["npm", "start"]
