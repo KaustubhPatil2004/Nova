@@ -9,10 +9,10 @@ COPY package*.json ./
 RUN npm ci
 RUN npx playwright install
 ENV NODE_ENV=development 
+COPY . .
 RUN npm run build
 
-COPY . .
 
 EXPOSE 3000
 
-CMD ["npm", "start"]
+CMD ["npm","start"]
