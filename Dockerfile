@@ -34,10 +34,17 @@ EXPOSE 3000
 RUN echo '#!/bin/sh' > start.sh && \
     echo 'echo "=== CONTAINER START: $(date) ==="' >> start.sh && \
     echo 'echo "Memory: $(free -h | grep Mem)"' >> start.sh && \
+    echo 'echo "=== ENVIRONMENT CHECK ==="' >> start.sh && \
+    echo 'echo "NODE_ENV: $NODE_ENV"' >> start.sh && \
+    echo 'echo "NODE_OPTIONS: $NODE_OPTIONS"' >> start.sh && \
+    echo 'echo "PORT: $PORT"' >> start.sh && \
     echo 'echo "=== STARTING APPLICATION ==="' >> start.sh && \
     echo 'npm run start 2>&1 | tee /tmp/app.log' >> start.sh && \
-    echo 'echo "=== APPLICATION STOPPED ==="' >> start.sh && \
-    echo 'echo "NPM Debug logs:"' >> start.sh && \
+    echo 'echo "=== APPLICATION EXITED ==="' >> start.sh && \
+    echo 'echo "Exit code: $?"' >> start.sh && \
+    echo 'echo "=== FINAL LOG CONTENT ==="' >> start.sh && \
+    echo 'cat /tmp/app.log' >> start.sh && \
+    echo 'echo "=== NPM DEBUG LOGS ==="' >> start.sh && \
     echo 'cat /root/.npm/_logs/*.log 2>/dev/null || echo "No debug logs"' >> start.sh && \
     echo 'sleep 300' >> start.sh && \
     chmod +x start.sh
