@@ -51,12 +51,18 @@ stages:
               skipIfVersionMatches: false
               argocdAppConfigPath: apps/automation/uat/automation-nova-be.yaml
 
-          - task: Kubernetes@1
-            displayName: 'Get Application Logs (Last 15 minutes)'
+          - task: Bash@3
+            displayName: 'Get Error Logs'
             inputs:
-              connectionType: 'Kubernetes Service Connection'
-              kubernetesServiceEndpoint: 'automation-nova-be'
-              namespace: 'qa-uat'
-              command: 'logs'
-              arguments: '-l app=automation-nova-be --timestamps --since=15m --all-containers=true'
+              targetType: 'inline'
+              script: |
+                echo "🔍 Checking for errors in automation-nova-be..."
+                sleep 30
+                
+                if command -v kubectl >/dev/null 2>&1; then
+                  echo "❌ ERROR LOGS:"
+                  kubectl logs -n qa-uat -l app=automation-nova-be --since=10m --all-containers=true 2>/dev/null | grep -i "error\|fatal\|exception\|failed\|crash\|heap\|memory\|oom" || echo "No errors found"
+                else
+                  echo "kubectl not available"
+                fi
             continueOnError: true
