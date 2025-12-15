@@ -55,8 +55,8 @@ stages:
             displayName: 'Get Application Logs (Last 15 minutes)'
             inputs:
               connectionType: 'Kubernetes Service Connection'
-              kubernetesServiceEndpoint: 'vidal-dev-aks'
-              namespace: 'vidal-uat'
+              kubernetesServiceEndpoint: 'automation-nova-be'
+              namespace: 'qa-uat'
               command: 'logs'
-              arguments: '-l app=$(releaseName) --timestamps --since=15m --all-containers=true'
+              arguments: '-l app=automation-nova-be --timestamps --since=15m --all-containers=true'
             continueOnError: true
