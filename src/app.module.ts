@@ -12,16 +12,16 @@ import { TestReportModule } from './modules/test-reports/test-report.module';
 
 @Module({
   imports: [
-    // MongoModule,
-    // UsersModule,
+    MongoModule,
+    UsersModule,
     HealthcheckModule,
-    // IseModule,
-    // TestActionsModule,
-    // LocatorModule,
-    // ContextModule,
-    // TestCaseModule,
-    // TestExecutorModule,
-    // TestReportModule,
+    IseModule,
+    TestActionsModule,
+    LocatorModule,
+    ContextModule,
+    TestCaseModule,
+    TestExecutorModule,
+    TestReportModule,
   ],
 })
 export class AppModule {}
