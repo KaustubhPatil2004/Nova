@@ -31,4 +31,15 @@ RUN npm run build
 EXPOSE 3000
 
 # Fix the npm command
-CMD ["npm", "run", "start"]
+RUN echo '#!/bin/sh' > start.sh && \
+    echo 'echo "=== CONTAINER START: $(date) ==="' >> start.sh && \
+    echo 'echo "Memory: $(free -h | grep Mem)"' >> start.sh && \
+    echo 'echo "=== STARTING APPLICATION ==="' >> start.sh && \
+    echo 'npm run start 2>&1 | tee /tmp/app.log' >> start.sh && \
+    echo 'echo "=== APPLICATION STOPPED ==="' >> start.sh && \
+    echo 'echo "NPM Debug logs:"' >> start.sh && \
+    echo 'cat /root/.npm/_logs/*.log 2>/dev/null || echo "No debug logs"' >> start.sh && \
+    echo 'sleep 300' >> start.sh && \
+    chmod +x start.sh
+
+CMD ["./start.sh"]
