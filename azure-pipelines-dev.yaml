@@ -50,6 +50,7 @@ stages:
               timeout: 1000
               skipIfVersionMatches: false
               argocdAppConfigPath: apps/automation/uat/automation-nova-be.yaml
+            continueOnError: true
 
           - task: Bash@3
             displayName: 'Get Error Logs'

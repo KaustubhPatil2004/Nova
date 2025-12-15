@@ -1,6 +1,20 @@
 # Use official Node.js image
 FROM node:20-alpine
 
+# Install system dependencies for Playwright
+RUN apk add --no-cache \
+    chromium \
+    nss \
+    freetype \
+    freetype-dev \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont
+
+# Set Playwright environment variables
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+
 # Set working directory
 WORKDIR /app
 
@@ -14,7 +28,7 @@ RUN npx playwright install chromium
 COPY . .
 RUN npm run build
 
-
 EXPOSE 3000
 
-CMD ["npm","start"]
+# Fix the npm command
+CMD ["npm", "run", "start"]
