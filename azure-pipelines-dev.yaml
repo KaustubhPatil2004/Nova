@@ -50,3 +50,13 @@ stages:
               timeout: 1000
               skipIfVersionMatches: false
               argocdAppConfigPath: apps/automation/uat/automation-nova-be.yaml
+
+          - task: Kubernetes@1
+            displayName: 'Get Application Logs (Last 15 minutes)'
+            inputs:
+              connectionType: 'Kubernetes Service Connection'
+              kubernetesServiceEndpoint: 'vidal-dev-aks'
+              namespace: 'vidal-uat'
+              command: 'logs'
+              arguments: '-l app=$(releaseName) --timestamps --since=15m --all-containers=true'
+            continueOnError: true
