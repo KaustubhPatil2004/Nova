@@ -31,4 +31,4 @@ RUN npm run build
 EXPOSE 3000
 
 # Fix the npm command
-CMD ["npx", "run", "start", "--watch"]
+CMD ["npm", "run", "start:dev"]
