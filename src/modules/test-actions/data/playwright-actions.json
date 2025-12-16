@@ -219,5 +219,15 @@
     "description": "Capture a screenshot of the entire page.",
     "parameters": [],
     "playwrightMethod": "page.screenshot({ path })"
+  },
+  {
+    "actionType":"API",
+    "action":"Send API Request and store Response (API Call)",
+    "actionId":"API_001",
+    "description":"Send an API request and store the response in a variable.",
+    "parameters":[
+      { "name": "apiName", "type": "string", "required": true, "description": "API name to send the request to." },
+      {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the api response in."}
+    ]
   }
 ]
