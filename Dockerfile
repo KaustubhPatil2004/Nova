@@ -23,7 +23,7 @@ ENV NODE_OPTIONS="--max-old-space-size=4096"
 
 # Copy package.json and package-lock.json
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm ci
 RUN npx playwright install chromium
 COPY . .
 RUN npm run build
