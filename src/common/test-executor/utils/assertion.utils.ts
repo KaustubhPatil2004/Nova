@@ -23,4 +23,10 @@ export class AssertionUtils {
     async assertTitle(page:Page, title: string): Promise<void> {
         await expect(page).toHaveTitle(title);
     }
+
+    async assertIsEnabled(page: Page, selector: string, type: string, iframeDetails?: IframeInfo): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+        const loc = frame.locator(selector);
+        await expect(loc).toBeEnabled();
+    }
 }

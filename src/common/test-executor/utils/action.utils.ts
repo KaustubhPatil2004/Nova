@@ -175,4 +175,25 @@ export class ActionUtils {
         }
     }
 
+    async isSelected(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<boolean> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+        const loc = frame.locator(selector);
+        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        return await loc.isChecked();
+    }
+
+    async getAttributes(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<{ [key: string]: string | null }> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+        const loc = frame.locator(selector);
+        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const attributes = await loc.evaluate((element) => {
+            const attrs: { [key: string]: string | null } = {};
+            for (let attr of element.attributes) {
+                attrs[attr.name] = attr.value;
+            }
+            return attrs;
+        });
+        return attributes;
+    }
+
 }

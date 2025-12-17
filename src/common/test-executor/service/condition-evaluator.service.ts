@@ -95,10 +95,25 @@ export class ConditionEvaluatorService {
                 }
             case 'isEnabled':
                 try {
-                    // await stepExecutor(context.page, CommonUtils.getLocatorsByName(context.locators!, locatorName.value), this.assertEnabled.bind(this.assertionUtils));
+                    await stepExecutor(context.page, CommonUtils.getLocatorsByName(context.locators!, locatorName.value), this.assertionUtils.assertIsEnabled.bind(this.assertionUtils));
                     return this.checkAndNegate(true, negate);
                 }
                 catch {
+                    return this.checkAndNegate(false, negate);
+                }
+            case 'textContains':
+                try{
+                    const actualText = await stepExecutor(context.page, CommonUtils.getLocatorsByName(context.locators!, locatorName.value), this.actionUtils.getText.bind(this.actionUtils));
+                    return this.checkAndNegate(actualText.includes(value), negate);
+                }
+                catch{
+                    return this.checkAndNegate(false, negate);
+                }
+            case 'isSelected':
+                try {
+                    const isSelected = await stepExecutor(context.page, CommonUtils.getLocatorsByName(context.locators!, locatorName.value), this.actionUtils.isSelected.bind(this.actionUtils));
+                    return this.checkAndNegate(isSelected, negate);
+                } catch {
                     return this.checkAndNegate(false, negate);
                 }
             default:
