@@ -1,4 +1,5 @@
 import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Post, Put } from "@nestjs/common";
+import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBody } from "@nestjs/swagger";
 import { TestCaseService } from "../service/test-case.service";
 import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestActionDocument } from "src/modules/test-actions/schema/test-actions.schema";
@@ -8,6 +9,7 @@ import { TestExecutorService } from "src/common/test-executor/service/test-execu
 import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 import { TestCaseActionSteps } from "../dtos/test-case-action-steps.dto";
 
+@ApiTags('test-cases')
 @Controller("test-cases")
 export class TestCaseController {
     constructor(
@@ -15,12 +17,47 @@ export class TestCaseController {
     ) { }
 
     @Get("all")
+    @ApiOperation({ 
+        summary: 'Get all test cases', 
+        description: 'Retrieves all test cases from the database' 
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Successfully retrieved all test cases',
+        schema: {
+            example: [
+                {
+                    _id: '507f1f77bcf86cd799439011',
+                    testName: 'Login Test',
+                    actions: [],
+                    status: 'ACTIVE'
+                }
+            ]
+        }
+    })
     async getAllTestCases(): Promise<any> {
         const response = await this.testCaseService.getAllTestCases();
         return response;
     }
 
     @Post("create")
+    @ApiOperation({ 
+        summary: 'Create a new test case', 
+        description: 'Creates a new test case with specified actions' 
+    })
+    @ApiBody({ type: CreateTestCaseDto })
+    @ApiResponse({ 
+        status: 201, 
+        description: 'Test case created successfully',
+        schema: {
+            example: {
+                success: true,
+                message: 'Test case created successfully',
+                data: { _id: '507f1f77bcf86cd799439011', testName: 'Login Test' }
+            }
+        }
+    })
+    @ApiResponse({ status: 409, description: 'Test case already exists' })
     async createTestCase(@Body() createTestCaseDto: CreateTestCaseDto): Promise<any> {
         const testCase: TestCaseSchema = new TestCaseSchema();
         testCase.testName = createTestCaseDto.testName;
@@ -35,6 +72,14 @@ export class TestCaseController {
     }
 
     @Get("executed")
+    @ApiOperation({ 
+        summary: 'Get executed test cases', 
+        description: 'Retrieves all test cases that have been executed' 
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Successfully retrieved executed test cases'
+    })
     async getExecutedTestCases(): Promise<any> {
         const response = await this.testCaseService.getExecutedTestCases();
         if(!response || response.length === 0) {
@@ -44,6 +89,20 @@ export class TestCaseController {
     }
 
     @Get(":testId")
+    @ApiOperation({ 
+        summary: 'Get test case by ID', 
+        description: 'Retrieves a specific test case by its ID' 
+    })
+    @ApiParam({ 
+        name: 'testId', 
+        description: 'Test case ID', 
+        example: '507f1f77bcf86cd799439011' 
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Successfully retrieved test case'
+    })
+    @ApiResponse({ status: 404, description: 'Test case not found' })
     async getTestCaseById(@Param("testId") testId: string): Promise<any> {
         const response = await this.testCaseService.getTestCaseById(testId);
         return response;
@@ -51,6 +110,41 @@ export class TestCaseController {
 
     @Post(":testId/execute")
     @HttpCode(200)
+    @ApiOperation({ 
+        summary: 'Execute test case', 
+        description: 'Executes a test case with Playwright automation. Supports headless mode and custom timeout.' 
+    })
+    @ApiParam({ 
+        name: 'testId', 
+        description: 'Test case ID to execute', 
+        example: '507f1f77bcf86cd799439011' 
+    })
+    @ApiBody({ 
+        required: false, 
+        description: 'Optional execution configuration', 
+        schema: { 
+            example: { 
+                headless: true, 
+                timeout: 30000,
+                viewport: { width: 1920, height: 1080 }
+            } 
+        } 
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Test execution started successfully',
+        schema: {
+            example: {
+                success: true,
+                message: 'Test case execution initiated'
+            }
+        }
+    })
+    @ApiResponse({ status: 404, description: 'Test case not found' })
+    @ApiResponse({ 
+        status: 400, 
+        description: 'Test case cannot be executed (inactive, editing, or in progress)'
+    })
     async executeTestCase(@Param('testId') testId: string, @Body() executionOptions?: any): Promise<any> {
         try {
             console.log(`🚀 Controller: Executing test case ${testId}`);
@@ -113,6 +207,26 @@ export class TestCaseController {
 
     @Post(":testId/abort")
     @HttpCode(200)
+    @ApiOperation({ 
+        summary: 'Abort test case execution', 
+        description: 'Aborts an ongoing test case execution' 
+    })
+    @ApiParam({ 
+        name: 'testId', 
+        description: 'Test case ID to abort', 
+        example: '507f1f77bcf86cd799439011' 
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Test execution aborted successfully',
+        schema: {
+            example: {
+                success: true,
+                message: 'Test case execution aborted successfully'
+            }
+        }
+    })
+    @ApiResponse({ status: 404, description: 'Test case not found' })
     async abortTestCaseExecution(@Param('testId') testId: string): Promise<any> {
         try {
             console.log(`🚀 Controller: Aborting execution for test case ${testId}`)
@@ -139,6 +253,28 @@ export class TestCaseController {
     }
 
     @Put(":testId")
+    @ApiOperation({ 
+        summary: 'Update test case', 
+        description: 'Updates an existing test case' 
+    })
+    @ApiParam({ 
+        name: 'testId', 
+        description: 'Test case ID to update', 
+        example: '507f1f77bcf86cd799439011' 
+    })
+    @ApiBody({ type: UpdateTestCaseDto })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Test case updated successfully',
+        schema: {
+            example: {
+                success: true,
+                message: 'Test case updated successfully',
+                data: {}
+            }
+        }
+    })
+    @ApiResponse({ status: 404, description: 'Test case not found' })
     async updateTestCase(@Param("testId") testId: string, @Body() updateData: UpdateTestCaseDto): Promise<any> {
         const response = await this.testCaseService.updateTestCase(testId, updateData);
         if (response) {
@@ -157,6 +293,19 @@ export class TestCaseController {
     }
 
     @Get(":testId/actions/steps")
+    @ApiOperation({ 
+        summary: 'Get test case action steps', 
+        description: 'Retrieves detailed action steps for a test case' 
+    })
+    @ApiParam({ 
+        name: 'testId', 
+        description: 'Test case ID', 
+        example: '507f1f77bcf86cd799439011' 
+    })
+    @ApiResponse({ 
+        status: 200, 
+        description: 'Successfully retrieved action steps'
+    })
     async getTestCaseActionsSteps(@Param("testId") testId: string): Promise<TestActionDocument[]> {
         const response = await this.testCaseService.getTestCaseActionsSteps(testId);
         return response;
