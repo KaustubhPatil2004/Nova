@@ -26,6 +26,7 @@ import { CommonUtils } from "../utils/common.utils";
 import { InterpreterService } from "../service/interpreter.service";
 import { ApiService } from "src/modules/api/services/api.service";
 import { APIUtils } from "../utils/api.utils";
+import { JSFunctionUtils } from "../utils/JsFunction.utils";
 
 
 @Injectable()
@@ -133,15 +134,16 @@ export class BaseExecutor {
             }
 
             // Check if it's a local parameter first
-            const isLocalParam = testCaseParameter?.find(p => p.name === paramValue && p.paramType === "local");
-            if (isLocalParam && paramValue in (localVariables || {})) {
-                return localVariables![paramValue] || "";
-            }
+            // const isLocalParam = testCaseParameter?.find(p => p.name === paramValue && p.paramType === "local");
+            // if (isLocalParam && paramValue in (localVariables || {})) {
+            //     return localVariables![paramValue] || "";
+            // }
 
-            // Check test case parameters, then action parameters, fallback to original value
-            return testCaseParameter?.find(p => p.name === paramValue)?.value
-                || actionParameters?.find(p => p.name === paramValue)?.value
-                || paramValue;
+            // // Check test case parameters, then action parameters, fallback to original value
+            // return testCaseParameter?.find(p => p.name === paramValue)?.value
+            //     || actionParameters?.find(p => p.name === paramValue)?.value
+            //     || paramValue;
+            return CommonUtils.getParameterValue(param, executionContext);
         };
 
         // Helper function to get parameter by name
@@ -172,24 +174,12 @@ export class BaseExecutor {
             duration: getParam('duration'),
             api: getParam('api'),
             variableName: getParam('variableName'),
-            apiName: getParam('apiName')
+            apiName: getParam('apiName'),
+            string: getParam('string'),
+            delimiter: getParam('delimiter')
         };
 
-        if(params.value.includes("->")){
-            const variableParts = params.value.split("->");
-            const apiResponseParameterName = variableParts[0];
-            const apiResponse = CommonUtils.getParameterValue({name: apiResponseParameterName, value: apiResponseParameterName, type: "PARAMETER"}, executionContext);
-            if(apiResponse){
-                let parsedResponse = JSON.parse(apiResponse);
-                for(let i=1; i<variableParts.length; i++){
-                    const part = variableParts[i].trim();
-                    if(parsedResponse.hasOwnProperty(part)){
-                        params.value = parsedResponse[part];
-                    }
-                    parsedResponse = parsedResponse[part];
-                }
-            }
-        }
+        params.value = await APIUtils.parseApiResponse(params.value, executionContext);
 
 
         if (params.locator && !locators) {
@@ -268,6 +258,10 @@ export class BaseExecutor {
                 case 'WAIT_005': // Wait for Network Idle
                     await this.waitUtils.waitForNetworkIdle(page, params.timeout);
                     break;
+                case 'WAIT_006': // Wait for Element api response and return response
+                    const waitApiResponse = await this.waitUtils.waitForApiResponse(page, params.api);
+                    localVariables![params.variableName] = JSON.stringify(waitApiResponse);
+                    break;
                 
                 case 'API_001':
                     const apiData = await this.testApiService.getApiByApiNameAndContext(params.apiName, actionContext || "");
@@ -278,6 +272,12 @@ export class BaseExecutor {
                 case 'SCR_001': // Take Page Screenshot
                     await this.screenshotUtils.takeScreenshot(page, this.testCase.executionId, step.stepOrder);
                     break;
+                case 'JSF_001': // Execute Custom JavaScript
+                    params.string = await APIUtils.parseApiResponse(params.string, executionContext);
+                    const jsResult = JSON.stringify(JSFunctionUtils.splitStringByDelimiter(params.string, params.delimiter));
+                    localVariables![params.variableName] = jsResult;
+                    break;
+
                 default:
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action, this.testCase.testName);
             }

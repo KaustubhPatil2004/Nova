@@ -213,6 +213,17 @@
     "playwrightMethod": "page.waitForLoadState('networkidle', { timeout })"
   },
   {
+    "actionType": "Wait",
+    "action": "Wait for API Response and store response in Variable",
+    "actionId": "WAIT_006",
+    "description": "Pause the test until api response is received and store the response in a variable.",
+    "parameters": [
+      { "name": "api", "type": "string", "required": true, "description": "API endpoint to wait for." },
+      {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the api response in."}
+    ],
+    "playwrightMethod": "page.waitForResponse(urlOrPredicate, { timeout })"
+  },
+  {
     "actionType": "Screenshot",
     "action": "Take Page Screenshot",
     "actionId": "SCR_001",
@@ -228,6 +239,17 @@
     "parameters":[
       { "name": "apiName", "type": "string", "required": true, "description": "API name to send the request to." },
       {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the api response in."}
+    ]
+  },
+  {
+    "actionType":"JsFunction",
+    "action":"Split string and store in variable by delimiter",
+    "actionId":"JSF_001",
+    "description":"Split a string using a specified delimiter and store the resulting array in a variable.",
+    "parameters":[
+      { "name": "string", "type": "string", "required": true, "description": "The string to be split." },
+      { "name": "delimiter", "type": "string", "required": true, "description": "The delimiter to split the string by." },
+      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the resulting array." }
     ]
   }
 ]

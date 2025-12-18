@@ -5,6 +5,7 @@ import { stepExecutor } from '../utils/executor.utils';
 import { ActionUtils } from '../utils/action.utils';
 import { AssertionUtils } from '../utils/assertion.utils';
 import { CommonUtils } from '../utils/common.utils';
+import { APIUtils } from '../utils/api.utils';
 
 @Injectable()
 export class ConditionEvaluatorService {
@@ -46,12 +47,18 @@ export class ConditionEvaluatorService {
     }
 
     private async evaluateExpression(conditionItem: ConditionItem, context: ExecutionContext): Promise<boolean> {
-        const rightOperandValue = conditionItem.rightOperandType === "PARAMETER"
+        let rightOperandValue = conditionItem.rightOperandType === "PARAMETER"
             ? CommonUtils.getParameterValue({ name: conditionItem.rightOperand || "", type: "PARAMETER", value: conditionItem.rightOperand }, context)
             : conditionItem.rightOperand || "";
-        const leftOperandValue = conditionItem.leftOperandType === "PARAMETER"
+        let leftOperandValue = conditionItem.leftOperandType === "PARAMETER"
             ? CommonUtils.getParameterValue({ name: conditionItem.leftOperand || "", type: "PARAMETER", value: conditionItem.leftOperand }, context)
             : conditionItem.leftOperand || "";
+        if(rightOperandValue.includes("->")) {
+            rightOperandValue = await APIUtils.parseApiResponse(rightOperandValue, context);
+        }
+        if(leftOperandValue.includes("->")) {
+            leftOperandValue = await APIUtils.parseApiResponse(leftOperandValue, context);
+        }
         const comparison = conditionItem.comparison;
         switch (comparison) {
             case "==":

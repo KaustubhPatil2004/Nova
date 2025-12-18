@@ -1,6 +1,7 @@
 import { ApiModel } from "src/modules/api/schema/api.schema";
 import { APIResponse } from "../interfaces/api.interface";
 import { CommonUtils } from "./common.utils";
+import { ExecutionContext } from "../interfaces/executor.interface";
 
 export class APIUtils {
     static async getApiResponse(apiData: ApiModel, executionContext): Promise<APIResponse<any>> {
@@ -9,22 +10,40 @@ export class APIUtils {
         let headers: Record<string, string> = {};
         apiData.headers.forEach(header => {
             if (header.value.isParameter) {
-                headers[header.key] = CommonUtils.getParameterValue({ value: header.value.value.replace("{{$","").replace("}}",""), name: header.value.value.replace("{{$","").replace("}}",""), type: "PARAMETER" }, executionContext);
+                headers[header.key] = CommonUtils.getParameterValue({ value: header.value.value.replace("{{$", "").replace("}}", ""), name: header.value.value.replace("{{$", "").replace("}}", ""), type: "PARAMETER" }, executionContext);
             } else {
                 headers[header.key] = header.value.value;
             }
         });
         const requestType = apiData.requestType;
         headers['Content-Type'] = requestType;
-        let requestBody:any = apiData.body.raw;
+        let requestBody: any = apiData.body.raw;
         if (requestBody) {
             const parameters = requestBody.match(/{{(\$.*?)}}/g);
             if (parameters) {
                 parameters.forEach(param => {
                     const paramName = param.replace('{{$', '').replace('}}', '');
-                    const paramValue = CommonUtils.getParameterValue({ value: paramName, name: paramName, type: "PARAMETER" }, executionContext);
+                    let paramValue: string = "";
+                    if (paramName.includes("->")) {
+                        const variableParts = paramName.split("->");
+                        const apiResponseParameterName = variableParts[0];
+                        const apiResponse = CommonUtils.getParameterValue({ name: apiResponseParameterName, value: apiResponseParameterName, type: "PARAMETER" }, executionContext);
+                        if (apiResponse) {
+                            let parsedResponse = JSON.parse(apiResponse);
+                            for (let i = 1; i < variableParts.length; i++) {
+                                const part = variableParts[i].trim();
+                                if (parsedResponse.hasOwnProperty(part)) {
+                                    paramValue = parsedResponse[part];
+                                }
+                                parsedResponse = parsedResponse[part];
+                            }
+                        }
+                    }
+                    else {
+                        paramValue = CommonUtils.getParameterValue({ value: paramName, name: paramName, type: "PARAMETER" }, executionContext);
+                    }
                     const isNumber = paramValue.trim() !== '' && !isNaN(Number(paramValue));
-                    requestBody = requestBody.replace(param, (isNumber || requestType === 'application/xml') ? paramValue : `"${paramValue}"`);
+                    requestBody = requestBody.replace(param, (requestType === 'application/xml') ? paramValue : `"${paramValue}"`);
                 });
             }
             if (requestType === 'application/json') {
@@ -74,7 +93,7 @@ export class APIUtils {
                 method,
                 headers,
             };
-            
+
             if (body) {
                 if (body instanceof FormData) {
                     // For FormData, don't stringify
@@ -109,5 +128,25 @@ export class APIUtils {
                 headers: {},
             };
         }
+    }
+
+    static async parseApiResponse(value: string, executionContext: ExecutionContext): Promise<string> {
+        let finalValue:string = value;
+        if (value.includes("->")) {
+            const variableParts = value.split("->");
+            const apiResponseParameterName = variableParts[0];
+            const apiResponse = CommonUtils.getParameterValue({ name: apiResponseParameterName, value: apiResponseParameterName, type: "PARAMETER" }, executionContext);
+            if (apiResponse) {
+                let parsedResponse = JSON.parse(apiResponse);
+                for (let i = 1; i < variableParts.length; i++) {
+                    const part = variableParts[i].trim();
+                    if (parsedResponse.hasOwnProperty(part)) {
+                        finalValue = parsedResponse[part];
+                    }
+                    parsedResponse = parsedResponse[part];
+                }
+            }
+        }
+        return finalValue.toString();
     }
 }
