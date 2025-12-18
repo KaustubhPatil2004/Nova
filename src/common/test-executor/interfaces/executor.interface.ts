@@ -19,6 +19,7 @@ export interface ExecutionContext {
     actionParameters?: TestActionParameter[];
     localVariables: {[key:string]: string};
     globalVariables?: {[key:string]: string};
+    actionContext?:string;
 }
 
 export interface InterpreterResult {

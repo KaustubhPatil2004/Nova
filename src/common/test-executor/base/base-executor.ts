@@ -24,6 +24,9 @@ import { ScreenshotUtils } from "../utils/screenshot.utils";
 import { ErrorDetails } from "src/modules/test-reports/schema/test-execution-log.schema";
 import { CommonUtils } from "../utils/common.utils";
 import { InterpreterService } from "../service/interpreter.service";
+import { ApiService } from "src/modules/api/services/api.service";
+import { APIUtils } from "../utils/api.utils";
+import { JSFunctionUtils } from "../utils/JsFunction.utils";
 
 
 @Injectable()
@@ -41,7 +44,8 @@ export class BaseExecutor {
         private readonly testCase: testCaseInterface,
         private readonly locatorService: LocatorService,
         private readonly testActionService: TestActionsService,
-        private readonly interpreterService: InterpreterService
+        private readonly interpreterService: InterpreterService,
+        private readonly testApiService: ApiService
     ) { }
 
     async executeTestCase(): Promise<{ status: string, errorDetails?: ErrorDetails }> {
@@ -78,7 +82,8 @@ export class BaseExecutor {
                     executionId: this.testCase.executionId,
                     testCaseParameter: actionDetails.parameters,
                     actionParameters: action.parameters,
-                    localVariables: localVariables
+                    localVariables: localVariables,
+                    actionContext: action.context
                 };
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
                 for (const step of action.steps) {
@@ -116,7 +121,7 @@ export class BaseExecutor {
     }
 
     async executeStep(step: PlaywrightStep, executionContext: ExecutionContext): Promise<any> {
-        const { page, locators, executionId, testCaseParameter, actionParameters, localVariables } = executionContext;
+        const { page, locators, executionId, testCaseParameter, actionParameters, localVariables, actionContext } = executionContext;
         const actionId = step.actionId;
         const stepNumber: number = step.stepOrder;
 
@@ -129,15 +134,16 @@ export class BaseExecutor {
             }
 
             // Check if it's a local parameter first
-            const isLocalParam = testCaseParameter?.find(p => p.name === paramValue && p.paramType === "local");
-            if (isLocalParam && paramValue in (localVariables || {})) {
-                return localVariables![paramValue] || "";
-            }
+            // const isLocalParam = testCaseParameter?.find(p => p.name === paramValue && p.paramType === "local");
+            // if (isLocalParam && paramValue in (localVariables || {})) {
+            //     return localVariables![paramValue] || "";
+            // }
 
-            // Check test case parameters, then action parameters, fallback to original value
-            return testCaseParameter?.find(p => p.name === paramValue)?.value
-                || actionParameters?.find(p => p.name === paramValue)?.value
-                || paramValue;
+            // // Check test case parameters, then action parameters, fallback to original value
+            // return testCaseParameter?.find(p => p.name === paramValue)?.value
+            //     || actionParameters?.find(p => p.name === paramValue)?.value
+            //     || paramValue;
+            return CommonUtils.getParameterValue(param, executionContext);
         };
 
         // Helper function to get parameter by name
@@ -167,9 +173,13 @@ export class BaseExecutor {
             timeout: getNumericParam('timeout'),
             duration: getParam('duration'),
             api: getParam('api'),
-            variableName: getParam('variableName')
+            variableName: getParam('variableName'),
+            apiName: getParam('apiName'),
+            string: getParam('string'),
+            delimiter: getParam('delimiter')
         };
 
+        params.value = await APIUtils.parseApiResponse(params.value, executionContext);
 
 
         if (params.locator && !locators) {
@@ -248,10 +258,26 @@ export class BaseExecutor {
                 case 'WAIT_005': // Wait for Network Idle
                     await this.waitUtils.waitForNetworkIdle(page, params.timeout);
                     break;
+                case 'WAIT_006': // Wait for Element api response and return response
+                    const waitApiResponse = await this.waitUtils.waitForApiResponse(page, params.api);
+                    localVariables![params.variableName] = JSON.stringify(waitApiResponse);
+                    break;
+                
+                case 'API_001':
+                    const apiData = await this.testApiService.getApiByApiNameAndContext(params.apiName, actionContext || "");
+                    const apiResponse = await APIUtils.getApiResponse(apiData, executionContext);
+                    localVariables![params.variableName] = JSON.stringify(apiResponse);
+                    break;
 
                 case 'SCR_001': // Take Page Screenshot
                     await this.screenshotUtils.takeScreenshot(page, this.testCase.executionId, step.stepOrder);
                     break;
+                case 'JSF_001': // Execute Custom JavaScript
+                    params.string = await APIUtils.parseApiResponse(params.string, executionContext);
+                    const jsResult = JSON.stringify(JSFunctionUtils.splitStringByDelimiter(params.string, params.delimiter));
+                    localVariables![params.variableName] = jsResult;
+                    break;
+
                 default:
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action, this.testCase.testName);
             }

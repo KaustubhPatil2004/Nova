@@ -1,0 +1,1157 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/users": {
+      "post": {
+        "description": "Creates a new user in the system",
+        "operationId": "UsersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "User created successfully"
+          },
+          "400": {
+            "description": "Invalid input data"
+          }
+        },
+        "summary": "Create a new user",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "description": "Retrieves all users from the database",
+        "operationId": "UsersController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved users"
+          }
+        },
+        "summary": "Get all users",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "description": "Retrieves a specific user by ID or email",
+        "operationId": "UsersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "User ID or email",
+            "schema": {
+              "example": "user@example.com",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User found successfully"
+          },
+          "404": {
+            "description": "User not found"
+          }
+        },
+        "summary": "Get user by ID/email",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/health-check": {
+      "get": {
+        "description": "Returns application health status. Use this endpoint to verify the service is running.",
+        "operationId": "HealthcheckController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Application is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "status": "ok"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Health check endpoint",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Returns application health status. Alternative endpoint for health monitoring.",
+        "operationId": "HealthcheckController_checkHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Application is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "status": "ok"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Alternative health check",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/ise/start": {
+      "get": {
+        "description": "Prepares a browser session for Interactive Session Editor (ISE)",
+        "operationId": "IseController_startSession",
+        "parameters": [
+          {
+            "name": "url",
+            "required": false,
+            "in": "query",
+            "description": "Initial URL",
+            "schema": {
+              "example": "https://google.com"
+            }
+          },
+          {
+            "name": "height",
+            "required": false,
+            "in": "query",
+            "description": "Viewport height",
+            "schema": {
+              "example": 800
+            }
+          },
+          {
+            "name": "width",
+            "required": false,
+            "in": "query",
+            "description": "Viewport width",
+            "schema": {
+              "example": 1280
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session prepared successfully"
+          },
+          "500": {
+            "description": "Failed to prepare session"
+          }
+        },
+        "summary": "Start browser session",
+        "tags": [
+          "ise"
+        ]
+      }
+    },
+    "/ise/status": {
+      "get": {
+        "description": "Retrieves status of all active browser sessions",
+        "operationId": "IseController_getSessionStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved session status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "activeSessions": 2,
+                    "sessions": []
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get session status",
+        "tags": [
+          "ise"
+        ]
+      }
+    },
+    "/ise/session/{sessionId}/status": {
+      "get": {
+        "description": "Retrieves status of a specific browser session",
+        "operationId": "IseController_getSpecificSessionStatus",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Browser session ID",
+            "schema": {
+              "example": "session-abc123",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved session status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "sessionId": "session-abc123",
+                    "exists": true,
+                    "active": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get specific session status",
+        "tags": [
+          "ise"
+        ]
+      }
+    },
+    "/ise/session/{sessionId}": {
+      "delete": {
+        "description": "Closes an active browser session and releases resources",
+        "operationId": "IseController_closeSession",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "description": "Browser session ID to close",
+            "schema": {
+              "example": "session-abc123",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session closed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "message": "Session session-abc123 closed successfully"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to close session"
+          }
+        },
+        "summary": "Close browser session",
+        "tags": [
+          "ise"
+        ]
+      }
+    },
+    "/test-actions/playwright/commands": {
+      "get": {
+        "description": "Retrieves all available Playwright action commands (click, type, navigate, etc.)",
+        "operationId": "TestActionsController_getPlaywrightActions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved Playwright commands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": [
+                    {
+                      "name": "click",
+                      "category": "interaction",
+                      "params": [
+                        "selector"
+                      ]
+                    },
+                    {
+                      "name": "fill",
+                      "category": "interaction",
+                      "params": [
+                        "selector",
+                        "value"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get Playwright commands",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/test-actions/playwright/conditions": {
+      "get": {
+        "description": "Retrieves all available Playwright conditions for assertions (isVisible, hasText, etc.)",
+        "operationId": "TestActionsController_getPlaywrightConditions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved Playwright conditions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": [
+                    {
+                      "name": "toBeVisible",
+                      "category": "visibility"
+                    },
+                    {
+                      "name": "toHaveText",
+                      "category": "content"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get Playwright conditions",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/test-actions/save": {
+      "post": {
+        "description": "Saves a test action to the database",
+        "operationId": "TestActionsController_saveTestAction",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestActionSaveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Test action saved successfully"
+          },
+          "409": {
+            "description": "Test action already exists"
+          }
+        },
+        "summary": "Save test action",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/test-actions/create": {
+      "post": {
+        "description": "Creates a new test action with specified name, context, and description",
+        "operationId": "TestActionsController_createTestAction",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestActionCreateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Test action created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Test action created successfully",
+                    "data": {
+                      "_id": "507f1f77bcf86cd799439011",
+                      "actionName": "Click Login Button"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Context not found"
+          },
+          "409": {
+            "description": "Test action already exists"
+          }
+        },
+        "summary": "Create test action",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/test-actions/update/{actionId}": {
+      "post": {
+        "description": "Updates an existing test action",
+        "operationId": "TestActionsController_updateTestAction",
+        "parameters": [
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "description": "Test action ID",
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestActionUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Test action updated successfully"
+          },
+          "404": {
+            "description": "Test action not found"
+          },
+          "409": {
+            "description": "Update conflict"
+          }
+        },
+        "summary": "Update test action",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/test-actions/all": {
+      "get": {
+        "description": "Retrieves all test actions from the database",
+        "operationId": "TestActionsController_getAllActions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved all test actions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Test actions retrieved successfully",
+                    "data": []
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get all test actions",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/test-actions/{actionId}": {
+      "get": {
+        "description": "Retrieves a specific test action by its ID",
+        "operationId": "TestActionsController_getTestActionById",
+        "parameters": [
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "description": "Test action ID",
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved test action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Test action retrieved successfully",
+                    "data": {}
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Test action not found"
+          }
+        },
+        "summary": "Get test action by ID",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/test-actions/summary": {
+      "post": {
+        "description": "Retrieves summary information for specific test actions by their IDs",
+        "operationId": "TestActionsController_getActionsSummary",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "Array of action IDs",
+          "content": {
+            "application/json": {
+              "schema": {
+                "example": {
+                  "actionIds": [
+                    "507f1f77bcf86cd799439011",
+                    "507f1f77bcf86cd799439012"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved actions summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Actions summary retrieved successfully",
+                    "data": []
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get actions summary",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/test-actions/summary/all": {
+      "post": {
+        "description": "Retrieves summary information for all test actions",
+        "operationId": "TestActionsController_getAllActionsSummary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved all actions summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Actions summary retrieved successfully",
+                    "data": []
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get all actions summary",
+        "tags": [
+          "test-actions"
+        ]
+      }
+    },
+    "/context": {
+      "post": {
+        "description": "Creates a new context/scope for test actions",
+        "operationId": "ContextController_createContext",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateContextDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Context created successfully"
+          },
+          "400": {
+            "description": "Invalid context name"
+          },
+          "409": {
+            "description": "Context already exists"
+          }
+        },
+        "summary": "Create a new context",
+        "tags": [
+          "context"
+        ]
+      },
+      "get": {
+        "description": "Retrieves all available contexts",
+        "operationId": "ContextController_getAllContexts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Contexts retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "data": [],
+                    "message": "Contexts retrieved successfully",
+                    "count": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get all contexts",
+        "tags": [
+          "context"
+        ]
+      }
+    },
+    "/locator": {
+      "get": {
+        "description": "Retrieves all locators for a specific context",
+        "operationId": "LocatorController_getLocatorsByContext",
+        "parameters": [
+          {
+            "name": "context",
+            "required": true,
+            "in": "query",
+            "description": "Context name to filter locators",
+            "schema": {
+              "example": "login-page",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Locators retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "data": {},
+                    "message": "Locators found successfully"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get locators by context",
+        "tags": [
+          "locators"
+        ]
+      }
+    },
+    "/test-cases/all": {
+      "get": {
+        "description": "Retrieves all test cases from the database",
+        "operationId": "TestCaseController_getAllTestCases",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved all test cases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": [
+                    {
+                      "_id": "507f1f77bcf86cd799439011",
+                      "testName": "Login Test",
+                      "actions": [],
+                      "status": "ACTIVE"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get all test cases",
+        "tags": [
+          "test-cases"
+        ]
+      }
+    },
+    "/test-cases/create": {
+      "post": {
+        "description": "Creates a new test case with specified actions",
+        "operationId": "TestCaseController_createTestCase",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTestCaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Test case created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Test case created successfully",
+                    "data": {
+                      "_id": "507f1f77bcf86cd799439011",
+                      "testName": "Login Test"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Test case already exists"
+          }
+        },
+        "summary": "Create a new test case",
+        "tags": [
+          "test-cases"
+        ]
+      }
+    },
+    "/test-cases/executed": {
+      "get": {
+        "description": "Retrieves all test cases that have been executed",
+        "operationId": "TestCaseController_getExecutedTestCases",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved executed test cases"
+          }
+        },
+        "summary": "Get executed test cases",
+        "tags": [
+          "test-cases"
+        ]
+      }
+    },
+    "/test-cases/{testId}": {
+      "get": {
+        "description": "Retrieves a specific test case by its ID",
+        "operationId": "TestCaseController_getTestCaseById",
+        "parameters": [
+          {
+            "name": "testId",
+            "required": true,
+            "in": "path",
+            "description": "Test case ID",
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved test case"
+          },
+          "404": {
+            "description": "Test case not found"
+          }
+        },
+        "summary": "Get test case by ID",
+        "tags": [
+          "test-cases"
+        ]
+      },
+      "put": {
+        "description": "Updates an existing test case",
+        "operationId": "TestCaseController_updateTestCase",
+        "parameters": [
+          {
+            "name": "testId",
+            "required": true,
+            "in": "path",
+            "description": "Test case ID to update",
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTestCaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Test case updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Test case updated successfully",
+                    "data": {}
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Test case not found"
+          }
+        },
+        "summary": "Update test case",
+        "tags": [
+          "test-cases"
+        ]
+      }
+    },
+    "/test-cases/{testId}/execute": {
+      "post": {
+        "description": "Executes a test case with Playwright automation. Supports headless mode and custom timeout.",
+        "operationId": "TestCaseController_executeTestCase",
+        "parameters": [
+          {
+            "name": "testId",
+            "required": true,
+            "in": "path",
+            "description": "Test case ID to execute",
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Optional execution configuration",
+          "content": {
+            "application/json": {
+              "schema": {
+                "example": {
+                  "headless": true,
+                  "timeout": 30000,
+                  "viewport": {
+                    "width": 1920,
+                    "height": 1080
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Test execution started successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Test case execution initiated"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Test case cannot be executed (inactive, editing, or in progress)"
+          },
+          "404": {
+            "description": "Test case not found"
+          }
+        },
+        "summary": "Execute test case",
+        "tags": [
+          "test-cases"
+        ]
+      }
+    },
+    "/test-cases/{testId}/abort": {
+      "post": {
+        "description": "Aborts an ongoing test case execution",
+        "operationId": "TestCaseController_abortTestCaseExecution",
+        "parameters": [
+          {
+            "name": "testId",
+            "required": true,
+            "in": "path",
+            "description": "Test case ID to abort",
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Test execution aborted successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "success": true,
+                    "message": "Test case execution aborted successfully"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Test case not found"
+          }
+        },
+        "summary": "Abort test case execution",
+        "tags": [
+          "test-cases"
+        ]
+      }
+    },
+    "/test-cases/{testId}/actions/steps": {
+      "get": {
+        "description": "Retrieves detailed action steps for a test case",
+        "operationId": "TestCaseController_getTestCaseActionsSteps",
+        "parameters": [
+          {
+            "name": "testId",
+            "required": true,
+            "in": "path",
+            "description": "Test case ID",
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully retrieved action steps"
+          }
+        },
+        "summary": "Get test case action steps",
+        "tags": [
+          "test-cases"
+        ]
+      }
+    },
+    "/test-reports/execution-history/{testCaseId}": {
+      "get": {
+        "description": "Retrieves execution history for a specific test case",
+        "operationId": "TestReportController_getExecutionHistoryByTestCaseId",
+        "parameters": [
+          {
+            "name": "testCaseId",
+            "required": true,
+            "in": "path",
+            "description": "Test case ID",
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Execution history retrieved successfully"
+          },
+          "404": {
+            "description": "Test case not found"
+          }
+        },
+        "summary": "Get execution history",
+        "tags": [
+          "test-reports"
+        ]
+      }
+    },
+    "/test-reports/error-details/{executionId}": {
+      "get": {
+        "description": "Retrieves detailed error information for a specific execution",
+        "operationId": "TestReportController_getErrorDetailsByExecutionId",
+        "parameters": [
+          {
+            "name": "executionId",
+            "required": true,
+            "in": "path",
+            "description": "Execution ID",
+            "schema": {
+              "example": "exec-507f1f77bcf86cd799439011-1234567890",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Error details retrieved successfully"
+          },
+          "404": {
+            "description": "Execution not found"
+          }
+        },
+        "summary": "Get error details",
+        "tags": [
+          "test-reports"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Automation NOVA Backend API",
+    "description": "API documentation for Automation NOVA Backend - Test automation platform with Playwright integration",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Health check endpoints"
+    },
+    {
+      "name": "users",
+      "description": "User management"
+    },
+    {
+      "name": "context",
+      "description": "Context/scope management for test actions"
+    },
+    {
+      "name": "locators",
+      "description": "UI element locators management"
+    },
+    {
+      "name": "test-actions",
+      "description": "Test action management"
+    },
+    {
+      "name": "test-cases",
+      "description": "Test case management"
+    },
+    {
+      "name": "test-reports",
+      "description": "Test execution reports and history"
+    },
+    {
+      "name": "ise",
+      "description": "Interactive Session Editor - Browser automation"
+    },
+    {
+      "name": "websocket",
+      "description": "WebSocket events for real-time updates"
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local Development"
+    },
+    {
+      "url": "https://automation-nova-be-qa-uat.example.com",
+      "description": "QA/UAT Environment"
+    },
+    {
+      "url": "https://automation-nova-be-prod.example.com",
+      "description": "Production Environment"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "JWT-auth": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "name": "JWT",
+        "description": "Enter JWT token",
+        "in": "header"
+      }
+    },
+    "schemas": {
+      "CreateUserDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "TestActionSaveDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "TestActionCreateDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "TestActionUpdateDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateContextDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateTestCaseDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UpdateTestCaseDto": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  }
+}

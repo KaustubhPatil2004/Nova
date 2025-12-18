@@ -64,12 +64,6 @@
             "label": "text contains",
             "hasLocator": true,
             "hasValue": true
-        },
-        {
-            "action": "attributeEquals",
-            "label": "attribute equals",
-            "hasLocator": true,
-            "hasValue": true
         }
     ]
 }

@@ -76,7 +76,7 @@ export class CommonUtils {
 
     static getParameterValue(param: StepParameter, context: ExecutionContext): string {
         const paramValue = param.value || "";
-        const isLocalParam = context.testCaseParameter ? context.testCaseParameter.find(p => p.name === paramValue && p.paramType === "local") : null;
+        const isLocalParam = context.actionParameters ? context.actionParameters.find(p => p.name === paramValue && p.paramType === "local") : null;
         const result = isLocalParam
             ? context.localVariables![paramValue]
             : (context.testCaseParameter

@@ -15,7 +15,7 @@ import { FileUploadService } from '../services/file-upload.service';
 @WebSocketGateway({
   cors: {
     origin: process.env.NODE_ENV === 'production'
-      ? [process.env.FRONTEND_URL || 'https://your-production-domain.com']
+      ? [process.env.FRONTEND_URL || 'https://nova.healthrx.co.in']
       : ['http://localhost:3000', 'http://localhost:8080', 'http://localhost:5173'],
     credentials: true
   },

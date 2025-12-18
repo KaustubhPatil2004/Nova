@@ -1,5 +1,6 @@
 trigger:
   - main
+  - deploy
 
 resources:
   repositories:
@@ -49,3 +50,5 @@ stages:
               timeout: 1000
               skipIfVersionMatches: false
               argocdAppConfigPath: apps/automation/uat/automation-nova-be.yaml
+            continueOnError: true
+
