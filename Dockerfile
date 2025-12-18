@@ -30,7 +30,9 @@ RUN apk add --no-cache \
     glib \
     libgcc
 
+ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=4096"
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 WORKDIR /app
 
@@ -42,9 +44,6 @@ RUN npm ci --only=production
 
 # Copy built application from builder stage
 COPY --from=builder /app/dist ./dist
-
-# Install Playwright browsers (without --with-deps for Alpine)
-RUN npx playwright install chromium
 
 EXPOSE 3000
 
