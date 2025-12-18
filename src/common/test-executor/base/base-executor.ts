@@ -175,6 +175,21 @@ export class BaseExecutor {
             apiName: getParam('apiName')
         };
 
+        if(params.value.includes("->")){
+            const variableParts = params.value.split("->");
+            const apiResponseParameterName = variableParts[0];
+            const apiResponse = CommonUtils.getParameterValue({name: apiResponseParameterName, value: apiResponseParameterName, type: "PARAMETER"}, executionContext);
+            if(apiResponse){
+                let parsedResponse = JSON.parse(apiResponse);
+                for(let i=1; i<variableParts.length; i++){
+                    const part = variableParts[i].trim();
+                    if(parsedResponse.hasOwnProperty(part)){
+                        params.value = parsedResponse[part];
+                    }
+                    parsedResponse = parsedResponse[part];
+                }
+            }
+        }
 
 
         if (params.locator && !locators) {
