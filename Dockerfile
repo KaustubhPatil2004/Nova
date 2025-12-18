@@ -28,21 +28,7 @@ RUN apk add --no-cache \
     ttf-freefont \
     libstdc++ \
     glib \
-    libgcc \
-    libx11 \
-    libxcomposite \
-    libxdamage \
-    libxext \
-    libxfixes \
-    libxrandr \
-    libxtst \
-    alsa-lib \
-    at-spi2-core \
-    cups-libs \
-    dbus-libs \
-    expat \
-    libdrm \
-    mesa-gbm
+    libgcc
 
 ENV NODE_OPTIONS="--max-old-space-size=4096"
 
@@ -57,8 +43,8 @@ RUN npm ci --only=production
 # Copy built application from builder stage
 COPY --from=builder /app/dist ./dist
 
-# Install Playwright browsers with dependencies
-RUN npx playwright install --with-deps chromium
+# Install Playwright browsers (without --with-deps for Alpine)
+RUN npx playwright install chromium
 
 EXPOSE 3000
 
