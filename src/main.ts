@@ -9,8 +9,8 @@ async function bootstrap() {
   // Configure CORS based on environment
   const corsOrigins = process.env.NODE_ENV === 'production' 
     ? [
-        process.env.FRONTEND_URL || 'https://your-production-domain.com',
-        'https://your-domain.com',
+        process.env.FRONTEND_URL || 'https://nova.healthrx.co.in',
+        'https://healthrx.co.in',
       ]
     : [
         'http://localhost:3000',   // React dev server
