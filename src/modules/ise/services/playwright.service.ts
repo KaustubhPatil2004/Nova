@@ -17,10 +17,23 @@ export class PlaywrightService {
 
     // Launch browser if not already running
     if (!this.browser) {
-      this.browser = await chromium.launch({
+      const isProduction = process.env.NODE_ENV === 'production';
+      console.log('🔍 NODE_ENV:', process.env.NODE_ENV);
+      console.log('🔍 Is Production:', isProduction);
+
+      const launchOptions: any = {
         headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'] // Better for multi-user environments
-      });
+        args: ['--no-sandbox', '--disable-setuid-sandbox']
+      };
+
+      if (isProduction) {
+        launchOptions.executablePath = '/usr/bin/chromium-browser';
+        console.log('✅ Using system Chromium:', launchOptions.executablePath);
+      } else {
+        console.log('⚠️ Using Playwright Chromium (dev mode)');
+      }
+
+      this.browser = await chromium.launch(launchOptions);
     }
 
     // Create new isolated context for each session

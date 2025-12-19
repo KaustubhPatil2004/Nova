@@ -11,6 +11,8 @@ async function bootstrap() {
     ? [
         process.env.FRONTEND_URL || 'https://nova.healthrx.co.in',
         'https://healthrx.co.in',
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
       ]
     : [
         'http://localhost:3000',   // React dev server

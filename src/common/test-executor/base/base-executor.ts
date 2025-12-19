@@ -89,7 +89,7 @@ export class BaseExecutor {
                 for (const step of action.steps) {
                     try {
                         const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
-                        previousStatementResult = {stepType: step.stepType, statementType: step.statementType, conditionResult: result.success};
+                        previousStatementResult = { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success };
                     } catch (stepError) {
                         return {
                             status: 'FAILED',
@@ -262,7 +262,7 @@ export class BaseExecutor {
                     const waitApiResponse = await this.waitUtils.waitForApiResponse(page, params.api);
                     localVariables![params.variableName] = JSON.stringify(waitApiResponse);
                     break;
-                
+
                 case 'API_001':
                     const apiData = await this.testApiService.getApiByApiNameAndContext(params.apiName, actionContext || "");
                     const apiResponse = await APIUtils.getApiResponse(apiData, executionContext);
@@ -294,7 +294,8 @@ export class BaseExecutor {
 
         // Launch browser
         const browser = await chromium.launch({
-            headless: config.headless ?? process.env.NODE_ENV === 'production',
+            headless: process.env.NODE_ENV === 'production' ? true : (config.headless ?? false),
+            ...(process.env.NODE_ENV === 'production' && { executablePath: '/usr/bin/chromium-browser' }),
             args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-web-security'],
             timeout: config.timeout ?? 30000
         });
@@ -302,9 +303,9 @@ export class BaseExecutor {
         // Create context
         const context = await browser.newContext({
             viewport: config.viewport || { width: 1920, height: 1080 },
-            recordVideo: config.recordVideo ? {
+            recordVideo: process.env.NODE_ENV === 'production' ? undefined : (config.recordVideo ? {
                 dir: `test-results/${executionId}/videos/`
-            } : undefined,
+            } : undefined),
             ignoreHTTPSErrors: true,
             permissions: ['clipboard-read', 'clipboard-write']
         });

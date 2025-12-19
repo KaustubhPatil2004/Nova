@@ -1,34 +1,53 @@
-# Use official Node.js image
-FROM node:20-alpine
+# Stage 1: Build
+FROM node:20-alpine AS builder
 
-# Install system dependencies for Playwright
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install ALL dependencies (including devDependencies for build)
+RUN npm ci
+
+# Copy source code
+COPY . .
+
+# Build the application
+RUN npm run build
+
+# Stage 2: Production
+FROM node:20-alpine AS production
+
+# Install dependencies required by Playwright's Chromium
 RUN apk add --no-cache \
     chromium \
     nss \
     freetype \
-    freetype-dev \
     harfbuzz \
     ca-certificates \
-    ttf-freefont
-
-# Set Playwright environment variables
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
-
-# Set working directory
-WORKDIR /app
+    ttf-freefont \
+    libstdc++ \
+    glib \
+    libgcc
 
 ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=4096"
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
-# Copy package.json and package-lock.json
+WORKDIR /app
+
+# Copy package files
 COPY package*.json ./
-RUN npm ci
-RUN npx playwright install chromium
-COPY . .
-RUN npm run build
+
+# Install only production dependencies
+RUN npm ci --only=production
+
+# Copy built application from builder stage
+COPY --from=builder /app/dist ./dist
+
+# Verify compiled code has executablePath
+RUN grep -A 5 "chromium.launch" /app/dist/src/modules/ise/services/playwright.service.js || echo "Not found"
 
 EXPOSE 3000
 
-# Fix the npm command
-CMD ["npm", "run", "start:prod"]
+CMD ["node", "dist/src/main"]
