@@ -96,7 +96,8 @@ export class BaseExecutor {
                                 errorDetails: {
                                     failedStepNo: step.stepOrder,
                                     failedAction: currentAction,
-                                    errorMessage: result.error?.message || 'Step execution failed'
+                                    errorMessage: result.error?.message || 'Step execution failed',
+                                    screenshotBase64: result.error?.screenshotBase64
                                 }
                             }
                         }
