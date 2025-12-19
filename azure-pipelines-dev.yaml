@@ -46,6 +46,7 @@ stages:
               valuesFilePath: "values-uat.yaml"
               values: |
                 image.tag=$(Build.BuildId)
+                APP.NODE_ENV=production
               waitForSync: true
               timeout: 1000
               skipIfVersionMatches: false
