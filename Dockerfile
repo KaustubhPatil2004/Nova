@@ -45,6 +45,9 @@ RUN npm ci --only=production
 # Copy built application from builder stage
 COPY --from=builder /app/dist ./dist
 
+# Verify Chromium installation and find correct path
+RUN which chromium-browser || which chromium || ls -la /usr/bin/chromium*
+
 EXPOSE 3000
 
 CMD ["node", "dist/src/main"]
