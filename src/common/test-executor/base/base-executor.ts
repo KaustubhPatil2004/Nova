@@ -90,6 +90,17 @@ export class BaseExecutor {
                     try {
                         const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
                         previousStatementResult = { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success };
+                        if(!result.success) {
+                            return {
+                                status: 'FAILED',
+                                errorDetails: {
+                                    failedStepNo: step.stepOrder,
+                                    failedAction: currentAction,
+                                    errorMessage: result.error?.message || 'Step execution failed',
+                                    screenshotBase64: result.error?.screenshotBase64
+                                }
+                            }
+                        }
                     } catch (stepError) {
                         return {
                             status: 'FAILED',
