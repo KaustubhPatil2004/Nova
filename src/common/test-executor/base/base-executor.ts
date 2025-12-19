@@ -294,7 +294,7 @@ export class BaseExecutor {
 
         // Launch browser
         const browser = await chromium.launch({
-            headless: config.headless ?? process.env.NODE_ENV === 'production',
+            headless: process.env.NODE_ENV === 'production' ? true : (config.headless ?? false),
             ...(process.env.NODE_ENV === 'production' && { executablePath: '/usr/bin/chromium-browser' }),
             args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-web-security'],
             timeout: config.timeout ?? 30000
