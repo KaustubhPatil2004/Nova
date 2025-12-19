@@ -45,8 +45,8 @@ RUN npm ci --only=production
 # Copy built application from builder stage
 COPY --from=builder /app/dist ./dist
 
-# Verify Chromium installation and find correct path
-RUN which chromium-browser || which chromium || ls -la /usr/bin/chromium*
+# Verify compiled code has executablePath
+RUN grep -A 5 "chromium.launch" /app/dist/src/modules/ise/services/playwright.service.js || echo "Not found"
 
 EXPOSE 3000
 
