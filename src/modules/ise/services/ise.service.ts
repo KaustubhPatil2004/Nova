@@ -2043,6 +2043,7 @@ export class IseService implements OnModuleDestroy {
           function buildShadowChain(el: Element, maxDepth: number): { type: string; locator: string; reason?: string }[] {
             const chainParts: string[] = [];
             const results: { type: string; locator: string; reason?: string }[] = [];
+            const shadowHosts: Element[] = [];
 
             // build from element up to maxDepth, recording host boundaries
             let cur: Element | null = el;
@@ -2053,6 +2054,7 @@ export class IseService implements OnModuleDestroy {
               const root = cur.getRootNode();
               if (root instanceof ShadowRoot && root.host) {
                 const host = root.host as Element;
+                shadowHosts.unshift(host);
                 // include host as part of chain as host selector (do not dive into host's internal internals here)
                 const hostSel = buildSimpleElementSelector(host);
                 chainParts.unshift(`css=${hostSel}`); // host above element
@@ -2070,6 +2072,47 @@ export class IseService implements OnModuleDestroy {
               const locator = parts.join(" >> ");
               results.push({ type: "shadow-chain", locator, reason: "shadow / host chain" });
             }
+
+            // Additional strategies for Shadow DOM stability
+            if (shadowHosts.length > 0 && chainParts.length > 0) {
+              // Strategy: Shadow host with stable attributes + element with attributes
+              const attrs = stableAttrs(el);
+              if (attrs.length > 0) {
+                for (let i = 0; i < Math.min(3, attrs.length); i++) {
+                  const attr = attrs[i];
+                  const tag = el.tagName.toLowerCase();
+                  const attrSel = attr.attr === "id" ? `${tag}#${CSS.escape(attr.value)}` : `${tag}[${attr.attr}="${attr.value}"]`;
+                  const fullChain = chainParts.slice(0, -1).join(" >> ") + (chainParts.length > 1 ? " >> " : "") + `css=${attrSel}`;
+                  results.push({ type: "shadow-chain-attr", locator: fullChain, reason: "shadow chain with stable attr" });
+                }
+              }
+
+              // Strategy: Include text content if available and short
+              const text = el.textContent?.trim();
+              if (text && text.length > 0 && text.length < 50) {
+                const escapedText = text.replace(/"/g, '\\"');
+                const tag = el.tagName.toLowerCase();
+                const textSel = `${tag}:has-text("${escapedText}")`;
+                const fullChainText = chainParts.slice(0, -1).join(" >> ") + (chainParts.length > 1 ? " >> " : "") + `css=${textSel}`;
+                results.push({ type: "shadow-chain", locator: fullChainText, reason: "shadow chain with text" });
+              }
+
+              // Strategy: Custom element direct access
+              const elTag = el.tagName.toLowerCase();
+              if (elTag.includes("-")) {
+                results.push({ type: "shadow-chain", locator: `css=${elTag}`, reason: "direct custom element" });
+
+                // With class if present
+                if (el.classList && el.classList.length) {
+                  const classes = [...el.classList].filter(c => c && !/^\d/.test(c)).slice(0, 2);
+                  if (classes.length > 0) {
+                    const classStr = classes.map(c => CSS.escape(c)).join(".");
+                    results.push({ type: "shadow-chain", locator: `css=${elTag}.${classStr}`, reason: "custom element with class" });
+                  }
+                }
+              }
+            }
+
             return results;
           }
 
@@ -2118,7 +2161,9 @@ export class IseService implements OnModuleDestroy {
               "attr-data-testid": 13,
               "attr-data-test": 14,
               "attr-data-label": 15,
-              "attr": 17,
+              "shadow-chain": 16,  // High priority for Shadow DOM locators
+              "shadow-chain-attr": 17,  // Shadow DOM with attributes
+              "attr": 18,
               "text": 20,
               "css-has-text": 25,
               "class": 30,
@@ -2126,7 +2171,6 @@ export class IseService implements OnModuleDestroy {
               "ancestor-text": 38,
               "sibling-attr": 40,
               "sibling-text": 45,
-              "shadow-chain": 50,
               "rel-ancestor-attr": 52,
               "rel-ancestor-text": 55,
               "tag": 70,
@@ -2254,22 +2298,35 @@ export class IseService implements OnModuleDestroy {
         const iframeChain = found.frameChain || [];
         // const iframeChain = [];
 
-        let data;
-        if (!isInsideShadowDom(element1)) {
-          data = getLocatorsInfoFromDom(element, iframeChain);
-        } else {
-          const locatorsAll = SelectorEngineV3.generate(el);
-          console.log('All locators by new way:', locatorsAll);
-          data = {
-            locatorName: getLocatorName(element),
-            locators: locatorsAll,
-            isFromIframe: iframeChain.length > 0 ? true : false,
-            iframeSource: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].src : 'main-document',
-            iframeId: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].id : null,
-            iframeSrc: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].src : null,
-            iframeName: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].name : null,
-          };
-        }
+        // Always use SelectorEngineV3 for both normal and shadow DOM elements
+        const locatorsAll = SelectorEngineV3.generate(el, {
+          maxDepth: 10,
+          requireVisible: true,
+          maxResults: 15  // Get more candidates for better selection
+        });
+        console.log('All locators by SelectorEngineV3:', locatorsAll);
+        // Get legacy locators as additional fallback options
+        const legacyLocators = getLocatorsInfoFromDom(element, iframeChain);
+        console.log('Legacy locators:', legacyLocators.locators);
+
+        // Merge with priority: SelectorEngineV3 first, then unique legacy locators
+        const existingLocatorStrings = new Set(locatorsAll.map(l => l.locator));
+        const uniqueLegacyLocators = legacyLocators.locators.filter(
+          l => !existingLocatorStrings.has(l.locator)
+        );
+
+
+        // Build comprehensive locator data
+        const data = {
+          locatorName: getLocatorName(element),
+          locators: [...locatorsAll, ...uniqueLegacyLocators],
+          isFromIframe: iframeChain.length > 0,
+          iframeSource: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].src : 'main-document',
+          iframeId: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].id : null,
+          iframeSrc: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].src : null,
+          iframeName: iframeChain.length > 0 ? iframeChain[iframeChain.length - 1].name : null,
+          isInShadowDom: isInsideShadowDom(element1)
+        };
         console.log('Locator data aaaaaaa:', data);
         // Get element information
         // const rect = element.getBoundingClientRect();

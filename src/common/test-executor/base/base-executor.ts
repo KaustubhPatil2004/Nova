@@ -90,7 +90,7 @@ export class BaseExecutor {
                     try {
                         const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
                         previousStatementResult = { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success };
-                        if(!result.success) {
+                        if(!result.success && step.stepType !== "STATEMENT") {
                             return {
                                 status: 'FAILED',
                                 errorDetails: {
@@ -187,7 +187,9 @@ export class BaseExecutor {
             variableName: getParam('variableName'),
             apiName: getParam('apiName'),
             string: getParam('string'),
-            delimiter: getParam('delimiter')
+            delimiter: getParam('delimiter'),
+            format: getParam('format'),
+            days: getParam('days'),
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
@@ -287,6 +289,10 @@ export class BaseExecutor {
                     params.string = await APIUtils.parseApiResponse(params.string, executionContext);
                     const jsResult = JSON.stringify(JSFunctionUtils.splitStringByDelimiter(params.string, params.delimiter));
                     localVariables![params.variableName] = jsResult;
+                    break;
+                case 'JSF_002': // Execute JFS to get date
+                    const dateResult = JSFunctionUtils.getDateAfterAddingDays(params.format, parseInt(params.days));
+                    localVariables![params.variableName] = dateResult;
                     break;
 
                 default:
