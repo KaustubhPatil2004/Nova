@@ -19,4 +19,13 @@ export class JSFunctionUtils {
             throw new Error(`Unsupported date format: ${format}`);
         }
     }
+
+    static addNumbers(value: string, valueToAdd: string): number {
+        const num1 = parseFloat(value);
+        const num2 = parseFloat(valueToAdd);
+        if (isNaN(num1) || isNaN(num2)) {
+            throw new Error("Invalid number input");
+        }
+        return num1 + num2;
+    }
 }

@@ -18,7 +18,7 @@ export class ActionUtils {
         await loc.waitFor({ state: "visible", timeout: options.timeout });
 
         await loc.scrollIntoViewIfNeeded();
-        await loc.click({ force: options.force });
+        await loc.click({ force: options.force, timeout: options.timeout });
     }
 
     async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
