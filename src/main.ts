@@ -3,6 +3,9 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import { AppModule } from './app.module';
 import { loadEnv } from './config/env.configuration';
 
+
+loadEnv();
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   
@@ -42,5 +45,4 @@ async function bootstrap() {
   app.useWebSocketAdapter(new WsAdapter(app));
   await app.listen(process.env.PORT ?? 3000);
 }
-loadEnv();
 bootstrap();
