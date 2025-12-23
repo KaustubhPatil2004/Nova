@@ -5,9 +5,11 @@ import { ConditionEvaluatorService } from './condition-evaluator.service';
 import { BaseExecutor } from '../base/base-executor';
 import { TestActionParameter } from 'src/modules/test-actions/schema/test-actions.schema';
 import { CommonUtils } from '../utils/common.utils';
+import { WebSocket } from 'ws';
 
 @Injectable()
 export class StatementResolverService {
+    private webSocketClient?: WebSocket;
     constructor(
         private readonly conditionEvaluatorService: ConditionEvaluatorService
     ) { }
@@ -16,9 +18,11 @@ export class StatementResolverService {
         step: PlaywrightStep,
         context: ExecutionContext,
         baseExecutor: BaseExecutor,
-        interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult) => Promise<InterpreterResult>,
-        previousStatementResult?: PreviousStatementResult
+        interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult, webSocketClient?: WebSocket) => Promise<InterpreterResult>,
+        previousStatementResult?: PreviousStatementResult,
+        webSocketClient?: WebSocket
     ): Promise<boolean> {
+        this.webSocketClient = webSocketClient;
         switch (step.statementType) {
             case "IF":
                 return await this.handleIfStatement(step, context, baseExecutor, interpreterCallback);
@@ -39,7 +43,7 @@ export class StatementResolverService {
         }
     }
 
-    private async handleIfStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult) => Promise<InterpreterResult>): Promise<boolean> {
+    private async handleIfStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult, webSocketClient?: WebSocket) => Promise<InterpreterResult>): Promise<boolean> {
         if (!step.condition) {
             throw new Error(`Condition not defined for IF statement at step ${step.stepOrder}`);
         }
@@ -53,7 +57,7 @@ export class StatementResolverService {
                 conditionResult: true
             };
             for (const nestedStep of step.body) {
-                const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult);
+                const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult,this.webSocketClient);
                 previousStatementResult = {
                     stepType: nestedStep.stepType,
                     statementType: nestedStep.statementType,
@@ -64,7 +68,7 @@ export class StatementResolverService {
         return conditionResult;
     }
 
-    private async handleElseIfStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult) => Promise<InterpreterResult>, previousStatementResult?: PreviousStatementResult): Promise<boolean> {
+    private async handleElseIfStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult, webSocketClient?: WebSocket) => Promise<InterpreterResult>, previousStatementResult?: PreviousStatementResult): Promise<boolean> {
         if ((previousStatementResult?.statementType === "IF" || previousStatementResult?.statementType === "ELSE_IF") && !previousStatementResult.conditionResult) {
             if (!step.condition) {
                 throw new Error(`Condition not defined for IF statement at step ${step.stepOrder}`);
@@ -79,7 +83,7 @@ export class StatementResolverService {
                     conditionResult: true
                 };
                 for (const nestedStep of step.body) {
-                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult);
+                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult, this.webSocketClient);
                     previousStatementResult = {
                         stepType: nestedStep.stepType,
                         statementType: nestedStep.statementType,
@@ -92,7 +96,7 @@ export class StatementResolverService {
         return false;
     }
 
-    private async handleElseStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult) => Promise<InterpreterResult>, previousStatementResult?: PreviousStatementResult): Promise<boolean> {
+    private async handleElseStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult, webSocketClient?: WebSocket) => Promise<InterpreterResult>, previousStatementResult?: PreviousStatementResult): Promise<boolean> {
         if ((previousStatementResult?.statementType === "IF" || previousStatementResult?.statementType === "ELSE_IF") && !previousStatementResult.conditionResult) {
             if (step.body) {
                 let previousStatementResult: PreviousStatementResult = {
@@ -101,7 +105,7 @@ export class StatementResolverService {
                     conditionResult: true
                 };
                 for (const nestedStep of step.body) {
-                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult);
+                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult, this.webSocketClient);
                     previousStatementResult = {
                         stepType: nestedStep.stepType,
                         statementType: nestedStep.statementType,
@@ -115,7 +119,7 @@ export class StatementResolverService {
     }
 
 
-    private async handleForLoopStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult) => Promise<InterpreterResult>): Promise<boolean> {
+    private async handleForLoopStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult, webSocketClient?: WebSocket) => Promise<InterpreterResult>): Promise<boolean> {
         // Implementation for FOR_LOOP statements
         const startValue = step.loopConfig?.start || 0;
         const endValue = step.loopConfig?.end || 0;
@@ -141,7 +145,7 @@ export class StatementResolverService {
                     conditionResult: true
                 };
                 for (const nestedStep of step.body) {
-                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult);
+                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult, this.webSocketClient);
                     previousStatementResult = {
                         stepType: nestedStep.stepType,
                         statementType: nestedStep.statementType,
@@ -157,7 +161,7 @@ export class StatementResolverService {
         return true;
     }
     
-    private async handleForEachLoopStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult) => Promise<InterpreterResult>): Promise<boolean> {
+    private async handleForEachLoopStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult, webSocketClient?: WebSocket) => Promise<InterpreterResult>): Promise<boolean> {
         // Implementation for FOR_LOOP statements
         let collectionValues:string[] = [];
         if(step.loopConfig?.collectionType === "PARAMETER"){
@@ -191,7 +195,7 @@ export class StatementResolverService {
                     conditionResult: true
                 };
                 for (const nestedStep of step.body) {
-                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult);
+                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult, this.webSocketClient);
                     previousStatementResult = {
                         stepType: nestedStep.stepType,
                         statementType: nestedStep.statementType,
@@ -205,7 +209,7 @@ export class StatementResolverService {
         return true;
     }
     
-    private async handleWhileLoopStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult) => Promise<InterpreterResult>): Promise<boolean> {
+    private async handleWhileLoopStatement(step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, interpreterCallback: (step: PlaywrightStep, context: ExecutionContext, baseExecutor: BaseExecutor, previousResult?: PreviousStatementResult, webSocketClient?: WebSocket) => Promise<InterpreterResult>): Promise<boolean> {
         // Implementation for FOR_LOOP statements
         if(!step.condition){
             throw new Error(`Condition not defined for WHILE_LOOP statement at step ${step.stepOrder}`);
@@ -222,7 +226,7 @@ export class StatementResolverService {
                     conditionResult: true
                 };
                 for (const nestedStep of step.body) {
-                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult);
+                    const result = await interpreterCallback(nestedStep, context, baseExecutor, previousStatementResult, this.webSocketClient);
                     previousStatementResult = {
                         stepType: nestedStep.stepType,
                         statementType: nestedStep.statementType,

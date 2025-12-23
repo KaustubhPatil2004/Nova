@@ -63,6 +63,7 @@
     "actionId": "KEY_001",
     "description": "Press a specific keyboard key.",
     "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to click."},
       { "name": "key", "type": "string", "required": true, "description": "The key to press, e.g., 'Enter' or 'ArrowDown'." }
     ],
     "playwrightMethod": "page.keyboard.press(key)"
@@ -250,6 +251,28 @@
       { "name": "string", "type": "string", "required": true, "description": "The string to be split." },
       { "name": "delimiter", "type": "string", "required": true, "description": "The delimiter to split the string by." },
       { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the resulting array." }
+    ]
+  },
+  {
+    "actionType":"JsFunction",
+    "action":"Get Date in Format and Store in Variable",
+    "actionId":"JSF_002",
+    "description":"Get the current date in a specified format and store it in a variable.",
+    "parameters":[
+      { "name": "format", "type": "string", "required": true, "description": "The date format string." },
+      { "name": "days", "type": "string", "required": true, "description": "The number of days to add or subtract." },
+      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the resulting date." }
+    ]
+  },
+  {
+    "actionType":"JsFunction",
+    "action":"Add the given number and store in variable",
+    "actionId":"JSF_003",
+    "description":"Add two numbers and store the result in a variable.",
+    "parameters":[
+      { "name": "value", "type": "string", "required": true, "description": "The value to add." },
+      { "name": "valueToAdd", "type": "string", "required": true, "description": "The value to add to the initial value." },
+      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the result." }
     ]
   }
 ]

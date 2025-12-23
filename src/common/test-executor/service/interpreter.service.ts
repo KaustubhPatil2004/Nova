@@ -3,6 +3,7 @@ import { ExecutionContext, InterpreterResult, PreviousStatementResult } from '..
 import { PlaywrightStep } from 'src/modules/test-actions/schema/playwright-step.schema';
 import { StatementResolverService } from './statement-resolver.service';
 import { BaseExecutor } from '../base/base-executor';
+import { WebSocket } from 'ws';
 
 @Injectable()
 export class InterpreterService {
@@ -10,16 +11,34 @@ export class InterpreterService {
         private readonly statementResolverService: StatementResolverService
     ) {}
 
-    async interpret(step: PlaywrightStep, context: ExecutionContext,baseExecutor: BaseExecutor, previousStatementResult?: PreviousStatementResult): Promise<InterpreterResult> {
+    async interpret(step: PlaywrightStep, context: ExecutionContext,baseExecutor: BaseExecutor, previousStatementResult?: PreviousStatementResult, webSocketClient?: WebSocket): Promise<InterpreterResult> {
         try {
             let isStepExecuted = true;
             if (step.stepType === "STATEMENT") {
-                isStepExecuted = await this.statementResolverService.resolve(step, context, baseExecutor, this.interpret.bind(this), previousStatementResult);
+                isStepExecuted = await this.statementResolverService.resolve(step, context, baseExecutor, this.interpret.bind(this), previousStatementResult, webSocketClient);
             } else {
                 await baseExecutor.executeStep(step,context);
             }
+            if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
+                const message = {
+                    type: 'stepExecutionResult',
+                    stepOrder: step.stepOrder,
+                    success: isStepExecuted,
+                    error: null
+                }
+                webSocketClient.send(JSON.stringify(message));
+            }
             return { success: isStepExecuted };
         } catch (error) {
+            if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
+                const message = {
+                    type: 'stepExecutionResult',
+                    stepOrder: step.stepOrder,
+                    success: false,
+                    error: error.message || 'Step execution failed'
+                }
+                webSocketClient.send(JSON.stringify(message));
+            }
             return { success: false, error };
         }
     }

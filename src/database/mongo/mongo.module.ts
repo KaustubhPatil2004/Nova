@@ -1,7 +1,9 @@
 import { Module, Global } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import * as dotenv from 'dotenv';
-dotenv.config();
+import { loadEnv } from 'src/config/env.configuration';
+// dotenv.config();
+loadEnv();
 
 @Global()
 @Module({

@@ -8,13 +8,48 @@ export class APIUtils {
         const url = apiData.url;
         const method = apiData.method;
         let headers: Record<string, string> = {};
-        apiData.headers.forEach(header => {
-            if (header.value.isParameter) {
-                headers[header.key] = CommonUtils.getParameterValue({ value: header.value.value.replace("{{$", "").replace("}}", ""), name: header.value.value.replace("{{$", "").replace("}}", ""), type: "PARAMETER" }, executionContext);
+        for (const header of apiData.headers) {
+            console.log('Processing header:', header);
+            if (header.value.isParameter || header.value.value.includes("->") || header.value.value.startsWith("{{$")) {
+                let headerValue = header.value.value;
+                if (headerValue.includes("{{$") && headerValue.includes("}}")) {
+                    const splitValues = headerValue.split("{{$");
+                    let finalHeaderValue = "";
+                    for (const splitValue of splitValues) {
+                        let tempValue = splitValue;
+                        if (splitValue.includes("}}")) {
+                            tempValue = splitValue.split("}}")[0];
+                        }
+                        if (tempValue.includes("->")) {
+                            console.log('Parsing API response for header value');
+                            finalHeaderValue += await APIUtils.parseApiResponse(tempValue, executionContext);
+                            // headers[header.key] = await APIUtils.parseApiResponse(header.value.value, executionContext);
+                            console.log(`Parsed header ${header.key}: ${headers[header.key]}`);
+                        } else {
+                            console.log('Getting parameter value for header value');
+                            // headers[header.key] = CommonUtils.getParameterValue({ value: header.value.value.replace("{{$", "").replace("}}", ""), name: header.value.value.replace("{{$", "").replace("}}", ""), type: "PARAMETER" }, executionContext);
+                            finalHeaderValue += CommonUtils.getParameterValue({ value: tempValue.replace("}}", ""), name: tempValue.replace("}}", ""), type: "PARAMETER" }, executionContext);
+                        }
+                    }
+                    headers[header.key] = finalHeaderValue;
+                }
+                else {
+                    console.log('Header value is parameter or API response reference');
+                    if (header.value.value.includes("->")) {
+                        console.log('Parsing API response for header value');
+                        headers[header.key] = await APIUtils.parseApiResponse(header.value.value, executionContext);
+                        console.log(`Parsed header ${header.key}: ${headers[header.key]}`);
+                    } else {
+                        console.log('Getting parameter value for header value');
+                        headers[header.key] = CommonUtils.getParameterValue({ value: header.value.value.replace("{{$", "").replace("}}", ""), name: header.value.value.replace("{{$", "").replace("}}", ""), type: "PARAMETER" }, executionContext);
+                    }
+                }
             } else {
+                console.log('Header value is static');
                 headers[header.key] = header.value.value;
             }
-        });
+        }
+        console.log('Final headers:', headers);
         const requestType = apiData.requestType;
         headers['Content-Type'] = requestType;
         let requestBody: any = apiData.body.raw;
@@ -131,7 +166,7 @@ export class APIUtils {
     }
 
     static async parseApiResponse(value: string, executionContext: ExecutionContext): Promise<string> {
-        let finalValue:string = value;
+        let finalValue: string = value;
         if (value.includes("->")) {
             const variableParts = value.split("->");
             const apiResponseParameterName = variableParts[0];
