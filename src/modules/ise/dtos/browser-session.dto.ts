@@ -18,4 +18,7 @@ export class BrowserSessionDto {
 
   @IsString()
   context: string;
+
+  @IsString()
+  actionId: string;
 }

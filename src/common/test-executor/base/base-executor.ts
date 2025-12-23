@@ -27,7 +27,8 @@ import { InterpreterService } from "../service/interpreter.service";
 import { ApiService } from "src/modules/api/services/api.service";
 import { APIUtils } from "../utils/api.utils";
 import { JSFunctionUtils } from "../utils/JsFunction.utils";
-
+import { TestActionDocument, TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
+import { WebSocket } from 'ws';
 
 @Injectable()
 export class BaseExecutor {
@@ -39,6 +40,7 @@ export class BaseExecutor {
     private assertionUtils: AssertionUtils;
     private waitUtils: WaitUtils;
     private screenshotUtils: ScreenshotUtils;
+    private isDebugMode: boolean = false;
 
     constructor(
         private readonly testCase: testCaseInterface,
@@ -90,7 +92,7 @@ export class BaseExecutor {
                     try {
                         const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
                         previousStatementResult = { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success };
-                        if(!result.success && (step.stepType !== "STATEMENT" || result.error)) {
+                        if (!result.success && (step.stepType !== "STATEMENT" || result.error)) {
                             return {
                                 status: 'FAILED',
                                 errorDetails: {
@@ -128,6 +130,33 @@ export class BaseExecutor {
         }
         return {
             status: 'SUCCESS'
+        }
+    }
+
+    async runSingleStep(page: Page, step: PlaywrightStep, actionContext: string, actionId: string, testCaseParameters: TestActionParameter[], webSocketClient: WebSocket, localVariables: { [key: string]: string }): Promise<any> {
+        this.actionUtils = new ActionUtils();
+        this.assertionUtils = new AssertionUtils();
+        this.waitUtils = new WaitUtils();
+        this.screenshotUtils = new ScreenshotUtils();   
+        const testAction: TestActionDocument | null = await this.testActionService.getTestActionById(actionId);
+        // const localVariables: { [key: string]: string } = {};
+        const locators = await this.locatorService.findLocatorsByContext(actionContext);
+        this.isDebugMode = true;
+        const executionContext: ExecutionContext = {
+            page: page,
+            locators: locators,
+            executionId: this.testCase.executionId,
+            testCaseParameter: testCaseParameters,
+            actionParameters: testAction ? testAction.parameters : [],
+            localVariables: localVariables,
+            actionContext: actionContext
+        };
+        try {
+            const result = await this.interpreterService.interpret(step, executionContext, this, {} as PreviousStatementResult, webSocketClient);
+            console.log(`Step execution result: `, result);
+            return result;
+        } catch (error) {
+            throw error;
         }
     }
 
@@ -307,7 +336,9 @@ export class BaseExecutor {
         } catch (error) {
             // console.error(`Error executing step "${step.action}":`, error);
             error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
-            await this.closeBrowser();
+            if (!this.isDebugMode) {
+                await this.closeBrowser();
+            }
             throw error;
         }
     }

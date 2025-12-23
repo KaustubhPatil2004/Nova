@@ -8,12 +8,18 @@ import { IseGateway } from './gateway/ise.gateway';
 import { LocatorService } from '../locators/services/locator.service';
 import { LocatorSchema, LocatorsSchema } from '../locators/schema/locators.schema';
 import { MongooseModule } from '@nestjs/mongoose';
+import { TestExecutorModule } from 'src/common/test-executor/test-executor.module';
+import { TestActionsModule } from '../test-actions/test-actions.module';
+import { ApiModule } from '../api/api.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: LocatorsSchema.name, schema: LocatorSchema }
-    ])
+    ]),
+    TestExecutorModule,
+    TestActionsModule, // Import the module that provides TestActionsService
+    ApiModule, 
   ],
   controllers: [IseController],
   providers: [

@@ -11,6 +11,12 @@ import { Server, WebSocket } from 'ws';
 import { IseService } from '../services/ise.service';
 import { ScreenshotService, ScreenshotConfig } from '../services/screenshot.service';
 import { FileUploadService } from '../services/file-upload.service';
+import { InterpreterService } from 'src/common/test-executor/service/interpreter.service';
+import { BaseExecutor } from 'src/common/test-executor/base/base-executor';
+import { testCaseInterface } from 'src/common/test-executor/interfaces/test-case.interface';
+import { ApiService } from 'src/modules/api/services/api.service';
+import { TestActionsService } from 'src/modules/test-actions/services/test-actions.service';
+import { LocatorService } from 'src/modules/locators/services/locator.service';
 
 @WebSocketGateway({
   cors: {
@@ -34,12 +40,18 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     consecutiveSlowFrames: number;
     interval: NodeJS.Timeout | null;
     lastFrameTime: number;
+    baseExecutor?: BaseExecutor;
+    localVariables?: { [key: string]: string };
   }>();
 
   constructor(
     private readonly iseService: IseService,
     private readonly screenshotService: ScreenshotService,
     private readonly fileUploadService: FileUploadService,
+    private readonly interpreterService: InterpreterService,
+    private readonly locatorService: LocatorService,
+    private readonly testActionService: TestActionsService,
+    private readonly testApiService: ApiService
   ) { }
 
   async handleConnection(client: WebSocket, ...args: any[]) {
@@ -140,7 +152,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         url: config.url || 'https://google.com',
         width: parseInt(config.width) || 1280,
         height: parseInt(config.height) || 800,
-        context: config.context || ""
+        context: config.context || "",
+        actionId: config.actionId || ""
       };
     } catch (error) {
       console.warn('Failed to extract session config, using defaults');
@@ -199,6 +212,51 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
               message: result.message,
             });
           }
+        }
+        return;
+      }
+
+      if (data.type === 'runStep') {
+        let executor: BaseExecutor
+        if (session.baseExecutor) {
+          executor = session.baseExecutor;
+        } else {
+          executor = new BaseExecutor(
+            {} as testCaseInterface,
+            this.locatorService,
+            this.testActionService,
+            this.interpreterService,
+            this.testApiService
+          );
+          session.baseExecutor = executor;
+          session.localVariables = {};
+        }
+        const step = data.step;
+        const actionId = data.actionId;
+        const page = this.iseService.getPageBySessionId(session.sessionId);
+        if (!page) {
+          this.sendMessage(client, {
+            type: 'error',
+            message: 'No page found for the current session',
+          });
+          return;
+        }
+        try {
+          const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [],client, session.localVariables || {});
+          console.log(`Running step: ${JSON.stringify(step)}`);
+          this.sendMessage(client, {
+            type: 'stepExecuted',
+            message: `Step (${step.stepOrder}) executed successfully`,
+            stepOrder: step.stepOrder,
+            success: result.success,
+            error: result.error || null,
+          });
+        } catch (error) {
+          this.sendMessage(client, {
+            type: 'error',
+            message: `Failed to run step: ${error.message}`,
+          });
+          return;
         }
         return;
       }

@@ -41,7 +41,7 @@ export class IseService implements OnModuleDestroy {
 
   // Create new user session with isolated page
   async createUserSession(userId?: string, sessionDto?: BrowserSessionDto): Promise<string> {
-    const { url = 'https://qe3.bajajfinservhealth.in', width = 1280, height = 800, context = "" } = sessionDto || {};
+    const { url = 'https://qe3.bajajfinservhealth.in', width = 1280, height = 800, context = "", actionId = "" } = sessionDto || {};
 
     const sessionId = this.generateSessionId(userId);
 
