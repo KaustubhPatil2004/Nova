@@ -8,11 +8,18 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from './entities/users.entity';
 import { UserSchema } from './schema/users.schema';
+import { JwtModule } from '@nestjs/jwt';
 
 @Module({
   imports: [
     MongoModule, 
-    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])
+    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
+    JwtModule.register({
+      secret: process.env['JWT-SECRET'],
+      signOptions: { 
+        expiresIn: '24h',
+      },
+    }),
   ],
   controllers: [UsersController],
   providers: [UsersService],

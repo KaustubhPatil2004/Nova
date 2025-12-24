@@ -627,7 +627,7 @@ REDIS_PORT=6379
 # Application Settings
 PORT=3000
 NODE_ENV=development
-JWT_SECRET=your-secret-key
+JWT-SECRET=your-secret-key
 
 # Browser Configuration
 BROWSER_HEADLESS=false
