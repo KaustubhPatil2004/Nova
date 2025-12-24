@@ -8,7 +8,7 @@ import { UsersModule } from '../modules/users/users.module';
   imports: [
     PassportModule,
     JwtModule.register({
-      secret: process.env['JWT-SECRET'],
+      secret: process.env['JWT_SECRET'],
       signOptions: { expiresIn: '24h' },
     }),
     UsersModule,

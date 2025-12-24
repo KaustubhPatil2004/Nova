@@ -15,7 +15,7 @@ import { JwtModule } from '@nestjs/jwt';
     MongoModule, 
     MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
     JwtModule.register({
-      secret: process.env['JWT-SECRET'],
+      secret: process.env['JWT_SECRET'],
       signOptions: { 
         expiresIn: '24h',
       },

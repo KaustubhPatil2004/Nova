@@ -81,7 +81,7 @@ REDIS_PASSWORD=
 
 # Application
 PORT=3000
-JWT-SECRET=your-secret-key
+JWT_SECRET=your-secret-key
 ```
 
 ## 🏃‍♂️ Running the Application
