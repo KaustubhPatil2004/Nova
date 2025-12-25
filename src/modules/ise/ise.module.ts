@@ -11,6 +11,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { TestExecutorModule } from 'src/common/test-executor/test-executor.module';
 import { TestActionsModule } from '../test-actions/test-actions.module';
 import { ApiModule } from '../api/api.module';
+import { FileStorageModule } from '../file-storage/file-storage.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { ApiModule } from '../api/api.module';
     TestExecutorModule,
     TestActionsModule, // Import the module that provides TestActionsService
     ApiModule, 
+    FileStorageModule,
   ],
   controllers: [IseController],
   providers: [

@@ -10,12 +10,12 @@ import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
 export class TestActionsController {
     constructor(private readonly testActionsService: TestActionsService) { }
     @Get("playwright/commands")
-    @ApiOperation({ 
-        summary: 'Get Playwright commands', 
-        description: 'Retrieves all available Playwright action commands (click, type, navigate, etc.)' 
+    @ApiOperation({
+        summary: 'Get Playwright commands',
+        description: 'Retrieves all available Playwright action commands (click, type, navigate, etc.)'
     })
-    @ApiResponse({ 
-        status: 200, 
+    @ApiResponse({
+        status: 200,
         description: 'Successfully retrieved Playwright commands',
         schema: {
             example: [
@@ -27,14 +27,14 @@ export class TestActionsController {
     async getPlaywrightActions() {
         return this.testActionsService.getAllPlaywrightActions();
     }
-    
+
     @Get("playwright/conditions")
-    @ApiOperation({ 
-        summary: 'Get Playwright conditions', 
-        description: 'Retrieves all available Playwright conditions for assertions (isVisible, hasText, etc.)' 
+    @ApiOperation({
+        summary: 'Get Playwright conditions',
+        description: 'Retrieves all available Playwright conditions for assertions (isVisible, hasText, etc.)'
     })
-    @ApiResponse({ 
-        status: 200, 
+    @ApiResponse({
+        status: 200,
         description: 'Successfully retrieved Playwright conditions',
         schema: {
             example: [
@@ -48,13 +48,13 @@ export class TestActionsController {
     }
 
     @Post("save")
-    @ApiOperation({ 
-        summary: 'Save test action', 
-        description: 'Saves a test action to the database' 
+    @ApiOperation({
+        summary: 'Save test action',
+        description: 'Saves a test action to the database'
     })
     @ApiBody({ type: TestActionSaveDto })
-    @ApiResponse({ 
-        status: 201, 
+    @ApiResponse({
+        status: 201,
         description: 'Test action saved successfully'
     })
     @ApiResponse({ status: 409, description: 'Test action already exists' })
@@ -70,13 +70,13 @@ export class TestActionsController {
     }
 
     @Post("create")
-    @ApiOperation({ 
-        summary: 'Create test action', 
-        description: 'Creates a new test action with specified name, context, and description' 
+    @ApiOperation({
+        summary: 'Create test action',
+        description: 'Creates a new test action with specified name, context, and description'
     })
     @ApiBody({ type: TestActionCreateDto })
-    @ApiResponse({ 
-        status: 201, 
+    @ApiResponse({
+        status: 201,
         description: 'Test action created successfully',
         schema: {
             example: {
@@ -102,18 +102,18 @@ export class TestActionsController {
     }
 
     @Post("update/:actionId")
-    @ApiOperation({ 
-        summary: 'Update test action', 
-        description: 'Updates an existing test action' 
+    @ApiOperation({
+        summary: 'Update test action',
+        description: 'Updates an existing test action'
     })
-    @ApiParam({ 
-        name: 'actionId', 
-        description: 'Test action ID', 
-        example: '507f1f77bcf86cd799439011' 
+    @ApiParam({
+        name: 'actionId',
+        description: 'Test action ID',
+        example: '507f1f77bcf86cd799439011'
     })
     @ApiBody({ type: TestActionUpdateDto })
-    @ApiResponse({ 
-        status: 200, 
+    @ApiResponse({
+        status: 200,
         description: 'Test action updated successfully'
     })
     @ApiResponse({ status: 404, description: 'Test action not found' })
@@ -132,12 +132,12 @@ export class TestActionsController {
     }
 
     @Get("all")
-    @ApiOperation({ 
-        summary: 'Get all test actions', 
-        description: 'Retrieves all test actions from the database' 
+    @ApiOperation({
+        summary: 'Get all test actions',
+        description: 'Retrieves all test actions from the database'
     })
-    @ApiResponse({ 
-        status: 200, 
+    @ApiResponse({
+        status: 200,
         description: 'Successfully retrieved all test actions',
         schema: {
             example: {
@@ -157,17 +157,17 @@ export class TestActionsController {
     }
 
     @Get(":actionId")
-    @ApiOperation({ 
-        summary: 'Get test action by ID', 
-        description: 'Retrieves a specific test action by its ID' 
+    @ApiOperation({
+        summary: 'Get test action by ID',
+        description: 'Retrieves a specific test action by its ID'
     })
-    @ApiParam({ 
-        name: 'actionId', 
-        description: 'Test action ID', 
-        example: '507f1f77bcf86cd799439011' 
+    @ApiParam({
+        name: 'actionId',
+        description: 'Test action ID',
+        example: '507f1f77bcf86cd799439011'
     })
-    @ApiResponse({ 
-        status: 200, 
+    @ApiResponse({
+        status: 200,
         description: 'Successfully retrieved test action',
         schema: {
             example: {
@@ -198,14 +198,14 @@ export class TestActionsController {
     })
     @ApiBody({ 
         description: 'Array of action IDs', 
-        schema: { 
-            example: { 
-                actionIds: ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012'] 
-            } 
-        } 
+        schema: {
+            example: {
+                actionIds: ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012']
+            }
+        }
     })
-    @ApiResponse({ 
-        status: 200, 
+    @ApiResponse({
+        status: 200,
         description: 'Successfully retrieved actions summary',
         schema: {
             example: {
@@ -226,12 +226,12 @@ export class TestActionsController {
 
     @Post("/summary/all")
     @HttpCode(200)
-    @ApiOperation({ 
-        summary: 'Get all actions summary', 
-        description: 'Retrieves summary information for all test actions' 
+    @ApiOperation({
+        summary: 'Get all actions summary',
+        description: 'Retrieves summary information for all test actions'
     })
-    @ApiResponse({ 
-        status: 200, 
+    @ApiResponse({
+        status: 200,
         description: 'Successfully retrieved all actions summary',
         schema: {
             example: {

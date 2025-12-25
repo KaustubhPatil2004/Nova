@@ -11,6 +11,7 @@ import { TestExecutorModule } from './common/test-executor/test-executor.module'
 import { TestReportModule } from './modules/test-reports/test-report.module';
 import { ApiModule } from './modules/api/api.module';
 import { AuthModule } from './auth/auth.module';
+import { FileStorageModule } from './modules/file-storage/file-storage.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { AuthModule } from './auth/auth.module';
     TestExecutorModule,
     TestReportModule,
     ApiModule,
+    FileStorageModule,
   ],
 })
 export class AppModule {}

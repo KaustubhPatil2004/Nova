@@ -48,7 +48,10 @@ async function bootstrap() {
 
   app.useGlobalPipes(new ValidationPipe({
     transform: true,
-    whitelist: true
+    whitelist: true,
+    transformOptions: {     // ✅ Add this
+      enableImplicitConversion: true,
+    },
   }));
 
   app.useWebSocketAdapter(new WsAdapter(app));

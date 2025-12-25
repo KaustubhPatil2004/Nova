@@ -17,6 +17,7 @@ import { testCaseInterface } from 'src/common/test-executor/interfaces/test-case
 import { ApiService } from 'src/modules/api/services/api.service';
 import { TestActionsService } from 'src/modules/test-actions/services/test-actions.service';
 import { LocatorService } from 'src/modules/locators/services/locator.service';
+import { FileStorageService } from 'src/modules/file-storage/service/file-storage.service';
 
 @WebSocketGateway({
   cors: {
@@ -51,7 +52,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly interpreterService: InterpreterService,
     private readonly locatorService: LocatorService,
     private readonly testActionService: TestActionsService,
-    private readonly testApiService: ApiService
+    private readonly testApiService: ApiService,
+    private readonly fileStorageService: FileStorageService
   ) { }
 
   async handleConnection(client: WebSocket, ...args: any[]) {
@@ -226,7 +228,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
             this.locatorService,
             this.testActionService,
             this.interpreterService,
-            this.testApiService
+            this.testApiService,
+            this.fileStorageService
           );
           session.baseExecutor = executor;
           session.localVariables = {};

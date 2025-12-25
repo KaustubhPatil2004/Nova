@@ -1,6 +1,7 @@
 import type { Page } from "playwright";
 import { clickOptions } from "../interfaces/action.interface";
 import { CommonUtils } from "./common.utils";
+import { WaitUtils } from "./wait.utils";
 
 export interface IframeInfo {
     isFromIframe?: boolean;
@@ -196,4 +197,294 @@ export class ActionUtils {
         return attributes;
     }
 
+    async uploadFile(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fileName: string, fileData: { buffer: Buffer; metadata: any },timeout: number=5000): Promise<void> {
+        const fs = require('fs').promises;
+        const path = require('path');
+        const os = require('os');
+
+        // Create temporary file
+        const tempDir = os.tmpdir();
+        const contentType = fileData.metadata.contentType || 'application/octet-stream';
+        const fileExtension = this.getExtensionFromContentType(contentType);
+
+        // Remove extension from fileName if it exists, then add the correct one
+        const baseName = path.basename(fileName, path.extname(fileName));
+
+        // Create temp filename with proper extension from content type
+        const tempFileName = `upload_${Date.now()}_${Math.random().toString(36).substring(7)}_${baseName}${fileExtension}`;
+        const tempFilePath = path.join(tempDir, tempFileName);
+
+
+        try {
+            // Write buffer to temporary file
+            await fs.writeFile(tempFilePath, fileData.buffer);
+            console.log(`Created temp file: ${tempFilePath}`);
+
+            const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+            const targetElement = frame.locator(selector);
+
+            // Wait for the target element to be visible
+            await targetElement.waitFor({ state: "attached", timeout: 3000 });
+            await targetElement.waitFor({ state: "visible", timeout: 3000 });
+
+            // Check the element type and determine upload strategy
+            const elementTag = await targetElement.evaluate(el => el.tagName.toLowerCase());
+            const elementType = await targetElement.getAttribute('type');
+
+            console.log(`Upload target: tag=${elementTag}, type=${elementType}, selector=${selector}`);
+
+            if (elementTag === 'input' && elementType === 'file') {
+                // Strategy 1: Direct file input - upload directly
+                console.log('Direct file input detected, uploading directly');
+                await targetElement.setInputFiles(tempFilePath);
+            } else {
+                // Strategy 2: Button/CTA that triggers hidden file input
+                console.log('Button/CTA detected, searching for hidden file input');
+
+                // Try to find and upload to hidden file input directly first
+                const hiddenFileInput = await this.findHiddenFileInput(frame, targetElement);
+                if (hiddenFileInput) {
+                    console.log('Found hidden file input, attempting direct upload');
+                    try {
+                        await hiddenFileInput.setInputFiles(tempFilePath);
+                        console.log('File uploaded directly to hidden input');
+                        return;
+                    } catch (error) {
+                        console.log('Direct hidden input upload failed, trying click approach');
+                    }
+                }
+
+                // Try click strategies with file chooser
+                const clickStrategies = [
+                    // Strategy A: Normal click
+                    async () => {
+                        const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 5000 });
+                        await targetElement.click();
+                        const fileChooser = await fileChooserPromise;
+                        await fileChooser.setFiles(tempFilePath);
+                    },
+
+                    // Strategy B: Force click
+                    async () => {
+                        const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 5000 });
+                        await targetElement.click({ force: true });
+                        const fileChooser = await fileChooserPromise;
+                        await fileChooser.setFiles(tempFilePath);
+                    },
+
+                    // Strategy C: Double click
+                    async () => {
+                        const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 5000 });
+                        await targetElement.dblclick();
+                        const fileChooser = await fileChooserPromise;
+                        await fileChooser.setFiles(tempFilePath);
+                    },
+
+                    // Strategy D: Hover then click
+                    async () => {
+                        const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 5000 });
+                        await targetElement.hover();
+                        await page.waitForTimeout(100);
+                        await targetElement.click();
+                        const fileChooser = await fileChooserPromise;
+                        await fileChooser.setFiles(tempFilePath);
+                    },
+
+                    // Strategy E: Keyboard activation
+                    async () => {
+                        const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 5000 });
+                        await targetElement.focus();
+                        await targetElement.press('Space');
+                        const fileChooser = await fileChooserPromise;
+                        await fileChooser.setFiles(tempFilePath);
+                    },
+
+                    // Strategy F: Dispatch event
+                    async () => {
+                        const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 5000 });
+                        await targetElement.dispatchEvent('click');
+                        const fileChooser = await fileChooserPromise;
+                        await fileChooser.setFiles(tempFilePath);
+                    },
+                ];
+
+                let uploadSuccess = false;
+                for (let i = 0; i < clickStrategies.length; i++) {
+                    try {
+                        console.log(`Trying click strategy ${i + 1}/${clickStrategies.length}`);
+                        await clickStrategies[i]();
+                        console.log(`File uploaded via file chooser using strategy ${i + 1}`);
+                        uploadSuccess = true;
+                        break;
+                    } catch (error) {
+                        console.log(`Strategy ${i + 1} failed:`, error.message);
+                    }
+                }
+
+                // Final fallback: aggressive hidden input search
+                if (!uploadSuccess) {
+                    const finalFileInput = await this.findHiddenFileInputAggressive(frame);
+                    if (finalFileInput) {
+                        console.log('Using aggressive hidden input search as final fallback');
+                        await finalFileInput.setInputFiles(tempFilePath);
+                        console.log('File uploaded via aggressive fallback');
+                    } else {
+                        throw new Error(`Failed to upload file: All strategies failed for selector ${selector}`);
+                    }
+                }
+            }
+
+            console.log('File upload completed successfully');
+
+        } catch (error) {
+            console.error('File upload failed:', error);
+            throw error;
+        } finally {
+            // Clean up temporary file
+            await new WaitUtils().waitForDuration(page,timeout); // Small delay to ensure file operations are complete
+            try {
+                await fs.unlink(tempFilePath);
+                console.log(`Cleaned up temp file: ${tempFilePath}`);
+            } catch (cleanupError) {
+                console.warn(`Failed to cleanup temp file ${tempFilePath}:`, cleanupError.message);
+            }
+        }
+    }
+
+
+    // Add this helper method to the ActionUtils class
+    private getExtensionFromContentType(contentType: string): string {
+        const mimeToExtension: { [key: string]: string } = {
+            // Images
+            'image/jpeg': '.jpg',
+            'image/jpg': '.jpg',
+            'image/png': '.png',
+            'image/gif': '.gif',
+            'image/bmp': '.bmp',
+            'image/webp': '.webp',
+            'image/svg+xml': '.svg',
+            'image/tiff': '.tiff',
+
+            // Documents
+            'application/pdf': '.pdf',
+            'application/msword': '.doc',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+            'application/vnd.ms-excel': '.xls',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+            'application/vnd.ms-powerpoint': '.ppt',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+            'text/plain': '.txt',
+            'text/csv': '.csv',
+            'application/rtf': '.rtf',
+
+            // Archives
+            'application/zip': '.zip',
+            'application/x-rar-compressed': '.rar',
+            'application/x-7z-compressed': '.7z',
+            'application/x-tar': '.tar',
+            'application/gzip': '.gz',
+
+            // Web
+            'text/html': '.html',
+            'text/css': '.css',
+            'application/javascript': '.js',
+            'application/json': '.json',
+            'application/xml': '.xml',
+
+            // Media
+            'video/mp4': '.mp4',
+            'video/avi': '.avi',
+            'video/quicktime': '.mov',
+            'audio/mpeg': '.mp3',
+            'audio/wav': '.wav',
+            'audio/ogg': '.ogg',
+
+            // Default
+            'application/octet-stream': '.bin'
+        };
+
+        // Get extension from mime type
+        const extension = mimeToExtension[contentType.toLowerCase()];
+
+        if (extension) {
+            return extension;
+        }
+
+        // Fallback: try to extract from content type (e.g., "image/jpeg" -> ".jpeg")
+        const parts = contentType.split('/');
+        if (parts.length === 2) {
+            return `.${parts[1]}`;
+        }
+
+        // Final fallback
+        return '.tmp';
+    }
+    private async findHiddenFileInput(frame: any, clickedElement: any): Promise<any> {
+        // Strategy 1: Look for file input in the same parent container
+        const parentContainer = clickedElement.locator('xpath=ancestor::div[1] | ancestor::form[1] | ancestor::section[1]');
+        let fileInput = parentContainer.locator('input[type="file"]').first();
+
+        if (await fileInput.count() > 0) {
+            console.log('Found file input in parent container');
+            return fileInput;
+        }
+
+        // Strategy 2: Check if clicked element has data attributes pointing to file input
+        const targetInputId = await clickedElement.getAttribute('data-target') ||
+            await clickedElement.getAttribute('for') ||
+            await clickedElement.getAttribute('aria-controls');
+
+        if (targetInputId) {
+            fileInput = frame.locator(`#${targetInputId}`);
+            if (await fileInput.count() > 0 && await fileInput.getAttribute('type') === 'file') {
+                console.log(`Found target file input by ID: ${targetInputId}`);
+                return fileInput;
+            }
+        }
+
+        // Strategy 3: Look for any hidden file input on the page
+        const allHiddenFileInputs = frame.locator('input[type="file"][style*="display: none"], input[type="file"][style*="visibility: hidden"], input[type="file"].hidden');
+        if (await allHiddenFileInputs.count() > 0) {
+            console.log('Found hidden file input on page');
+            return allHiddenFileInputs.first();
+        }
+
+        // Strategy 4: Look for any file input (even if not explicitly hidden)
+        const anyFileInput = frame.locator('input[type="file"]').first();
+        if (await anyFileInput.count() > 0) {
+            console.log('Found any file input as last resort');
+            return anyFileInput;
+        }
+
+        return null;
+    }
+    private async findHiddenFileInputAggressive(frame: any): Promise<any> {
+        // Search strategies in order of preference
+        const searchStrategies = [
+            // Strategy 1: All file inputs on the page
+            () => frame.locator('input[type="file"]').first(),
+
+            // Strategy 2: Hidden file inputs
+            () => frame.locator('input[type="file"][style*="display: none"], input[type="file"][style*="visibility: hidden"], input[type="file"].hidden').first(),
+
+            // Strategy 3: File inputs with common hiding classes
+            () => frame.locator('input[type="file"].d-none, input[type="file"].sr-only, input[type="file"].visually-hidden').first(),
+
+            // Strategy 4: File inputs inside common upload containers
+            () => frame.locator('.file-upload input[type="file"], .upload-area input[type="file"], .dropzone input[type="file"]').first(),
+
+            // Strategy 5: Any input with accept attribute (likely file input)
+            () => frame.locator('input[accept]').first(),
+        ];
+
+        for (let i = 0; i < searchStrategies.length; i++) {
+            const fileInput = searchStrategies[i]();
+            if (await fileInput.count() > 0) {
+                console.log(`Found file input using aggressive strategy ${i + 1}`);
+                return fileInput;
+            }
+        }
+
+        return null;
+    }
 }

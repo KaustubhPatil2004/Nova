@@ -6,6 +6,7 @@ import { testCaseInterface } from '../interfaces/test-case.interface';
 import { TestExecutionLog } from 'src/modules/test-reports/schema/test-execution-log.schema';
 import { InterpreterService } from './interpreter.service';
 import { ApiService } from 'src/modules/api/services/api.service';
+import { FileStorageService } from 'src/modules/file-storage/service/file-storage.service';
 
 @Injectable()
 export class TestExecutorService {
@@ -14,7 +15,8 @@ export class TestExecutorService {
         private readonly locatorService: LocatorService,
         private readonly testActionService: TestActionsService,
         private readonly interpreterService: InterpreterService,
-        private readonly testApiService: ApiService
+        private readonly testApiService: ApiService,
+        private readonly fileStorageService: FileStorageService
     ) { }
 
     async executeTestCase(testCase: testCaseInterface): Promise<any> {
@@ -29,7 +31,8 @@ export class TestExecutorService {
                 this.locatorService,
                 this.testActionService,
                 this.interpreterService,
-                this.testApiService
+                this.testApiService,
+                this.fileStorageService
             );
             this.runningExecutions.set(testCase.testId, executor);
             // Execute the test case
