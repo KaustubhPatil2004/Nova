@@ -122,6 +122,18 @@
     "playwrightMethod": "page.locator(<selector>).innerText()"
   },
   {
+    "actionType": "Form Input",
+    "action": "Upload file to Input Field",
+    "actionId": "FOR_006",
+    "description": "Upload a file to the specified input field.",
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to get text from."},
+      {"name":"fileName","type":"string","required":true,"description":"The name of the file to be uploaded from the predefined upload files."},
+      {"name":"timeout","type":"string","required":true,"description":"Maximum time to wait for the file to be uploaded.(Default is 5000 ms)"}
+    ],
+    "playwrightMethod": "page.locator(<selector>).innerText()"
+  },
+  {
     "actionType": "Assertions",
     "action": "Verify Element Visible",
     "actionId": "ASSERT_001",

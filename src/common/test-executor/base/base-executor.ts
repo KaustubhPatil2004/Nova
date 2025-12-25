@@ -29,6 +29,7 @@ import { APIUtils } from "../utils/api.utils";
 import { JSFunctionUtils } from "../utils/JsFunction.utils";
 import { TestActionDocument, TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
 import { WebSocket } from 'ws';
+import { FileStorageService } from "src/modules/file-storage/service/file-storage.service";
 
 @Injectable()
 export class BaseExecutor {
@@ -47,7 +48,8 @@ export class BaseExecutor {
         private readonly locatorService: LocatorService,
         private readonly testActionService: TestActionsService,
         private readonly interpreterService: InterpreterService,
-        private readonly testApiService: ApiService
+        private readonly testApiService: ApiService,
+        private readonly fileStorageService: FileStorageService
     ) { }
 
     async executeTestCase(): Promise<{ status: string, errorDetails?: ErrorDetails }> {
@@ -137,7 +139,7 @@ export class BaseExecutor {
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
-        this.screenshotUtils = new ScreenshotUtils();   
+        this.screenshotUtils = new ScreenshotUtils();
         const testAction: TestActionDocument | null = await this.testActionService.getTestActionById(actionId);
         // const localVariables: { [key: string]: string } = {};
         const locators = await this.locatorService.findLocatorsByContext(actionContext);
@@ -219,7 +221,8 @@ export class BaseExecutor {
             delimiter: getParam('delimiter'),
             format: getParam('format'),
             days: getParam('days'),
-            valueToAdd: getParam('valueToAdd')
+            valueToAdd: getParam('valueToAdd'),
+            fileName: getParam('fileName')
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
@@ -273,6 +276,28 @@ export class BaseExecutor {
                     // Get Text from Element
                     const extractedText = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.getText.bind(this.actionUtils));
                     localVariables![params.variableName] = extractedText;
+                    break;
+                case 'FOR_006': // Upload File
+                    const fileId = await this.fileStorageService.getFileIdByFileName(params.fileName);
+                    const fileData = await this.fileStorageService.downloadFile(fileId!);
+                    // const fs = require('fs').promises;
+                    // const path = require('path');
+                    // const os = require('os');
+
+                    // // Create temp file path
+                    // const tempDir = os.tmpdir();
+                    const tempFileName = `upload_${Date.now()}_${params.fileName}`;
+                    // const tempFilePath = path.join(tempDir, tempFileName);
+                    try {
+                        // Write buffer to temporary file
+                        // await fs.writeFile(tempFilePath, fileData.buffer);
+                        await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.uploadFile.bind(this.actionUtils), tempFileName, fileData, params.timeout);
+                        // Clean up temp file
+                        // await fs.unlink(tempFilePath).catch(() => { });
+                    } catch (error) {
+                        // await fs.unlink(tempFilePath).catch(() => { });
+                        throw error;
+                    }
                     break;
                 case 'ASSERT_001': // Check if the chosen element is visible on the page.  
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertVisible.bind(this.actionUtils));

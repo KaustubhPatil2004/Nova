@@ -21,7 +21,7 @@ export class TestActionUpdateDto {
     description?: string;
 
     @IsArray()
-    @ValidateNested({ each: true })
+    // @ValidateNested({ each: true })
     @Type(() => TestActionStepDto)
     steps: TestActionStepDto[];
 

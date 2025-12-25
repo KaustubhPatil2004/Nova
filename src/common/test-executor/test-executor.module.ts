@@ -8,12 +8,14 @@ import { InterpreterService } from './service/interpreter.service';
 import { StatementResolverService } from './service/statement-resolver.service';
 import { AssertionUtils } from './utils/assertion.utils';
 import { ApiModule } from 'src/modules/api/api.module';
+import { FileStorageModule } from 'src/modules/file-storage/file-storage.module';
 
 @Module({
     imports: [
         LocatorModule,     // ✅ Import to access LocatorService
         TestActionsModule,  // ✅ Import to access TestActionsService
-        ApiModule  // ✅ Import to access ApiService
+        ApiModule, // ✅ Import to access ApiService
+        FileStorageModule // ✅ Import to access FileStorageService
     ],
     providers: [
         TestExecutorService,
