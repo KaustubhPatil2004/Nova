@@ -10,9 +10,11 @@ import { TestCaseModule } from './modules/test-case/test-case.module';
 import { TestExecutorModule } from './common/test-executor/test-executor.module';
 import { TestReportModule } from './modules/test-reports/test-report.module';
 import { ApiModule } from './modules/api/api.module';
+import { AuthModule } from './auth/auth.module';
 
 @Module({
   imports: [
+    AuthModule,
     MongoModule,
     UsersModule,
     HealthcheckModule,

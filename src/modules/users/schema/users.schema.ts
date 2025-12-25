@@ -24,6 +24,12 @@ export class User {
 
   @Prop({ default: Date.now })
   createdAt: Date;
+
+  @Prop()
+  team: string;
+  
+  @Prop()
+  squad: string;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
