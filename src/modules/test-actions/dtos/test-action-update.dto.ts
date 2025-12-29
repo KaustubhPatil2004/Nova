@@ -1,7 +1,32 @@
-import { IsString, IsNotEmpty, IsOptional, IsArray, ValidateNested, IsDateString, IsNumber, Min } from "class-validator";
+import { IsString, IsNotEmpty, IsOptional, IsArray, ValidateNested, IsDateString, IsNumber, Min, IsBoolean, IsEnum } from "class-validator";
 import { TestActionStepDto } from "./test-action-step.dto";
 import { Type } from 'class-transformer';
 
+export class TestActionParameterDto {
+    @IsString()
+    @IsOptional()
+    name?: string;
+
+    @IsString()
+    @IsOptional()
+    type?: string;
+
+    @IsString()
+    @IsOptional()
+    value?: string;
+
+    @IsBoolean()
+    @IsOptional()
+    required?: boolean;
+
+    @IsString()
+    @IsOptional()
+    description?: string;
+
+    @IsEnum(['input', 'output', 'inputoutput', 'local'])
+    @IsOptional()
+    paramType?: 'input' | 'output' | 'inputoutput' | 'local';
+}
 
 export class TestActionUpdateDto {
     @IsString()
@@ -33,7 +58,9 @@ export class TestActionUpdateDto {
     totalSteps: number;
 
     @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => TestActionParameterDto)
     @IsOptional()
-    parameters?: any[];
+    parameters?: TestActionParameterDto[];
 }
 
