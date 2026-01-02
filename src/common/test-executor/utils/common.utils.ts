@@ -33,17 +33,21 @@ export class CommonUtils {
         }
 
         // ----------------------------------------
-        // STEP 2 — Try main page
+        // STEP 2 — Try main page (Shadow DOM elements)
+        // Playwright automatically pierces Shadow DOM with page.locator()
         // ----------------------------------------
         try {
             const locator = page.locator(selector);
-            await locator.waitFor({ state: "attached", timeout: 1500 });
+            // Longer timeout for Shadow DOM/LWC elements (they can take 3-5s to render)
+            await locator.waitFor({ state: "attached", timeout: 5000 });
             const handle = await locator.elementHandle();
             if (handle) {
                 const frame = await handle.ownerFrame();
                 if (frame) return frame;
             }
-        } catch { }
+        } catch (mainPageError) {
+            // Continue to frame checking
+        }
 
         // ----------------------------------------
         // STEP 3 — Scan all frames as fallback
@@ -51,7 +55,7 @@ export class CommonUtils {
         for (const frame of page.frames()) {
             try {
                 const loc = frame.locator(selector);
-                await loc.waitFor({ state: "attached", timeout: 1500 });
+                await loc.waitFor({ state: "attached", timeout: 3000 });
                 const handle = await loc.elementHandle();
                 if (handle) return frame;
             } catch { }
