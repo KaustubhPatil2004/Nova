@@ -1,9 +1,9 @@
 import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
+import { Types } from "mongoose";
 
 @Schema({collection: "Resource"})
 export class GlobalPropertiesModel{
-    @Prop({type: String})
-    id: string;
+     _id?: Types.ObjectId;
 
     @Prop({type: String})
     squadName: string;

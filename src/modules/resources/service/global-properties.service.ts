@@ -14,7 +14,7 @@ export class GlobalPropertiesService {
         private encryptionService: EncryptionService,
     ) { }
 
-    async saveGlobalProperty(body: SaveGlobalPropertyDto, jwtPayload: JwtPayload): Promise<GlobalPropertiesModel> {
+    async saveGlobalProperty(body: SaveGlobalPropertyDto, jwtPayload: JwtPayload): Promise<GlobalPropertiesDocument> {
         let propertyValue = body.propertyValue;
 
         if (body.isProtected) {
@@ -37,16 +37,40 @@ export class GlobalPropertiesService {
         return newGlobalProperty.save();
     }
 
-    async getGlobalProperties(jwtPayload: JwtPayload): Promise<SaveGlobalPropertyDto[]> {
+    async getGlobalProperties(jwtPayload: JwtPayload, isProtectedDataRequired: boolean=false): Promise<any[]> {
         const data = await this.globalPropertiesModel
             .find({ squadName: jwtPayload.squad, teamName: jwtPayload.team })
             .select('propertyName propertyValue appEnvironment isProtected')
             .exec();
         return data.map(property => ({
-            propertyName: property.propertyName,
-            propertyValue: property.propertyValue,
+            id: property._id.toString(),
+            globalProperty: property.propertyName,
+            value: ((isProtectedDataRequired && property.isProtected) || !property.isProtected) ? property.propertyValue : undefined,
             appEnvironment: property.appEnvironment,
             isProtected: property.isProtected,
         }));
+    }
+
+    async editGlobalProperty(body: SaveGlobalPropertyDto, jwtPayload: JwtPayload):Promise<GlobalPropertiesDocument> {
+        let existingData = await this.globalPropertiesModel.findById(body.id).exec();
+        if (!existingData) {
+            throw new BadRequestException('Global property not found');
+        }
+        let propertyValue = body.propertyValue;
+
+        if (body.isProtected) {
+            try {
+                propertyValue = this.encryptionService.encrypt(body.propertyValue);
+            } catch (error) {
+                throw new BadRequestException('Failed to encrypt property value');
+            }
+        }
+        existingData.propertyName = body.propertyName;
+        existingData.appEnvironment = body.appEnvironment;
+        existingData.isProtected = body.isProtected;
+        existingData.propertyValue = propertyValue;
+        existingData.updatedBy = jwtPayload.email;
+        existingData.updatedAt = new Date();
+        return existingData.save();
     }
 }
