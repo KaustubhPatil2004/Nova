@@ -22,7 +22,10 @@ export class EncryptionService {
    * @returns Encrypted string in format: salt:iv:encrypted:authTag (base64)
    */
   encrypt(plainText: string): string {
-    const secret = process.env.JWT_SECRET || 'default-secret-change-in-production';
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      throw new Error('JWT_SECRET is not configured');
+    }
     
     // Generate random salt and IV
     const salt = randomBytes(this.saltLength);
@@ -56,7 +59,10 @@ export class EncryptionService {
    * @returns Decrypted plain text
    */
   decrypt(encryptedText: string): string {
-    const secret = process.env.JWT_SECRET || 'default-secret-change-in-production';
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      throw new Error('JWT_SECRET is not configured');
+    }
     
     // Split the encrypted text into components
     const [saltBase64, ivBase64, encrypted, authTagBase64] = encryptedText.split(':');
