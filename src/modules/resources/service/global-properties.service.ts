@@ -14,7 +14,24 @@ export class GlobalPropertiesService {
         private encryptionService: EncryptionService,
     ) { }
 
+    isGlobalPropertyValid(globalProperty:SaveGlobalPropertyDto): boolean {
+        if(!globalProperty.propertyName || globalProperty.propertyName.trim() === ''
+            || !globalProperty.appEnvironment || globalProperty.appEnvironment.trim() === ''
+            || !globalProperty.propertyValue || globalProperty.propertyValue.trim() === '') {
+            throw new BadRequestException('Global property name, environment and value are required fields');
+        }
+        return true;
+    }
+
     async saveGlobalProperty(body: SaveGlobalPropertyDto, jwtPayload: JwtPayload): Promise<GlobalPropertiesDocument> {
+        const existingData = await this.globalPropertiesModel
+            .find({ squadName: jwtPayload.squad, teamName: jwtPayload.team, propertyName: body.propertyName})
+            .select('propertyName propertyValue appEnvironment isProtected')
+            .exec();
+        if (existingData && existingData.length > 0) {
+            throw new BadRequestException('Global property with the same name already exists');
+        }
+        this.isGlobalPropertyValid(body);
         let propertyValue = body.propertyValue;
 
         if (body.isProtected) {
@@ -37,7 +54,7 @@ export class GlobalPropertiesService {
         return newGlobalProperty.save();
     }
 
-    async getGlobalProperties(jwtPayload: JwtPayload, isProtectedDataRequired: boolean=false): Promise<any[]> {
+    async getGlobalProperties(jwtPayload: JwtPayload, isProtectedDataRequired: boolean = false): Promise<any[]> {
         const data = await this.globalPropertiesModel
             .find({ squadName: jwtPayload.squad, teamName: jwtPayload.team })
             .select('propertyName propertyValue appEnvironment isProtected')
@@ -51,11 +68,16 @@ export class GlobalPropertiesService {
         }));
     }
 
-    async editGlobalProperty(body: SaveGlobalPropertyDto, jwtPayload: JwtPayload):Promise<GlobalPropertiesDocument> {
-        let existingData = await this.globalPropertiesModel.findById(body.id).exec();
+    async editGlobalProperty(body: SaveGlobalPropertyDto, jwtPayload: JwtPayload): Promise<GlobalPropertiesDocument> {
+        let existingData = await this.globalPropertiesModel.findOne({
+                _id: body.id,
+                squadName: jwtPayload.squad,
+                teamName: jwtPayload.team
+            }).exec();
         if (!existingData) {
             throw new BadRequestException('Global property not found');
         }
+        this.isGlobalPropertyValid(body);
         let propertyValue = body.propertyValue;
 
         if (body.isProtected) {
