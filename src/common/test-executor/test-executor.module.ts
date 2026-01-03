@@ -9,6 +9,7 @@ import { StatementResolverService } from './service/statement-resolver.service';
 import { AssertionUtils } from './utils/assertion.utils';
 import { ApiModule } from 'src/modules/api/api.module';
 import { FileStorageModule } from 'src/modules/file-storage/file-storage.module';
+import { EncryptionService } from './service/encryption.service';
 
 @Module({
     imports: [
@@ -22,6 +23,7 @@ import { FileStorageModule } from 'src/modules/file-storage/file-storage.module'
         InterpreterService,
         StatementResolverService,
         ConditionEvaluatorService,
+        EncryptionService,
         ActionUtils,
         AssertionUtils,
     ],
@@ -29,7 +31,8 @@ import { FileStorageModule } from 'src/modules/file-storage/file-storage.module'
         TestExecutorService,
         InterpreterService,
         StatementResolverService,
-        ConditionEvaluatorService
+        ConditionEvaluatorService,
+        EncryptionService
     ]
 })
 export class TestExecutorModule { }
