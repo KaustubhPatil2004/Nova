@@ -21,7 +21,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Invalid token');
     }
     return { 
-      userId: payload.sub, 
+      userId: payload.userId, 
       email: payload.email,
       username: payload.username,
       team: payload.team,
