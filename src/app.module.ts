@@ -12,6 +12,7 @@ import { TestReportModule } from './modules/test-reports/test-report.module';
 import { ApiModule } from './modules/api/api.module';
 import { AuthModule } from './auth/auth.module';
 import { FileStorageModule } from './modules/file-storage/file-storage.module';
+import { ResourcesModule } from './modules/resources/resources.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { FileStorageModule } from './modules/file-storage/file-storage.module';
     TestReportModule,
     ApiModule,
     FileStorageModule,
+    ResourcesModule,
   ],
 })
 export class AppModule {}

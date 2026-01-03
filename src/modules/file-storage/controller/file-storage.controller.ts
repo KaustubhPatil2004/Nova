@@ -24,9 +24,8 @@ import { FileStorageService } from '../service/file-storage.service';
 export class FileStorageController {
   constructor(private readonly fileStorageService: FileStorageService) {}
 
-  @Public()
+  
   @Post('upload')
-  @Public() // Remove if you want authentication
   @UseInterceptors(FileInterceptor('file', {
     limits: {
       fileSize: 8 * 1024 * 1024, // 8MB limit (leave some buffer under GridFS 16MB)
@@ -62,9 +61,8 @@ export class FileStorageController {
     };
   }
 
-  @Public()
+  
   @Get('download/:fileId')
-  @Public() // Remove if you want authentication
   @ApiOperation({ summary: 'Download a file by ID' })
   @ApiParam({ name: 'fileId', description: 'MongoDB ObjectId of the file' })
   @ApiResponse({ status: 200, description: 'File downloaded successfully' })
@@ -82,7 +80,6 @@ export class FileStorageController {
   }
 
   @Get('info/:fileId')
-  @Public() // Remove if you want authentication
   @ApiOperation({ summary: 'Get file information' })
   @ApiParam({ name: 'fileId', description: 'MongoDB ObjectId of the file' })
   @ApiResponse({ status: 200, description: 'File info retrieved successfully' })
@@ -101,7 +98,6 @@ export class FileStorageController {
   }
 
   @Get('list')
-  @Public() // Remove if you want authentication
   @ApiOperation({ summary: 'List all files' })
   @ApiQuery({ name: 'limit', required: false, description: 'Number of files to return (default: 50)' })
   @ApiQuery({ name: 'skip', required: false, description: 'Number of files to skip (default: 0)' })
@@ -129,7 +125,6 @@ export class FileStorageController {
   }
 
   @Get('search')
-  @Public() // Remove if you want authentication
   @ApiOperation({ summary: 'Search files by name' })
   @ApiQuery({ name: 'q', description: 'Search term' })
   @ApiResponse({ status: 200, description: 'Search completed successfully' })
@@ -154,7 +149,6 @@ export class FileStorageController {
   }
 
   @Delete(':fileId')
-  @Public() // Remove if you want authentication
   @HttpCode(200)
   @ApiOperation({ summary: 'Delete a file' })
   @ApiParam({ name: 'fileId', description: 'MongoDB ObjectId of the file' })
