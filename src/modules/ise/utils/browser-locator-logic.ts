@@ -480,8 +480,9 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
     const selectors: string[] = [];
     const shadowPath = buildShadowPath(el);
     
-    // Build Playwright pierce selectors with multiple variations
-    if (shadowPath.some(p => p.shadowHost)) {
+    // Build Playwright pierce selectors even if only one level of shadow DOM
+    const shadowHosts = shadowPath.filter(p => p.shadowHost);
+    if (shadowHosts.length > 0) {
       const segments: string[] = [];
       let currentHost: Element | null = null;
       
@@ -672,18 +673,22 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
   console.log(`✅ Found actual element: <${element.tagName.toLowerCase()}> with attributes:`, getUniqueAttributes(element));
 
   let locators: string[] = [];
+  // 1️⃣ HIGHEST PRIORITY: Playwright auto-piercing methods (getByPlaceholder, getByRole, etc.)
+  const playwrightLocators = buildPlaywrightLocators(element);
+  locators = locators.concat(playwrightLocators);
+  console.log(`🔍 Playwright auto-pierce locators: ${playwrightLocators.length}`);
 
-  // 2. Parent-child combos FIRST (critical for non-unique attributes like data-refid)
-  const parentSelectors = buildParentChildSelectors(element);
-  locators = locators.concat(parentSelectors);
-  console.log(`🔍 Parent-child selectors: ${parentSelectors.length}`);
-
-  // 3. Shadow-piercing selectors (for LWC)
+  // 2️⃣ SECOND PRIORITY: Shadow-piercing selectors with >> operator
   const piercingSelectors = buildShadowPiercingSelectors(element);
   locators = locators.concat(piercingSelectors);
   console.log(`🔍 Pierce selectors: ${piercingSelectors.length}`);
 
-  // 4. Direct element attribute selectors (lower priority than parent combos)
+  // 3️⃣ THIRD PRIORITY: Parent-child combos (for Light DOM fallback)
+  const parentSelectors = buildParentChildSelectors(element);
+  locators = locators.concat(parentSelectors);
+  console.log(`🔍 Parent-child selectors: ${parentSelectors.length}`);
+
+  // 4️⃣ LAST PRIORITY: Direct CSS attribute selectors (Light DOM only)
   const attrSelectors = buildSelectorsFromAttributes(element);
   locators = locators.concat(attrSelectors);
   console.log(`🔍 Attribute selectors: ${attrSelectors.length}`);
@@ -2679,6 +2684,155 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function buildPlaywrightLocators(el: Element): string[] {
+  const selectors: string[] = [];
+  const tag = el.tagName.toLowerCase();
+  
+  // 1. getByPlaceholder (auto-pierces Shadow DOM)
+  if (el.hasAttribute('placeholder')) {
+    const placeholder = el.getAttribute('placeholder');
+    if (placeholder && !placeholder.includes('"')) {
+      selectors.push(`getByPlaceholder('${placeholder}')`);
+      selectors.push(`getByPlaceholder('${placeholder}', { exact: true })`);
+    }
+  }
+  
+  // 2. getByLabel (auto-pierces Shadow DOM)
+  const labelText = findLabelForInput(el);
+  if (labelText) {
+    selectors.push(`getByLabel('${labelText}')`);
+    selectors.push(`getByLabel('${labelText}', { exact: true })`);
+  }
+  
+  // 3. getByRole (auto-pierces Shadow DOM)
+  const role = el.getAttribute('role') || getImplicitRole(tag);
+  if (role) {
+    // Try with aria-label or accessible name
+    const ariaLabel = el.getAttribute('aria-label');
+    if (ariaLabel) {
+      selectors.push(`getByRole('${role}', { name: '${ariaLabel}' })`);
+    }
+    if (labelText) {
+      selectors.push(`getByRole('${role}', { name: '${labelText}' })`);
+    }
+  }
+  
+  // 4. getByTestId (auto-pierces Shadow DOM)
+  const testId = el.getAttribute('data-testid') || el.getAttribute('data-test');
+  if (testId) {
+    selectors.push(`getByTestId('${testId}')`);
+  }
+  
+  return selectors;
+}
+
+function findLabelForInput(el: Element): string | null {
+  // Check for label with 'for' attribute
+  const id = el.getAttribute('id');
+  if (id) {
+    const label = document.querySelector(`label[for="${id}"]`);
+    if (label && label.textContent) {
+      return label.textContent.trim();
+    }
+  }
+  
+  // Check for wrapping label
+  const parentLabel = el.closest('label');
+  if (parentLabel && parentLabel.textContent) {
+    return parentLabel.textContent.trim();
+  }
+  
+  // Check for aria-labelledby
+  const labelledBy = el.getAttribute('aria-labelledby');
+  if (labelledBy) {
+    const labelEl = document.getElementById(labelledBy);
+    if (labelEl && labelEl.textContent) {
+      return labelEl.textContent.trim();
+    }
+  }
+  
+  return null;
+}
+
+function getImplicitRole(tag: string): string | null {
+  const roleMap: Record<string, string> = {
+    'input': 'textbox',
+    'textarea': 'textbox',
+    'button': 'button',
+    'a': 'link',
+    'select': 'combobox',
+    'img': 'img',
+    'h1': 'heading',
+    'h2': 'heading',
+    'h3': 'heading',
+    'h4': 'heading',
+    'h5': 'heading',
+    'h6': 'heading'
+  };
+  return roleMap[tag] || null;
+}
+
+/**
+ * Validates if a pierce selector resolves to exactly one element
+ * Returns { isUnique, count, index } where index is the position if not unique
+ */
+function validatePierceSelector(
+  selector: string,
+  targetElement: Element
+): { isUnique: boolean; count: number; index: number } {
+  try {
+    // Split pierce selector into segments
+    const segments = selector.split(' >> ').map(s => s.trim());
+    
+    // Traverse through shadow DOM following the segments
+    let currentContext: Document | ShadowRoot = document;
+    let currentElements: Element[] = [document.documentElement];
+    
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i];
+      const nextElements: Element[] = [];
+      
+      for (const el of currentElements) {
+        // Query within current element's scope
+        let found: Element[];
+        if (el === document.documentElement && i === 0) {
+          // First segment queries from document
+          found = Array.from(document.querySelectorAll(segment));
+        } else {
+          // Check if element has shadow root
+          const shadowRoot = (el as any).shadowRoot;
+          if (shadowRoot) {
+            found = Array.from(shadowRoot.querySelectorAll(segment));
+          } else {
+            found = Array.from(el.querySelectorAll(segment));
+          }
+        }
+        nextElements.push(...found);
+      }
+      
+      currentElements = nextElements;
+      
+      if (currentElements.length === 0) {
+        return { isUnique: false, count: 0, index: -1 };
+      }
+    }
+    
+    // Check if target element is in the results
+    const index = currentElements.indexOf(targetElement);
+    
+    return {
+      isUnique: currentElements.length === 1,
+      count: currentElements.length,
+      index: index
+    };
+  } catch (error) {
+    console.warn(`Failed to validate pierce selector: ${selector}`, error);
+    return { isUnique: false, count: 0, index: -1 };
+  }
+}
+
+
+
 // ============================================================================
 // MAIN ENTRY POINT
 // ============================================================================
@@ -2826,6 +2980,9 @@ export function createBrowserBundle(): string {
     ${showDuplicateDialog.toString()}
     ${getPriorityColor.toString()}
     ${escapeHtml.toString()}
+    ${buildPlaywrightLocators.toString()}
+    ${findLabelForInput.toString()}
+    ${getImplicitRole.toString()}
     ${browserLocatorLogic.toString()}
     
     return browserLocatorLogic(params);

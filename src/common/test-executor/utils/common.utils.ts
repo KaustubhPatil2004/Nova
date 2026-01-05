@@ -1,4 +1,4 @@
-import { Page } from "playwright";
+import { Frame, Page } from "playwright";
 import { IframeInfo } from "./action.utils";
 import { LocatorDocument, locatorDetails } from "src/modules/locators/schema/locators.schema";
 import { StepParameter } from "src/modules/test-actions/schema/playwright-step.schema";
@@ -9,6 +9,12 @@ export class CommonUtils {
         // ----------------------------------------
         // STEP 1 — If we KNOW the iframe, target it directly
         // ----------------------------------------
+
+        if (selector.startsWith('getBy') || selector.includes(' >> ')) {
+            // Use page directly - no frame detection needed!
+            return page;
+        }
+
         if (iframeInfo?.isFromIframe) {
 
             // A) Find by Name
@@ -88,5 +94,16 @@ export class CommonUtils {
                 : paramValue);
 
         return result || ""; // Ensure we always return a string
+    }
+
+    static async getLocatorFromPageOrFrame(frame:Page|Frame, selector:string) {
+        if(selector.startsWith('getBy')) {
+            const locator = eval(`frame.${selector}`);
+            await locator.first().waitFor({ state: "attached", timeout: 5000 });
+            return locator.first();
+        }
+        const locator = frame.locator(selector);
+        await locator.first().waitFor({ state: "attached", timeout: 5000 });
+        return locator.first();
     }
 }

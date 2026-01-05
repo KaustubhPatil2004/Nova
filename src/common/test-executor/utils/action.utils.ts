@@ -13,9 +13,7 @@ export interface IframeInfo {
 export class ActionUtils {
     async click(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
-
-        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
 
         await loc.scrollIntoViewIfNeeded();
@@ -24,9 +22,7 @@ export class ActionUtils {
 
     async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
-
-        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
 
         await loc.scrollIntoViewIfNeeded();
@@ -35,9 +31,7 @@ export class ActionUtils {
 
     async hover(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
-
-        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
 
         await loc.scrollIntoViewIfNeeded();
@@ -47,18 +41,14 @@ export class ActionUtils {
     // KEYS DO NOT REQUIRE VISIBLE
     async pressKey(page: Page, selector: string, type: string, iframeDetails: IframeInfo, key: string, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
-
-        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.press(key);
     }
 
     // FILL requires visible in most UIs
     async fill(page: Page, selector: string, type: string, iframeDetails: IframeInfo, value: string, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
-
-        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
 
         await loc.fill(value);
@@ -66,25 +56,19 @@ export class ActionUtils {
 
     async selectOption(page: Page, selector: string, type: string, iframeDetails: IframeInfo, value: string | string[], options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
-
-        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.selectOption(value);
     }
 
     async check(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
-
-        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.check();
     }
 
     async uncheck(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
-
-        await loc.waitFor({ state: "attached", timeout: options.timeout });
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.uncheck();
     }
 
@@ -95,7 +79,7 @@ export class ActionUtils {
             return text;
         } else {
             const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-            const locator = frame.locator(selector);
+            const locator = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
 
             await locator.waitFor({ state: "attached", timeout: options.timeout });
             await locator.waitFor({ state: "visible", timeout: options.timeout });
@@ -178,14 +162,14 @@ export class ActionUtils {
 
     async isSelected(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<boolean> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.waitFor({ state: "attached", timeout: options.timeout });
         return await loc.isChecked();
     }
 
     async getAttributes(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 3000 }): Promise<{ [key: string]: string | null }> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
         await loc.waitFor({ state: "attached", timeout: options.timeout });
         const attributes = await loc.evaluate((element) => {
             const attrs: { [key: string]: string | null } = {};
@@ -221,7 +205,7 @@ export class ActionUtils {
             console.log(`Created temp file: ${tempFilePath}`);
 
             const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-            const targetElement = frame.locator(selector);
+            const targetElement = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
 
             // Wait for the target element to be visible
             await targetElement.waitFor({ state: "attached", timeout: 3000 });
