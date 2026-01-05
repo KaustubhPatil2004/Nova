@@ -10,13 +10,15 @@ import { AssertionUtils } from './utils/assertion.utils';
 import { ApiModule } from 'src/modules/api/api.module';
 import { FileStorageModule } from 'src/modules/file-storage/file-storage.module';
 import { EncryptionService } from './service/encryption.service';
+import { ResourcesModule } from 'src/modules/resources/resources.module';
 
 @Module({
     imports: [
         LocatorModule,     // ✅ Import to access LocatorService
         TestActionsModule,  // ✅ Import to access TestActionsService
         ApiModule, // ✅ Import to access ApiService
-        FileStorageModule // ✅ Import to access FileStorageService
+        FileStorageModule, // ✅ Import to access FileStorageService
+        ResourcesModule, // ✅ Import to access GlobalPropertiesService
     ],
     providers: [
         TestExecutorService,

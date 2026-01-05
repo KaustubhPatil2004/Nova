@@ -18,3 +18,17 @@ export class SaveGlobalPropertyDto {
     @IsOptional()
     isProtected: boolean;
 }
+
+export class GlobalPropertiesResponseDto {
+    @IsString()
+    id: string;
+    @IsString()
+    globalProperty: string;
+    @IsString()
+    @IsOptional()
+    value: string;
+    @IsString()
+    appEnvironment: string;
+    @IsBoolean()
+    isProtected: boolean;
+}

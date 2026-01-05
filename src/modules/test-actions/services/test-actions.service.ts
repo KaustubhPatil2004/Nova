@@ -10,6 +10,7 @@ import { TestActionCreateDto } from "../dtos/test-action-create.dto";
 import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
 import { ContextService } from "src/modules/context/services/context.service";
 import { TestActionSummaryDto } from "../dtos/test-action-summary.dto";
+import { JwtPayload } from "src/auth/jwt-payload.interface";
 
 @Injectable()
 export class TestActionsService {
@@ -71,7 +72,7 @@ export class TestActionsService {
         return this.testActionModel.findOne({ _id: actionId }).exec();
     }
 
-    async createTestAction(testActionCreateDto: TestActionCreateDto): Promise<{ id: string }> {
+    async createTestAction(testActionCreateDto: TestActionCreateDto, jwtPayload: JwtPayload): Promise<{ id: string }> {
         const existingAction = await this.testActionModel.findOne({ actionName: testActionCreateDto.actionName });
         if (existingAction) {
             throw {
@@ -92,13 +93,15 @@ export class TestActionsService {
         }
         const newTestAction = new this.testActionModel(testActionCreateDto);
         newTestAction.isActive = true;
-        newTestAction.createdBy = "tanmay";
-        newTestAction.modifiedBy = "tanmay";
+        newTestAction.createdBy = jwtPayload.email;
+        newTestAction.modifiedBy = jwtPayload.email;
+        newTestAction.squad = jwtPayload.squad;
+        newTestAction.team = jwtPayload.team;
         const savedAction = await newTestAction.save();
         return { id: `${savedAction._id}` };
     }
 
-    async updateTestAction(actionId: string, updateData: TestActionUpdateDto): Promise<TestActionDocument | null> {
+    async updateTestAction(actionId: string, updateData: TestActionUpdateDto, jwtPayload: JwtPayload): Promise<TestActionDocument | null> {
         const savedContext = await this.contextService.getContextByName(updateData.context);
         if (!savedContext) {
             throw {
@@ -119,8 +122,7 @@ export class TestActionsService {
         }
         const newTestAction: any = updateData;
         newTestAction.isActive = true;
-        newTestAction.createdBy = "tanmay";
-        newTestAction.modifiedBy = "tanmay";
+        newTestAction.modifiedBy = jwtPayload.email;
         return this.testActionModel.findByIdAndUpdate(actionId, newTestAction, { new: true }).exec();
     }
 

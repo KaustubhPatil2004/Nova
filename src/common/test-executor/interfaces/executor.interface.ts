@@ -1,5 +1,6 @@
 import { Page } from "playwright";
 import { LocatorDocument } from "src/modules/locators/schema/locators.schema";
+import { GlobalPropertiesResponseDto } from "src/modules/resources/dtos/save-gloabl-property.dto";
 import { TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
 
 export interface ExecutorConfig{
@@ -20,6 +21,7 @@ export interface ExecutionContext {
     localVariables: {[key:string]: string};
     globalVariables?: {[key:string]: string};
     actionContext?:string;
+    globalProperties?: GlobalPropertiesResponseDto[];
 }
 
 export interface InterpreterResult {

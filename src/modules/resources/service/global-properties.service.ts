@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { GlobalPropertiesDocument, GlobalPropertiesModel } from "../schema/global-properties.schema";
 import { Model } from "mongoose";
-import { SaveGlobalPropertyDto } from "../dtos/save-gloabl-property.dto";
+import { GlobalPropertiesResponseDto, SaveGlobalPropertyDto } from "../dtos/save-gloabl-property.dto";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
 import { EncryptionService } from "src/common/test-executor/service/encryption.service";
 
@@ -66,6 +66,29 @@ export class GlobalPropertiesService {
             appEnvironment: property.appEnvironment,
             isProtected: property.isProtected,
         }));
+    }
+
+    async getDecryptedGlobalProperties(squad:string): Promise<GlobalPropertiesResponseDto[]> {
+        const data = await this.globalPropertiesModel
+            .find({ squadName: squad})
+            .select('_id propertyName propertyValue appEnvironment isProtected')
+            .exec();
+        return data.map(property => {
+            let decryptedValue = property.propertyValue;
+            try {
+                if(property.isProtected)
+                    decryptedValue = this.encryptionService.decrypt(property.propertyValue);
+            } catch (error) {
+                decryptedValue = 'Decryption failed';
+            }   
+            return {
+                id: property._id.toString(),
+                globalProperty: property.propertyName,
+                value: decryptedValue,
+                appEnvironment: property.appEnvironment,
+                isProtected: property.isProtected,
+            };
+        });
     }
 
     async editGlobalProperty(body: SaveGlobalPropertyDto, jwtPayload: JwtPayload): Promise<GlobalPropertiesDocument> {

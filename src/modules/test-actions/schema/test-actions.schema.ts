@@ -63,6 +63,13 @@ export class TestActionSchema{
 
     @Prop({type:[TestActionParameterSchema], default:[], required:false})
     parameters: TestActionParameter[];
+
+    @Prop({type: String})
+    squad: string;
+
+    @Prop({type: String})
+    team: string;
+
 }
 
 export const TestAction = SchemaFactory.createForClass(TestActionSchema);
