@@ -10,10 +10,6 @@ export class CommonUtils {
         // STEP 1 — If we KNOW the iframe, target it directly
         // ----------------------------------------
 
-        if (selector.startsWith('getBy') || selector.includes(' >> ')) {
-            // Use page directly - no frame detection needed!
-            return page;
-        }
 
         if (iframeInfo?.isFromIframe) {
 
@@ -36,6 +32,11 @@ export class CommonUtils {
                 });
                 if (frame) return frame;
             }
+        }
+
+        if (selector.startsWith('getBy') || selector.includes(' >> ')) {
+            // Use page directly - no frame detection needed!
+            return page;
         }
 
         // ----------------------------------------
@@ -101,7 +102,8 @@ export class CommonUtils {
 
     static async getLocatorFromPageOrFrame(frame:Page|Frame, selector:string) {
         if(selector.startsWith('getBy')) {
-            const locator = eval(`frame.${selector}`);
+            const getLocatorFn = new Function('frame', `return frame.${selector}`);
+            const locator = getLocatorFn(frame);
             await locator.first().waitFor({ state: "attached", timeout: 5000 });
             return locator.first();
         }

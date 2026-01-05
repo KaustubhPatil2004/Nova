@@ -2683,7 +2683,16 @@ function escapeHtml(str: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
-
+function escapeGetByValue(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')   // \ → \\
+    .replace(/'/g, "\\'")     // ' → \'
+    .replace(/"/g, '\\"')     // " → \"
+    .replace(/`/g, '\\`')     // ` → \`
+    .replace(/\n/g, '\\n')    // newline → \n
+    .replace(/\r/g, '\\r')    // carriage return → \r
+    .replace(/\t/g, '\\t');   // tab → \t
+}
 function buildPlaywrightLocators(el: Element): string[] {
   const selectors: string[] = [];
   const tag = el.tagName.toLowerCase();
@@ -2692,16 +2701,18 @@ function buildPlaywrightLocators(el: Element): string[] {
   if (el.hasAttribute('placeholder')) {
     const placeholder = el.getAttribute('placeholder');
     if (placeholder && !placeholder.includes('"')) {
-      selectors.push(`getByPlaceholder('${placeholder}')`);
-      selectors.push(`getByPlaceholder('${placeholder}', { exact: true })`);
+      const safePlaceholder = escapeGetByValue(placeholder);
+      selectors.push(`getByPlaceholder('${safePlaceholder}')`);
+      selectors.push(`getByPlaceholder('${safePlaceholder}', { exact: true })`);
     }
   }
   
   // 2. getByLabel (auto-pierces Shadow DOM)
   const labelText = findLabelForInput(el);
   if (labelText) {
-    selectors.push(`getByLabel('${labelText}')`);
-    selectors.push(`getByLabel('${labelText}', { exact: true })`);
+    const safeLabel = escapeGetByValue(labelText);
+    selectors.push(`getByLabel('${safeLabel}')`);
+    selectors.push(`getByLabel('${safeLabel}', { exact: true })`);
   }
   
   // 3. getByRole (auto-pierces Shadow DOM)
@@ -2710,17 +2721,48 @@ function buildPlaywrightLocators(el: Element): string[] {
     // Try with aria-label or accessible name
     const ariaLabel = el.getAttribute('aria-label');
     if (ariaLabel) {
-      selectors.push(`getByRole('${role}', { name: '${ariaLabel}' })`);
+      const safeAriaLabel = escapeGetByValue(ariaLabel);
+      selectors.push(`getByRole('${role}', { name: '${safeAriaLabel}' })`);
     }
     if (labelText) {
-      selectors.push(`getByRole('${role}', { name: '${labelText}' })`);
+      const safeLabel = escapeGetByValue(labelText);
+      selectors.push(`getByRole('${role}', { name: '${safeLabel}' })`);
     }
   }
   
   // 4. getByTestId (auto-pierces Shadow DOM)
-  const testId = el.getAttribute('data-testid') || el.getAttribute('data-test');
-  if (testId) {
-    selectors.push(`getByTestId('${testId}')`);
+  const testId = el.getAttribute('data-testid') || el.getAttribute('data-test') || el.getAttribute('data-cy');
+  if (testId && testId.trim().length > 0) {
+    const safeTestId = escapeGetByValue(testId);
+    selectors.push(`getByTestId('${safeTestId}')`);
+  }
+
+  // 5️⃣ getByText (for buttons, links with short text)
+  if ((tag === 'button' || tag === 'a') && el.textContent) {
+    const text = el.textContent.trim();
+    if (text && text.length > 0 && text.length <= 50) {
+      const safeText = escapeGetByValue(text);
+      selectors.push(`getByText('${safeText}')`);
+      selectors.push(`getByText('${safeText}', { exact: true })`);
+    }
+  }
+  
+  // 6️⃣ getByAltText (for images)
+  if (tag === 'img' && el.hasAttribute('alt')) {
+    const alt = el.getAttribute('alt');
+    if (alt && alt.trim().length > 0 && alt.length <= 100) {
+      const safeAlt = escapeGetByValue(alt);
+      selectors.push(`getByAltText('${safeAlt}')`);
+    }
+  }
+  
+  // 7️⃣ getByTitle (for elements with title attribute)
+  if (el.hasAttribute('title')) {
+    const title = el.getAttribute('title');
+    if (title && title.trim().length > 0 && title.length <= 100) {
+      const safeTitle = escapeGetByValue(title);
+      selectors.push(`getByTitle('${safeTitle}')`);
+    }
   }
   
   return selectors;
@@ -2730,7 +2772,7 @@ function findLabelForInput(el: Element): string | null {
   // Check for label with 'for' attribute
   const id = el.getAttribute('id');
   if (id) {
-    const label = document.querySelector(`label[for="${id}"]`);
+    const label = document.querySelector(`label[for="${CSS.escape(id)}"]`);
     if (label && label.textContent) {
       return label.textContent.trim();
     }
@@ -2767,7 +2809,15 @@ function getImplicitRole(tag: string): string | null {
     'h3': 'heading',
     'h4': 'heading',
     'h5': 'heading',
-    'h6': 'heading'
+    'h6': 'heading',
+    'nav': 'navigation',
+    'main': 'main',
+    'footer': 'contentinfo',
+    'header': 'banner',
+    'article': 'article',
+    'aside': 'complementary',
+    'form': 'form',
+    'section': 'region'
   };
   return roleMap[tag] || null;
 }
@@ -2981,6 +3031,7 @@ export function createBrowserBundle(): string {
     ${getPriorityColor.toString()}
     ${escapeHtml.toString()}
     ${buildPlaywrightLocators.toString()}
+    ${escapeGetByValue.toString()}
     ${findLabelForInput.toString()}
     ${getImplicitRole.toString()}
     ${browserLocatorLogic.toString()}
