@@ -6,13 +6,13 @@ import { IframeInfo } from './action.utils';
 export class AssertionUtils {
     async assertVisible(page: Page, selector: string,type: string, iframeDetails?: IframeInfo): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await expect(loc).toBeVisible();
     }
 
     async assertText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, text: string): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await expect(loc).toHaveText(text);
     }
 
@@ -26,7 +26,7 @@ export class AssertionUtils {
 
     async assertIsEnabled(page: Page, selector: string, type: string, iframeDetails?: IframeInfo): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = frame.locator(selector);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await expect(loc).toBeEnabled();
     }
 }

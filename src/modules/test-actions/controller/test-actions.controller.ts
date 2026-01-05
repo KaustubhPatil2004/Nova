@@ -1,9 +1,10 @@
-import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Post } from "@nestjs/common";
+import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Post, Req } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBody } from "@nestjs/swagger";
 import { TestActionsService } from "../services/test-actions.service";
 import { TestActionSaveDto } from "../dtos/test-action-save.dto";
 import { TestActionCreateDto } from "../dtos/test-action-create.dto";
 import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
+import { JwtPayload } from "src/auth/jwt-payload.interface";
 
 @ApiTags('test-actions')
 @Controller("test-actions")
@@ -88,9 +89,10 @@ export class TestActionsController {
     })
     @ApiResponse({ status: 409, description: 'Test action already exists' })
     @ApiResponse({ status: 404, description: 'Context not found' })
-    async createTestAction(@Body() testActionCreateDto: TestActionCreateDto) {
+    async createTestAction(@Body() testActionCreateDto: TestActionCreateDto, @Req() req: any) {
+        const jwtPayload = req.user as JwtPayload;
         try {
-            return this.testActionsService.createTestAction(testActionCreateDto);
+            return this.testActionsService.createTestAction(testActionCreateDto, jwtPayload);
         } catch (error) {
             if (error.statusCode && error.statusCode === 409) {
                 throw new ConflictException(error.message);
@@ -118,9 +120,10 @@ export class TestActionsController {
     })
     @ApiResponse({ status: 404, description: 'Test action not found' })
     @ApiResponse({ status: 409, description: 'Update conflict' })
-    async updateTestAction(@Body() testActionUpdateDto: TestActionUpdateDto, @Param("actionId") actionId: string) {
+    async updateTestAction(@Body() testActionUpdateDto: TestActionUpdateDto, @Param("actionId") actionId: string , @Req() req: any) {
+        const jwtPayload = req.user as JwtPayload;
         try {
-            return await this.testActionsService.updateTestAction(testActionUpdateDto.id, testActionUpdateDto);
+            return await this.testActionsService.updateTestAction(testActionUpdateDto.id, testActionUpdateDto, jwtPayload);
         } catch (error) {
             if (error.statusCode && error.statusCode === 409) {
                 throw new ConflictException(error.message);

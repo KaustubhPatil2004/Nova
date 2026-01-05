@@ -1,4 +1,4 @@
-import { Page } from "playwright";
+import { Frame, Page } from "playwright";
 import { IframeInfo } from "./action.utils";
 import { LocatorDocument, locatorDetails } from "src/modules/locators/schema/locators.schema";
 import { StepParameter } from "src/modules/test-actions/schema/playwright-step.schema";
@@ -9,6 +9,8 @@ export class CommonUtils {
         // ----------------------------------------
         // STEP 1 — If we KNOW the iframe, target it directly
         // ----------------------------------------
+
+
         if (iframeInfo?.isFromIframe) {
 
             // A) Find by Name
@@ -30,6 +32,11 @@ export class CommonUtils {
                 });
                 if (frame) return frame;
             }
+        }
+
+        if (selector.startsWith('getBy') || selector.includes(' >> ')) {
+            // Use page directly - no frame detection needed!
+            return page;
         }
 
         // ----------------------------------------
@@ -81,12 +88,27 @@ export class CommonUtils {
     static getParameterValue(param: StepParameter, context: ExecutionContext): string {
         const paramValue = param.value || "";
         const isLocalParam = context.actionParameters ? context.actionParameters.find(p => p.name === paramValue && p.paramType === "local") : null;
-        const result = isLocalParam
+        let result = isLocalParam
             ? context.localVariables![paramValue]
             : (context.testCaseParameter
-                ? context.testCaseParameter.find(p => p.name === paramValue)?.value || context.actionParameters?.find(p => p.name === paramValue)?.value || paramValue
+                ? context.testCaseParameter.find(p => p.name === paramValue)?.value 
+                    || context.actionParameters?.find(p => p.name === paramValue)?.value 
+                    || context.globalProperties?.find(p=>p.globalProperty === paramValue)?.value
+                    || paramValue
                 : paramValue);
 
         return result || ""; // Ensure we always return a string
+    }
+
+    static async getLocatorFromPageOrFrame(frame:Page|Frame, selector:string) {
+        if(selector.startsWith('getBy')) {
+            const getLocatorFn = new Function('frame', `return frame.${selector}`);
+            const locator = getLocatorFn(frame);
+            await locator.first().waitFor({ state: "attached", timeout: 5000 });
+            return locator.first();
+        }
+        const locator = frame.locator(selector);
+        await locator.first().waitFor({ state: "attached", timeout: 5000 });
+        return locator.first();
     }
 }

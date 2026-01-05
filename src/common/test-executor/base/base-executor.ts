@@ -30,6 +30,7 @@ import { JSFunctionUtils } from "../utils/JsFunction.utils";
 import { TestActionDocument, TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
 import { WebSocket } from 'ws';
 import { FileStorageService } from "src/modules/file-storage/service/file-storage.service";
+import { GlobalPropertiesService } from "src/modules/resources/service/global-properties.service";
 
 @Injectable()
 export class BaseExecutor {
@@ -49,7 +50,8 @@ export class BaseExecutor {
         private readonly testActionService: TestActionsService,
         private readonly interpreterService: InterpreterService,
         private readonly testApiService: ApiService,
-        private readonly fileStorageService: FileStorageService
+        private readonly fileStorageService: FileStorageService,
+        private readonly globalPropertiesService: GlobalPropertiesService,
     ) { }
 
     async executeTestCase(): Promise<{ status: string, errorDetails?: ErrorDetails }> {
@@ -87,7 +89,8 @@ export class BaseExecutor {
                     testCaseParameter: actionDetails.parameters,
                     actionParameters: action.parameters,
                     localVariables: localVariables,
-                    actionContext: action.context
+                    actionContext: action.context,
+                    globalProperties: await this.globalPropertiesService.getDecryptedGlobalProperties(action.squad),
                 };
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
                 for (const step of action.steps) {
@@ -151,7 +154,8 @@ export class BaseExecutor {
             testCaseParameter: testCaseParameters,
             actionParameters: testAction ? testAction.parameters : [],
             localVariables: localVariables,
-            actionContext: actionContext
+            actionContext: actionContext,
+            globalProperties: testAction ? await this.globalPropertiesService.getDecryptedGlobalProperties(testAction.squad) : [],
         };
         try {
             const result = await this.interpreterService.interpret(step, executionContext, this, {} as PreviousStatementResult, webSocketClient);

@@ -12,6 +12,7 @@ import { TestExecutorModule } from 'src/common/test-executor/test-executor.modul
 import { TestActionsModule } from '../test-actions/test-actions.module';
 import { ApiModule } from '../api/api.module';
 import { FileStorageModule } from '../file-storage/file-storage.module';
+import { ResourcesModule } from '../resources/resources.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { FileStorageModule } from '../file-storage/file-storage.module';
     TestActionsModule, // Import the module that provides TestActionsService
     ApiModule, 
     FileStorageModule,
+    ResourcesModule,
   ],
   controllers: [IseController],
   providers: [
