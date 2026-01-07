@@ -197,7 +197,7 @@ export class BaseExecutor {
             const param = step.parameters?.find(p => p.name === paramName);
             if (!param) return '';
 
-            return (paramName === 'locator' || paramName === 'variableName')
+            return (paramName === 'locator' || paramName === 'variableName' || paramName === 'stringToConcat')
                 ? param.value || '' // Locator is always direct value
                 : resolveParameterValue(param);
         };
@@ -226,7 +226,8 @@ export class BaseExecutor {
             format: getParam('format'),
             days: getParam('days'),
             valueToAdd: getParam('valueToAdd'),
-            fileName: getParam('fileName')
+            fileName: getParam('fileName'),
+            stringToConcat: getParam('stringToConcat'),
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
@@ -357,6 +358,10 @@ export class BaseExecutor {
                     params.valueToAdd = await APIUtils.parseApiResponse(params.valueToAdd, executionContext);
                     const sumResult = JSFunctionUtils.addNumbers(params.value, params.valueToAdd);
                     localVariables![params.variableName] = sumResult.toString();
+                    break;
+                case 'JSF_004': // Concat strings and store in variable
+                    const concatResult = JSFunctionUtils.concatStrings(params.stringToConcat, executionContext);
+                    localVariables![params.variableName] = concatResult;
                     break;
 
                 default:

@@ -91,17 +91,61 @@ export class CommonUtils {
         let result = isLocalParam
             ? context.localVariables![paramValue]
             : (context.testCaseParameter
-                ? context.testCaseParameter.find(p => p.name === paramValue)?.value 
-                    || context.actionParameters?.find(p => p.name === paramValue)?.value 
-                    || context.globalProperties?.find(p=>p.globalProperty === paramValue)?.value
-                    || paramValue
+                ? context.testCaseParameter.find(p => p.name === paramValue)?.value
+                || context.actionParameters?.find(p => p.name === paramValue)?.value
+                || context.globalProperties?.find(p => p.globalProperty === paramValue)?.value
+                || paramValue
                 : paramValue);
 
         return result || ""; // Ensure we always return a string
     }
 
-    static async getLocatorFromPageOrFrame(frame:Page|Frame, selector:string) {
-        if(selector.startsWith('getBy')) {
+    static getObjectParameterValue(param: string, context: ExecutionContext): string {
+        const paramName = param.replace('{{$', '').replace('}}', '');
+        let paramValue: string = "";
+        if (paramName.includes("->")) {
+            const variableParts = paramName.split("->");
+            const objectName = variableParts[0];
+            const objectBody = CommonUtils.getParameterValue({ name: objectName, value: objectName, type: "PARAMETER" }, context);
+            if (objectBody) {
+                let parsedResponse = JSON.parse(objectBody);
+                for (let i = 1; i < variableParts.length; i++) {
+                    const part = variableParts[i].trim();
+                    if (parsedResponse.hasOwnProperty(part)) {
+                        paramValue = parsedResponse[part];
+                    }
+                    parsedResponse = parsedResponse[part];
+                }
+            }
+        }
+        else {
+            paramValue = CommonUtils.getParameterValue({ value: paramName, name: paramName, type: "PARAMETER" }, context);
+        }
+        return paramValue;
+    }
+
+    static splitAndExtractParameters(input: string): Array<{ type: 'variable' | 'text', value: string }> {
+        // Split by the pattern {{$...}} but keep the delimiters
+        const parts = input.split(/(\{\{\$[^}]+\}\})/);
+
+        const result: Array<{ type: 'variable' | 'text', value: string }> = [];
+
+        for (const part of parts) {
+            if (part.startsWith('{{$') && part.endsWith('}}')) {
+                // Extract parameter name without {{$ and }}
+                const paramName = part.slice(3, -2);
+                result.push({ type: 'variable', value: paramName });
+            } else if (part.length > 0) {
+                // Add non-empty text parts
+                result.push({ type: 'text', value: part });
+            }
+        }
+
+        return result;
+    }
+
+    static async getLocatorFromPageOrFrame(frame: Page | Frame, selector: string) {
+        if (selector.startsWith('getBy')) {
             const getLocatorFn = new Function('frame', `return frame.${selector}`);
             const locator = getLocatorFn(frame);
             await locator.first().waitFor({ state: "attached", timeout: 5000 });

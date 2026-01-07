@@ -1,3 +1,6 @@
+import { ExecutionContext } from "../interfaces/executor.interface";
+import { CommonUtils } from "./common.utils";
+
 export class JSFunctionUtils {
     static splitStringByDelimiter(input: string, delimiter: string): string[] {
         return input.toString().split(delimiter);
@@ -15,7 +18,7 @@ export class JSFunctionUtils {
             return `${month}/${day}/${year}`;
         } else if (format.toUpperCase().includes('DD-MM-YYYY')) {
             return `${day}-${month}-${year}`;
-        } else if(format.toUpperCase().includes('DD/MM/YYYY')) {
+        } else if (format.toUpperCase().includes('DD/MM/YYYY')) {
             return `${day}/${month}/${year}`;
         }
         else {
@@ -30,5 +33,20 @@ export class JSFunctionUtils {
             throw new Error("Invalid number input");
         }
         return num1 + num2;
+    }
+
+    static concatStrings(stringToConcat: string, context: ExecutionContext): string {
+        const parts = CommonUtils.splitAndExtractParameters(stringToConcat);
+        let result = "";
+        for (const part of parts) {
+            if (part.type === 'text') {
+                result += part.value;
+            }
+            else {
+                const value = CommonUtils.getObjectParameterValue(part.value, context);
+                result += value;
+            }
+        }
+        return result;
     }
 }
