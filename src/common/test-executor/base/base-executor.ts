@@ -170,6 +170,11 @@ export class BaseExecutor {
         const { page, locators, executionId, testCaseParameter, actionParameters, localVariables, actionContext } = executionContext;
         const actionId = step.actionId;
         const stepNumber: number = step.stepOrder;
+        try {
+            await page.waitForLoadState('load', { timeout: 30000 });
+        } catch (error) {
+            console.log('Navigation wait timeout or page already loaded');
+        }
 
         // Helper function to resolve parameter value
         const resolveParameterValue = (param: StepParameter): string => {

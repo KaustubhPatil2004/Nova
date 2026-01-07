@@ -148,11 +148,11 @@ export class CommonUtils {
         if (selector.startsWith('getBy')) {
             const getLocatorFn = new Function('frame', `return frame.${selector}`);
             const locator = getLocatorFn(frame);
-            await locator.first().waitFor({ state: "attached", timeout: 5000 });
+            // await locator.first().waitFor({ state: "attached", timeout: 5000 });
             return locator.first();
         }
         const locator = frame.locator(selector);
-        await locator.first().waitFor({ state: "attached", timeout: 5000 });
+        // await locator.first().waitFor({ state: "attached", timeout: 5000 });
         return locator.first();
     }
 }
