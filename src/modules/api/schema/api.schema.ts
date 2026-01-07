@@ -4,6 +4,28 @@ import { Type } from "class-transformer";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 @Schema({ _id: false })
+export class HeaderValue {
+    @ApiProperty()
+    @IsString()
+    @IsNotEmpty()
+    @Prop({ required: true })
+    value: string;
+
+    @ApiProperty()
+    @IsBoolean()
+    @Prop({ required: true })
+    isParameter: boolean;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    @Prop()
+    paramType?: string;
+}
+export const HeaderValueSchema = SchemaFactory.createForClass(HeaderValue);
+
+
+@Schema({ _id: false })
 export class Headers {
     @ApiProperty()
     @IsString()
@@ -11,15 +33,11 @@ export class Headers {
     @Prop({ required: true })
     key: string;
 
-    @ApiProperty()
+    @ApiProperty({type: HeaderValue})
     @ValidateNested()
-    @Type(() => Object)
-    @Prop({ type: Object, required: true })
-    value: {
-        value: string;
-        isParameter: boolean;
-        paramType?: string;
-    };
+    @Type(() => HeaderValue)
+    @Prop({ type: HeaderValueSchema, required: true })
+    value: HeaderValue;
 }
 export const HeadersSchema = SchemaFactory.createForClass(Headers);
 
