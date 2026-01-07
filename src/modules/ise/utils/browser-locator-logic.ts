@@ -257,6 +257,7 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
     // Prioritize stable, semantic attributes (LWC-optimized)
     const candidateAttrs = [
       { name: 'data-target-selection-name', combineOnly: false },  // ✅ Salesforce unique ID (highest priority)
+      { name: 'data-label', combineOnly: false },        // ✅ Salesforce menu item label - VERY STABLE
       { name: 'data-testid', combineOnly: false },       // ✅ Test automation attributes
       { name: 'data-test', combineOnly: false },         // ✅ Test automation attributes
       { name: 'test-id', combineOnly: false },           // ✅ Test automation attributes
@@ -498,6 +499,26 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
       // Add final element selector with multiple attribute variations
       const attrs = getUniqueAttributes(el);
       const tag = el.tagName.toLowerCase();
+
+      // 🔥 NEW: Get text content for buttons/links to make selectors unique
+      const text = getElementText(el);
+      
+      // 🔥 HIGHEST PRIORITY: Text-based selectors for interactive elements
+      if ((tag === 'button' || tag === 'a') && text && text.length > 0 && text.length <= 50) {
+        // Text-only selector (most stable)
+        selectors.push([...segments, `${tag}:has-text("${text}")`].join(' >> '));
+        
+        // Exact text match
+        if (!text.includes('...')) {
+          selectors.push([...segments, `${tag}:has-text("${text}"):has-text("${text}")`].join(' >> '));
+        }
+        
+        // Text + role (if available)
+        const roleAttr = attrs.find(a => a.attr === 'role');
+        if (roleAttr) {
+          selectors.push([...segments, `${tag}[role="${escapeCssValue(roleAttr.value)}"]:has-text("${text}")`].join(' >> '));
+        }
+      }
       
       if (attrs.length > 0) {
         // Generate selectors for each attribute (skip combineOnly attributes)
@@ -515,6 +536,12 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
             selectors.push([...segments, `${tag}[aria-describedby="${escapeCssValue(value)}"]`].join(' >> '));
           } else if (attr === 'name') {
             selectors.push([...segments, `${tag}[name="${escapeCssValue(value)}"]`].join(' >> '));
+          } else if (attr === 'data-label') {
+            // 🔥 NEW: Add data-label support for Salesforce menu items
+            selectors.push([...segments, `${tag}[data-label="${escapeCssValue(value)}"]`].join(' >> '));
+          } else if (attr === 'href' && !value.includes('javascript:') && value !== '#') {
+            // 🔥 NEW: Add href if it's meaningful (not placeholder)
+            selectors.push([...segments, `${tag}[href="${escapeCssValue(value)}"]`].join(' >> '));
           } else if (attr !== 'class') {
             selectors.push([...segments, `${tag}[${attr}="${escapeCssValue(value)}"]`].join(' >> '));
           }

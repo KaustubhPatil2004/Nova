@@ -24,9 +24,9 @@ export class Headers {
 export const HeadersSchema = SchemaFactory.createForClass(Headers);
 
 export type JSONStructuredRequestBody =
-  | string
-  | JSONStructuredRequestBody[]
-  | { [key: string]: JSONStructuredRequestBody };
+    | string
+    | JSONStructuredRequestBody[]
+    | { [key: string]: JSONStructuredRequestBody };
 
 @Schema({ _id: false })
 export class XMLParameter {
@@ -34,16 +34,16 @@ export class XMLParameter {
     @IsString()
     @Prop({ required: true })
     type: 'parameter';
-    
+
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
     @Prop({ required: true })
     name: string;
-    
+
     @ApiProperty({ enum: ['input', 'output', 'inputoutput', 'local'] })
     @IsEnum(['input', 'output', 'inputoutput', 'local'])
-    @Prop({ 
+    @Prop({
         required: true,
         enum: ['input', 'output', 'inputoutput', 'local']
     })
@@ -59,12 +59,12 @@ export class XMLChildren {
     @IsNotEmpty()
     @Prop({ required: true })
     tag: string;
-    
+
     @ApiPropertyOptional()
     @IsOptional()
     @Prop({ type: Object, default: {} })
     attributes?: { [key: string]: string };
-    
+
     @ApiPropertyOptional()
     @IsOptional()
     @IsArray()
@@ -104,18 +104,18 @@ export class FormDataField {
     @IsNotEmpty()
     @Prop({ required: true })
     value: string;
-    
+
     @ApiProperty()
     @IsBoolean()
     @Prop({ required: true })
     isParameter: boolean;
-    
+
     @ApiPropertyOptional({ enum: ['input', 'output', 'inputoutput', 'local'] })
     @IsOptional()
     @IsEnum(['input', 'output', 'inputoutput', 'local'])
     @Prop()
     paramType?: 'input' | 'output' | 'inputoutput' | 'local';
-    
+
     @ApiProperty()
     @IsBoolean()
     @Prop({ required: true })
@@ -129,7 +129,7 @@ export class FormDataStructuredRequestBody {
     @IsString()
     @Prop({ required: true })
     type: 'form-data';
-    
+
     @ApiProperty()
     @Prop({ type: Object })
     fields: { [key: string]: FormDataField };
@@ -142,13 +142,13 @@ export class TextSegment {
     @IsEnum(['text', 'parameter'])
     @Prop({ required: true, enum: ['text', 'parameter'] })
     type: 'text' | 'parameter';
-    
+
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
     @Prop({ required: true })
     value: string;
-    
+
     @ApiPropertyOptional({ enum: ['input', 'output', 'inputoutput', 'local'] })
     @IsOptional()
     @IsEnum(['input', 'output', 'inputoutput', 'local'])
@@ -163,13 +163,13 @@ export class TextStructuredRequestBody {
     @IsString()
     @Prop({ required: true })
     type: 'text';
-    
+
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
     @Prop({ required: true })
     content: string;
-    
+
     @ApiProperty({ type: [TextSegment] })
     @IsArray()
     @ValidateNested({ each: true })
@@ -198,8 +198,10 @@ export class RequestBody {
         paramType: "input" | "output" | "inputoutput" | "local";
     }[];
 
-    @ApiProperty()
-    @Prop({ type: Object, required: true })
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Object)
+    @Prop({ type: Object, required: false })
     structured: JSONStructuredRequestBody | XMLStructuredRequestBody | FormDataStructuredRequestBody | TextStructuredRequestBody;
 }
 export const RequestBodySchema = SchemaFactory.createForClass(RequestBody);

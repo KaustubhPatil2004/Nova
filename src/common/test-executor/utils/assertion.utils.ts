@@ -12,8 +12,22 @@ export class AssertionUtils {
 
     async assertText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, text: string): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
-        await expect(loc).toHaveText(text);
+        const locator = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
+        const tagName = await locator.evaluate((el: HTMLElement) => el.tagName.toLowerCase());
+        
+        if (tagName === 'input' || tagName === 'textarea') {
+            // For input/textarea, check the value attribute
+            await expect(locator).toHaveValue(text, { timeout: 5000 });
+        } else if (tagName === 'select') {
+            // For select, check selected option text
+            const selectedText = await locator.evaluate((el: HTMLSelectElement) => {
+                return el.options[el.selectedIndex]?.text || '';
+            });
+            expect(selectedText).toBe(text);
+        } else {
+            // For other elements (div, span, p, etc.), check text content
+            await expect(locator).toHaveText(text, { timeout: 5000 });
+        }
     }
 
     async assertURL(page:Page, url: string): Promise<void> {
