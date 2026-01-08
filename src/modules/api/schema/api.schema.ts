@@ -2,6 +2,8 @@ import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
 import { IsString, IsBoolean, IsOptional, IsArray, ValidateNested, IsNotEmpty, IsEnum } from "class-validator";
 import { Type } from "class-transformer";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { Document, Types } from "mongoose";
+
 
 @Schema({ _id: false })
 export class HeaderValue {
@@ -198,7 +200,7 @@ export class TextStructuredRequestBody {
 export const TextStructuredRequestBodySchema = SchemaFactory.createForClass(TextStructuredRequestBody);
 
 @Schema({ _id: false })
-export class RequestBody {
+export class CustomRequestBody {
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
@@ -222,10 +224,15 @@ export class RequestBody {
     @Prop({ type: Object, required: false })
     structured: JSONStructuredRequestBody | XMLStructuredRequestBody | FormDataStructuredRequestBody | TextStructuredRequestBody;
 }
-export const RequestBodySchema = SchemaFactory.createForClass(RequestBody);
+export const RequestBodySchema = SchemaFactory.createForClass(CustomRequestBody);
 
 @Schema({ collection: 'apis' })
 export class ApiModel {
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    _id?: string; 
+    
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
@@ -257,11 +264,11 @@ export class ApiModel {
     @Prop({ type: [HeadersSchema], required: true })
     headers: Headers[];
 
-    @ApiProperty({ type: RequestBody })
+    @ApiProperty({ type: CustomRequestBody })
     @ValidateNested()
-    @Type(() => RequestBody)
+    @Type(() => CustomRequestBody)
     @Prop({ type: RequestBodySchema, required: true })
-    body: RequestBody;
+    body: CustomRequestBody;
 
     @ApiProperty()
     @IsString()
@@ -284,6 +291,16 @@ export class ApiModel {
     @ApiPropertyOptional()
     @Prop()
     modifiedAt: Date;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    squad?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    team?: string;
 }
 export type ApiDocument = ApiModel & Document;
 export const ApiSchema = SchemaFactory.createForClass(ApiModel);
