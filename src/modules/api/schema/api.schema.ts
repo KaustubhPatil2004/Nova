@@ -295,11 +295,13 @@ export class ApiModel {
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
+    @Prop()
     squad?: string;
 
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
+    @Prop()
     team?: string;
 }
 export type ApiDocument = ApiModel & Document;

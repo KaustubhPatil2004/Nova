@@ -13,7 +13,7 @@ export class ApiService {
 
     async addApi(requestBody: SaveApiDto, jwtPayload:JwtPayload): Promise<ApiModel> {
         const existingApi = await this.requestBodyModel.findOne({ apiName: requestBody.apiName}).exec();
-        if(existingApi){
+        if(existingApi && ((existingApi.squad && existingApi.squad === jwtPayload.squad) || (existingApi.team && existingApi.team === jwtPayload.team))){
             throw {
                 success: false,
                 message: `API with name "${requestBody.apiName}" already exists`,
