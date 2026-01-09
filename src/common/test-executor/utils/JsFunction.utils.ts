@@ -47,6 +47,7 @@ export class JSFunctionUtils {
                 result += value;
             }
         }
+        console.log('Concatenated Result:', result);
         return result;
     }
 }

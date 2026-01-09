@@ -321,6 +321,9 @@ export class BaseExecutor {
                 case 'ASSERT_004': // Assert the page title.
                     await this.assertionUtils.assertTitle(page, params.title);
                     break;
+                case 'ASSERT_005': // Assert the element is invisible.
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertInvisible.bind(this.assertionUtils));
+                    break;
                 case 'WAIT_001': // Wait for Element to Appear
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.waitUtils.waitForElement.bind(this.waitUtils), params.timeout);
                     break;
