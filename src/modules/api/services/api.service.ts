@@ -62,6 +62,7 @@ export class ApiService {
         if((existingApi.squad && existingApi.squad !== jwtPayload.squad) || (existingApi.team && existingApi.team !== jwtPayload.team)){
             throw new NotFoundException(`API with name "${requestBody.apiName}" not found in context "${requestBody.context}"`);
         }
+        existingApi.apiName = requestBody.apiName;
         existingApi.method = requestBody.method;
         existingApi.url = requestBody.url;
         existingApi.requestType = requestBody.requestType;

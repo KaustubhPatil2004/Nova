@@ -4,6 +4,8 @@ import { Connection, Model } from 'mongoose';
 import { GridFSBucket, ObjectId } from 'mongodb';
 import { Readable } from 'stream';
 import { FileStorageDocument, FileStorageModel, FileStorageSchema } from '../schema/file-storage.schema';
+import { JwtPayload } from 'src/auth/jwt-payload.interface';
+import { TestActionsService } from 'src/modules/test-actions/services/test-actions.service';
 
 @Injectable()
 export class FileStorageService {
@@ -13,6 +15,7 @@ export class FileStorageService {
   constructor(
     @InjectConnection() private connection: Connection,
     @InjectModel(FileStorageSchema.name) private fileStorageModel: Model<FileStorageDocument>,
+    private readonly testActionService: TestActionsService
 ) {}
 
   private getGridFSBucket(): GridFSBucket {
@@ -120,11 +123,21 @@ export class FileStorageService {
     }
   }
 
-  async deleteFile(fileId: string | ObjectId): Promise<boolean> {
+  async deleteFile(fileId: string | ObjectId, actionId:string, jwtPayload: JwtPayload): Promise<boolean> {
+    const actionDetails =  await this.testActionService.getTestActionById(actionId, jwtPayload);
+    if(!actionDetails){
+        throw new NotFoundException(`Test Action with id "${actionId}" does not exist`);
+    }
+    const fileData = await this.fileStorageModel.findOne({ _id: fileId, actionId: actionId }).exec();
+    if (!fileData) {
+        throw new NotFoundException('File not found or actionId mismatch');
+    }
+    
     try {
       const bucket = this.getGridFSBucket();
-      const objectId = typeof fileId === 'string' ? new ObjectId(fileId) : fileId;
+      const objectId = typeof fileData.fileId === 'string' ? new ObjectId(fileData.fileId) : fileData.fileId;
       await bucket.delete(objectId);
+      await fileData.deleteOne();
       return true;
     } catch (error) {
       return false;
@@ -178,8 +191,40 @@ export class FileStorageService {
     }
   }
 
+  async searchFilesById(fileIds: string[]): Promise<any[]> {
+    try {
+      const bucket = this.getGridFSBucket();
+      return await bucket
+        .find({
+          $or: [
+            { _id: { $in: fileIds.map(id => new ObjectId(id)) } }
+          ]
+        })
+        .toArray();
+    } catch (error) {
+      throw new BadRequestException(`Search failed: ${error.message}`);
+    }
+  }
+
   async getFileIdByFileName(fileName: string): Promise<string | null> {
     const fileRecord = await this.fileStorageModel.findOne({ fileName: fileName });
     return fileRecord ? fileRecord.fileId : null;
+  }
+
+  async getFilesByActionId(actionId: string, jwtPayload: JwtPayload):Promise<any[]> {
+    const actionDetails =  await this.testActionService.getTestActionById(actionId, jwtPayload);
+    if(!actionDetails){
+        throw new NotFoundException(`Test Action with id "${actionId}" does not exist`);
+    }
+    const fileData = await this.fileStorageModel.find({ actionId: actionId }).exec();
+    const fileIds = fileData.map(file => file.fileId.toString());
+    const filesInGridFS = await this.searchFilesById(fileIds);
+    return filesInGridFS.map(file => ({
+        fileDataId: fileData.find(fd => fd.fileId.toString() === file._id.toString())?._id || null,
+        id: file._id,
+        filename: file.filename,
+        uploadDate: file.uploadDate,
+        metadata: file.metadata
+    }));
   }
 }
