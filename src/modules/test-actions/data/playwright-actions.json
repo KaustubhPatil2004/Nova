@@ -175,6 +175,16 @@
     "playwrightMethod": "expect(page).toHaveTitle(title)"
   },
   {
+    "actionType": "Assertions",
+    "action": "Verify Element is Invisible",
+    "actionId": "ASSERT_005",
+    "description": "Check if the chosen element is not visible on the page.",
+    "parameters": [
+      { "name": "locator", "type": "string", "required": true, "description": "The selector of the element to verify." }
+    ],
+    "playwrightMethod": "expect(page.locator(<selector>)).toBeHidden()"
+  },
+  {
     "actionType": "Wait",
     "action": "Wait for Element to Appear",
     "actionId": "WAIT_001",
