@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Put, Query } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from "@nestjs/swagger";
 import { LocatorService } from "../services/locator.service";
 import { type locatorDetails, LocatorDocument } from "../schema/locators.schema";
@@ -38,4 +38,16 @@ export class LocatorController {
             };
         }
     }
+
+    @Delete()
+    @ApiOperation({ summary: 'Delete locators by context and name', description: 'Deletes locators for a specific context' })
+    @ApiResponse({ status: 200, description: 'Locators deleted successfully', schema: { example: { success: true, message: 'Locators deleted successfully' } } })
+    async deleteLocatorsByContext(@Query('context') context: string, @Query('locatorName') locatorName: string): Promise<any> {
+        const result = await this.locatorService.deleteLocatorsByContext(context, locatorName);
+        return {
+            success: result? true : false,
+            message: result ? 'Locators deleted successfully' : 'Failed to delete locators'
+        };
+    }
+
 }

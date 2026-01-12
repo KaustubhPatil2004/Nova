@@ -58,4 +58,12 @@ export class LocatorService {
         // Return the updated document
         return this.locatorModel.findOne({ context }).exec();
     }
+
+    async deleteLocatorsByContext(context: string, locatorName: string) {
+        const result = await this.locatorModel.updateOne(
+            { context: context },
+            { $pull: { locators: { locatorName: locatorName } } }
+        ).exec();
+        return result;
+    }
 }
