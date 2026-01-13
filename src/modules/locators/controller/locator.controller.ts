@@ -34,7 +34,7 @@ export class LocatorController {
         } catch (error) {
             return {
                 success: false,
-                message: `Error updating locators: ${error.message}`
+                message: `Error updating locators`
             };
         }
     }

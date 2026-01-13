@@ -45,10 +45,12 @@ export class AssertionUtils {
             await expect(locator).toHaveValue(text, { timeout: 5000 });
         } else if (tagName === 'select') {
             // For select, check selected option text
-            const selectedText = await locator.evaluate((el: HTMLSelectElement) => {
-                return el.options[el.selectedIndex]?.text || '';
-            });
-            expect(selectedText).toBe(text);
+             await expect.poll(async () => {
+                return await locator.evaluate((el: HTMLSelectElement) => {
+                    const option = el.options[el.selectedIndex];
+                    return option ? option.text.trim() : '';
+                });
+            }, { timeout: 5000 }).toBe(text);
         } else {
             // For other elements (div, span, p, etc.), check text content
             await expect(locator).toHaveText(text, { timeout: 5000 });
