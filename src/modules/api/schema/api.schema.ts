@@ -2,6 +2,30 @@ import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
 import { IsString, IsBoolean, IsOptional, IsArray, ValidateNested, IsNotEmpty, IsEnum } from "class-validator";
 import { Type } from "class-transformer";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { Document, Types } from "mongoose";
+
+
+@Schema({ _id: false })
+export class HeaderValue {
+    @ApiProperty()
+    @IsString()
+    @IsNotEmpty()
+    @Prop({ required: true })
+    value: string;
+
+    @ApiProperty()
+    @IsBoolean()
+    @Prop({ required: true })
+    isParameter: boolean;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    @Prop()
+    paramType?: string;
+}
+export const HeaderValueSchema = SchemaFactory.createForClass(HeaderValue);
+
 
 @Schema({ _id: false })
 export class Headers {
@@ -11,22 +35,18 @@ export class Headers {
     @Prop({ required: true })
     key: string;
 
-    @ApiProperty()
+    @ApiProperty({type: HeaderValue})
     @ValidateNested()
-    @Type(() => Object)
-    @Prop({ type: Object, required: true })
-    value: {
-        value: string;
-        isParameter: boolean;
-        paramType?: string;
-    };
+    @Type(() => HeaderValue)
+    @Prop({ type: HeaderValueSchema, required: true })
+    value: HeaderValue;
 }
 export const HeadersSchema = SchemaFactory.createForClass(Headers);
 
 export type JSONStructuredRequestBody =
-  | string
-  | JSONStructuredRequestBody[]
-  | { [key: string]: JSONStructuredRequestBody };
+    | string
+    | JSONStructuredRequestBody[]
+    | { [key: string]: JSONStructuredRequestBody };
 
 @Schema({ _id: false })
 export class XMLParameter {
@@ -34,16 +54,16 @@ export class XMLParameter {
     @IsString()
     @Prop({ required: true })
     type: 'parameter';
-    
+
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
     @Prop({ required: true })
     name: string;
-    
+
     @ApiProperty({ enum: ['input', 'output', 'inputoutput', 'local'] })
     @IsEnum(['input', 'output', 'inputoutput', 'local'])
-    @Prop({ 
+    @Prop({
         required: true,
         enum: ['input', 'output', 'inputoutput', 'local']
     })
@@ -59,12 +79,12 @@ export class XMLChildren {
     @IsNotEmpty()
     @Prop({ required: true })
     tag: string;
-    
+
     @ApiPropertyOptional()
     @IsOptional()
     @Prop({ type: Object, default: {} })
     attributes?: { [key: string]: string };
-    
+
     @ApiPropertyOptional()
     @IsOptional()
     @IsArray()
@@ -104,18 +124,18 @@ export class FormDataField {
     @IsNotEmpty()
     @Prop({ required: true })
     value: string;
-    
+
     @ApiProperty()
     @IsBoolean()
     @Prop({ required: true })
     isParameter: boolean;
-    
+
     @ApiPropertyOptional({ enum: ['input', 'output', 'inputoutput', 'local'] })
     @IsOptional()
     @IsEnum(['input', 'output', 'inputoutput', 'local'])
     @Prop()
     paramType?: 'input' | 'output' | 'inputoutput' | 'local';
-    
+
     @ApiProperty()
     @IsBoolean()
     @Prop({ required: true })
@@ -129,7 +149,7 @@ export class FormDataStructuredRequestBody {
     @IsString()
     @Prop({ required: true })
     type: 'form-data';
-    
+
     @ApiProperty()
     @Prop({ type: Object })
     fields: { [key: string]: FormDataField };
@@ -142,13 +162,13 @@ export class TextSegment {
     @IsEnum(['text', 'parameter'])
     @Prop({ required: true, enum: ['text', 'parameter'] })
     type: 'text' | 'parameter';
-    
+
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
     @Prop({ required: true })
     value: string;
-    
+
     @ApiPropertyOptional({ enum: ['input', 'output', 'inputoutput', 'local'] })
     @IsOptional()
     @IsEnum(['input', 'output', 'inputoutput', 'local'])
@@ -163,13 +183,13 @@ export class TextStructuredRequestBody {
     @IsString()
     @Prop({ required: true })
     type: 'text';
-    
+
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
     @Prop({ required: true })
     content: string;
-    
+
     @ApiProperty({ type: [TextSegment] })
     @IsArray()
     @ValidateNested({ each: true })
@@ -180,7 +200,7 @@ export class TextStructuredRequestBody {
 export const TextStructuredRequestBodySchema = SchemaFactory.createForClass(TextStructuredRequestBody);
 
 @Schema({ _id: false })
-export class RequestBody {
+export class CustomRequestBody {
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
@@ -198,14 +218,21 @@ export class RequestBody {
         paramType: "input" | "output" | "inputoutput" | "local";
     }[];
 
-    @ApiProperty()
-    @Prop({ type: Object, required: true })
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Object)
+    @Prop({ type: Object, required: false })
     structured: JSONStructuredRequestBody | XMLStructuredRequestBody | FormDataStructuredRequestBody | TextStructuredRequestBody;
 }
-export const RequestBodySchema = SchemaFactory.createForClass(RequestBody);
+export const RequestBodySchema = SchemaFactory.createForClass(CustomRequestBody);
 
 @Schema({ collection: 'apis' })
 export class ApiModel {
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    _id?: string; 
+    
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
@@ -237,11 +264,11 @@ export class ApiModel {
     @Prop({ type: [HeadersSchema], required: true })
     headers: Headers[];
 
-    @ApiProperty({ type: RequestBody })
+    @ApiProperty({ type: CustomRequestBody })
     @ValidateNested()
-    @Type(() => RequestBody)
+    @Type(() => CustomRequestBody)
     @Prop({ type: RequestBodySchema, required: true })
-    body: RequestBody;
+    body: CustomRequestBody;
 
     @ApiProperty()
     @IsString()
@@ -264,6 +291,18 @@ export class ApiModel {
     @ApiPropertyOptional()
     @Prop()
     modifiedAt: Date;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    @Prop()
+    squad?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    @Prop()
+    team?: string;
 }
 export type ApiDocument = ApiModel & Document;
 export const ApiSchema = SchemaFactory.createForClass(ApiModel);

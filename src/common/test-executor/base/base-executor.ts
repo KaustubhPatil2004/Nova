@@ -170,6 +170,11 @@ export class BaseExecutor {
         const { page, locators, executionId, testCaseParameter, actionParameters, localVariables, actionContext } = executionContext;
         const actionId = step.actionId;
         const stepNumber: number = step.stepOrder;
+        try {
+            await page.waitForLoadState('load', { timeout: 30000 });
+        } catch (error) {
+            console.log('Navigation wait timeout or page already loaded');
+        }
 
         // Helper function to resolve parameter value
         const resolveParameterValue = (param: StepParameter): string => {
@@ -197,7 +202,7 @@ export class BaseExecutor {
             const param = step.parameters?.find(p => p.name === paramName);
             if (!param) return '';
 
-            return (paramName === 'locator' || paramName === 'variableName')
+            return (paramName === 'locator' || paramName === 'variableName' || paramName === 'stringToConcat')
                 ? param.value || '' // Locator is always direct value
                 : resolveParameterValue(param);
         };
@@ -226,7 +231,8 @@ export class BaseExecutor {
             format: getParam('format'),
             days: getParam('days'),
             valueToAdd: getParam('valueToAdd'),
-            fileName: getParam('fileName')
+            fileName: getParam('fileName'),
+            stringToConcat: getParam('stringToConcat'),
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
@@ -315,6 +321,9 @@ export class BaseExecutor {
                 case 'ASSERT_004': // Assert the page title.
                     await this.assertionUtils.assertTitle(page, params.title);
                     break;
+                case 'ASSERT_005': // Assert the element is invisible.
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertInvisible.bind(this.assertionUtils));
+                    break;
                 case 'WAIT_001': // Wait for Element to Appear
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.waitUtils.waitForElement.bind(this.waitUtils), params.timeout);
                     break;
@@ -357,6 +366,10 @@ export class BaseExecutor {
                     params.valueToAdd = await APIUtils.parseApiResponse(params.valueToAdd, executionContext);
                     const sumResult = JSFunctionUtils.addNumbers(params.value, params.valueToAdd);
                     localVariables![params.variableName] = sumResult.toString();
+                    break;
+                case 'JSF_004': // Concat strings and store in variable
+                    const concatResult = JSFunctionUtils.concatStrings(params.stringToConcat, executionContext);
+                    localVariables![params.variableName] = concatResult;
                     break;
 
                 default:

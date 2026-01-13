@@ -68,4 +68,13 @@ export class UsersService {
       user: userWithoutPassword
     };
   }
+
+  async validateToken(token: string):Promise<boolean> {
+    try {
+      const decoded = await this.jwtService.verifyAsync(token);
+      return !!decoded;
+    } catch (error) {
+      return false;
+    }
+  }
 }

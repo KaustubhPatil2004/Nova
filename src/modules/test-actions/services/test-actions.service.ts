@@ -68,7 +68,9 @@ export class TestActionsService {
         return await newTestAction.save();
     }
 
-    async getTestActionById(actionId: string): Promise<TestActionDocument | null> {
+    async getTestActionById(actionId: string, jwtPayload?: JwtPayload): Promise<TestActionDocument | null> {
+        if(jwtPayload)
+            return this.testActionModel.findOne({ _id: actionId, squad: jwtPayload.squad, team: jwtPayload.team }).exec();
         return this.testActionModel.findOne({ _id: actionId }).exec();
     }
 

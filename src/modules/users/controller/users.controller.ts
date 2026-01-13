@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, ConflictException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, ConflictException, Req, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBody } from '@nestjs/swagger';
 import { UsersService } from '../services/users.service'; // Updated path
 import { CreateUserDto } from '../dtos/create-user.dto'; // Updated path
@@ -44,4 +44,15 @@ export class UsersController {
   async login(@Body() loginDto: LoginDto) {
     return await this.usersService.login(loginDto.email, loginDto.password);
   }
+
+  @Public()
+  @Get("/validate-token")
+  async validateToken(@Query("token") token:string) {
+    const isValid = await this.usersService.validateToken(token);
+    return {
+      isValid: isValid,
+      message: isValid ? 'Token is valid' : 'Token is invalid'
+    };
+  }
+
 }

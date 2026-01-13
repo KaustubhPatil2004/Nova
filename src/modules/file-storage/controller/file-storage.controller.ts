@@ -10,7 +10,8 @@ import {
   Res, 
   HttpCode,
   BadRequestException,
-  Body
+  Body,
+  Req
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -18,6 +19,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiConsumes, ApiParam, ApiQuery } f
 
 import { Public } from '../../../auth/public.decorator'; // Adjust path as needed
 import { FileStorageService } from '../service/file-storage.service';
+import { JwtPayload } from 'src/auth/jwt-payload.interface';
 
 @ApiTags('File Storage')
 @Controller('files')
@@ -67,7 +69,15 @@ export class FileStorageController {
   @ApiParam({ name: 'fileId', description: 'MongoDB ObjectId of the file' })
   @ApiResponse({ status: 200, description: 'File downloaded successfully' })
   @ApiResponse({ status: 404, description: 'File not found' })
-  async downloadFile(@Param('fileId') fileId: string, @Res() res: Response) {
+  async downloadFile(@Param('fileId') fileId: string,@Query("actionId") actionId:string, @Res() res: Response, @Req() req:any) {
+    const jwtPayload = req.user as JwtPayload;
+    const actionDetails =  await this.fileStorageService.getFilesByActionId(actionId, jwtPayload);
+    if(!actionDetails){
+        throw new BadRequestException(`Test Action with id "${actionId}" does not exist or you do not have access`);
+    }
+    if(!actionDetails.find(file => file.id.toString() === fileId)){
+        throw new BadRequestException(`File with id "${fileId}" is not associated with Action ID "${actionId}" or you do not have access`);
+    }
     const { buffer, metadata } = await this.fileStorageService.downloadFile(fileId);
 
     res.set({
@@ -154,12 +164,22 @@ export class FileStorageController {
   @ApiParam({ name: 'fileId', description: 'MongoDB ObjectId of the file' })
   @ApiResponse({ status: 200, description: 'File deleted successfully' })
   @ApiResponse({ status: 404, description: 'File not found' })
-  async deleteFile(@Param('fileId') fileId: string) {
-    const deleted = await this.fileStorageService.deleteFile(fileId);
+  async deleteFile(@Param('fileId') fileId: string, @Query('actionId') actionId:string, @Req() req:any) {
+    const jwtPayload = req.user as JwtPayload;
+    const deleted = await this.fileStorageService.deleteFile(fileId, actionId, jwtPayload);
 
     return {
       success: deleted,
       message: deleted ? 'File deleted successfully' : 'Failed to delete file or file not found'
     };
+  }
+
+  @Get('/action/:actionId')
+  @ApiOperation({ summary: 'Get files by action ID' })
+  @ApiParam({ name: 'actionId', description: 'Action ID associated with the files' })
+  @ApiResponse({ status: 200, description: 'Files retrieved successfully' })
+  async getFilesByActionId(@Param('actionId') actionId: string, @Req() req:any) {
+    const jwtPayload = req.user as JwtPayload;
+    return await this.fileStorageService.getFilesByActionId(actionId, jwtPayload);
   }
 }
