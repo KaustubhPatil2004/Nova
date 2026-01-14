@@ -17,11 +17,19 @@ interface LocatorSaveResult {
   message?: string;
 }
 
+export type PageEventCallback = (sessionId: string, eventType: 'pageOpened' | 'pageClosed', pageInfo: { pageId: string; url: string; pages: string[] }) => void;
+
+// Internal callback for waiting on page additions
+type PageAddedInternalCallback = (pageId: string) => void;
+
 @Injectable()
 export class IseService implements OnModuleDestroy {
   private userSessions: Map<string, StreamingSessionEntity> = new Map();
   private sessionTimeout = 30 * 60 * 1000; // 30 minutes
   private cleanupInterval: NodeJS.Timeout | null = null;
+  private pageEventCallbacks: Map<string, PageEventCallback> = new Map();
+  // Internal callbacks to notify when a page is added to session
+  private pageAddedCallbacks: Map<string, PageAddedInternalCallback> = new Map();
 
   constructor(
     private readonly playwrightService: PlaywrightService,
@@ -33,11 +41,120 @@ export class IseService implements OnModuleDestroy {
     this.startCleanupTimer();
   }
 
+  registerPageEventCallback(sessionId: string, callback: PageEventCallback): void {
+    this.pageEventCallbacks.set(sessionId, callback);
+  }
+
+  unregisterPageEventCallback(sessionId: string): void {
+    this.pageEventCallbacks.delete(sessionId);
+  }
+
   // Generate unique session ID for each user
   private generateSessionId(userId?: string): string {
     const timestamp = Date.now();
     const randomId = Math.random().toString(36).substr(2, 9);
     return userId ? `${userId}_${timestamp}_${randomId}` : `user_${timestamp}_${randomId}`;
+  }
+
+  private setupPageListeners(session: StreamingSessionEntity): void {
+    const mainPage = session.pages[0]?.page;
+    if (!mainPage) return;
+
+    const context = mainPage.context();
+
+    // Listen for new pages (popups, new tabs, etc.)
+    context.on('page', (newPage: Page) => {
+      console.log(`📄 New page opened in session: ${session.id}`);
+
+      try {
+        // Add page immediately with current URL (may be about:blank initially)
+        const initialUrl = newPage.url();
+        const pageInfo = session.addPage(newPage, initialUrl);
+
+        console.log(`📄 Added new page immediately: ${pageInfo.pageId} with URL: ${initialUrl}`);
+
+        // Setup close listener for the new page
+        newPage.on('close', () => {
+          this.handlePageClose(session, pageInfo.pageId);
+        });
+
+        // Notify internal callback FIRST (for click handler waiting)
+        const internalCallback = this.pageAddedCallbacks.get(session.id);
+        if (internalCallback) {
+          console.log(`📄 Calling internal callback for session: ${session.id}`);
+          internalCallback(pageInfo.pageId);
+          this.pageAddedCallbacks.delete(session.id); // One-time callback
+        }
+
+        // Notify external callback (for gateway)
+        const callback = this.pageEventCallbacks.get(session.id);
+        if (callback) {
+          callback(session.id, 'pageOpened', {
+            pageId: pageInfo.pageId,
+            url: initialUrl,
+            pages: session.getPageIds(),
+          });
+        }
+
+        // Update URL asynchronously after page loads (optional, for URL updates)
+        newPage.waitForLoadState('domcontentloaded').then(() => {
+          const loadedUrl = newPage.url();
+          if (loadedUrl !== initialUrl) {
+            pageInfo.url = loadedUrl;
+            console.log(`📄 Page URL updated: ${pageInfo.pageId} -> ${loadedUrl}`);
+          }
+        }).catch(() => { });
+
+      } catch (error) {
+        console.error(`Error handling new page in session ${session.id}:`, error);
+      }
+    });
+
+    // Setup close listener for the main page
+    mainPage.on('close', () => {
+      this.handlePageClose(session, session.pages[0]?.pageId);
+    });
+  }
+
+  private handlePageClose(session: StreamingSessionEntity, pageId: string): void {
+    console.log(`📄 Page closed: ${pageId} in session: ${session.id}`);
+
+    // Check if page still exists in session (might have been removed already by closePage)
+    const pageExists = session.pages.some(p => p.pageId === pageId);
+    if (!pageExists) {
+      console.log(`📄 Page ${pageId} already removed from session, skipping`);
+      return;
+    }
+
+    const pageIndex = session.pages.findIndex(p => p.pageId === pageId);
+    const noOfPages = session.pages.length;
+
+    if (pageIndex === 0 || noOfPages === 1) {
+      // Main page closed - session should end
+      console.log(`📄 Main page closed, session will be terminated: ${session.id}`);
+      return;
+    }
+
+    if (noOfPages > 1) {
+      // If the closed page was active, switch to another page first
+      const wasActive = session.getActivePageInfo()?.pageId === pageId;
+      
+      session.removePage(pageId);
+      
+      if (wasActive && session.pages.length > 0) {
+        session.setActivePage(0); // Switch to main page
+      }
+
+      // Notify via callback
+      const callback = this.pageEventCallbacks.get(session.id);
+      if (callback) {
+        callback(session.id, 'pageClosed', {
+          pageId: pageId,
+          url: '',
+          pages: session.getPageIds(),
+        });
+      }
+    }
   }
 
   // Create new user session with isolated page
@@ -68,6 +185,7 @@ export class IseService implements OnModuleDestroy {
     });
 
     this.userSessions.set(sessionId, session);
+    this.setupPageListeners(session);
 
     console.log(`Browser session created for user: ${sessionId} with viewport ${width}x${height}`);
     return sessionId;
@@ -79,9 +197,32 @@ export class IseService implements OnModuleDestroy {
     if (session && session.status === 'active') {
       // Update last activity time
       session.startTime = new Date();
-      return session.page;
+      return session.getActivePage();
     }
     return null;
+  }
+
+  getSessionPages(sessionId: string): { pageIds: string[]; activePageId: string | null } | null {
+    const session = this.userSessions.get(sessionId);
+    if (session && session.status === 'active') {
+      const activePageInfo = session.getActivePageInfo();
+      return {
+        pageIds: session.getPageIds(),
+        activePageId: activePageInfo?.pageId || null,
+      };
+    }
+    return null;
+  }
+
+  switchToPage(sessionId: string, pageId: string): boolean {
+    const session = this.userSessions.get(sessionId);
+    if (session && session.status === 'active') {
+      return session.setActivePageById(pageId);
+    }
+    return false;
+  }
+  getSession(sessionId: string): StreamingSessionEntity | null {
+    return this.userSessions.get(sessionId) || null;
   }
 
   // Start browser session (legacy method - now creates session)
@@ -99,7 +240,18 @@ export class IseService implements OnModuleDestroy {
     if (session) {
       try {
         session.close(); // Mark as closed
-        await this.playwrightService.closeBrowserSession(session.page);
+
+        // Close all pages in the session
+        for (const pageInfo of session.pages) {
+          if (!pageInfo.page.isClosed()) {
+            await this.playwrightService.closeBrowserSession(pageInfo.page);
+          }
+        }
+
+        // Cleanup callbacks
+        this.unregisterPageEventCallback(sessionId);
+        this.pageAddedCallbacks.delete(sessionId);
+
         this.userSessions.delete(sessionId);
         console.log(`Session closed for user: ${sessionId}`);
       } catch (error) {
@@ -120,6 +272,8 @@ export class IseService implements OnModuleDestroy {
         status: session.status,
         startTime: session.startTime,
         duration: session.getDuration(),
+        pages: session.getPageIds(),
+        activePageIndex: session.activePageIndex,
       }));
 
     return {
@@ -139,6 +293,7 @@ export class IseService implements OnModuleDestroy {
         status: session.status,
         startTime: session.startTime,
         duration: session.getDuration(),
+        pages: session.getPageIds(),
       }));
 
     return userSessions;
@@ -148,6 +303,21 @@ export class IseService implements OnModuleDestroy {
   getCurrentPage() {
     console.warn('getCurrentPage() is deprecated. Use getPageBySessionId(sessionId) instead.');
     return null;
+  }
+
+  // Wait for a new page to be added to the session (with timeout)
+  private waitForPageAdded(sessionId: string, timeoutMs: number = 1000): Promise<string | null> {
+    return new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        this.pageAddedCallbacks.delete(sessionId);
+        resolve(null);
+      }, timeoutMs);
+
+      this.pageAddedCallbacks.set(sessionId, (pageId: string) => {
+        clearTimeout(timeout);
+        resolve(pageId);
+      });
+    });
   }
 
   // Handle browser events for specific session
@@ -164,8 +334,28 @@ export class IseService implements OnModuleDestroy {
     try {
       switch (eventData.type) {
         case 'click':
+          const pageCountBefore = session.pages.length;
+
+          // Setup the wait for page added BEFORE clicking
+          const newPagePromise = this.waitForPageAdded(sessionId, 1000);
+
+          // Perform the click
           await page.mouse.click(eventData.x, eventData.y);
-          break;
+
+          // Wait for potential new page to be added to session
+          const newPageId = await newPagePromise;
+
+          const newPageOpened = newPageId !== null;
+          console.log(`📄 Click completed. New page opened: ${newPageOpened}, newPageId: ${newPageId}`);
+          session.setActivePageById(newPageId || session.pages[0].pageId); // Switch to new page if opened
+
+          return {
+            type: 'clickComplete',
+            pages: session.getPageIds(),
+            activePageId: session.getActivePageInfo()?.pageId,
+            newPageOpened: newPageOpened,
+            newPageId: newPageId,
+          };
         case 'mousemove':
           await page.mouse.move(eventData.x, eventData.y);
           break;
@@ -195,6 +385,47 @@ export class IseService implements OnModuleDestroy {
         case 'navigate':
           await page.goto(eventData.url);
           session.url = eventData.url;
+          break;
+        case 'switchPage':
+          // Handle page switching
+          if (eventData.pageId) {
+            const switched = session.setActivePageById(eventData.pageId);
+            return {
+              type: 'pageSwitched',
+              success: switched,
+              pageId: eventData.pageId,
+              pages: session.getPageIds(),
+              activePageId: session.getActivePageInfo()?.pageId,
+            };
+          }
+          break;
+        case 'closePage':
+          // Handle closing a specific page (not the main page)
+          if (eventData.pageId && eventData.pageId !== session.pages[0]?.pageId) {
+            const pageToClose = session.getPageById(eventData.pageId);
+            const wasActive = session.getActivePageInfo()?.pageId === eventData.pageId;
+            
+            // Remove page from session FIRST (before closing)
+            // This prevents handlePageClose from being triggered by the close event
+            session.removePage(eventData.pageId);
+            
+            // If the closed page was active, switch to another page
+            if (wasActive && session.pages.length > 0) {
+              session.setActivePage(0); // Switch to main page
+            }
+            
+            // Now close the actual page (this will trigger 'close' event but page is already removed)
+            if (pageToClose && !pageToClose.isClosed()) {
+              await pageToClose.close();
+            }
+            
+            return {
+              type: 'pageClosed',
+              pageId: eventData.pageId,
+              pages: session.getPageIds(),
+              activePageId: session.getActivePageInfo()?.pageId,
+            };
+          }
           break;
         case 'inspectClick':
           const locatorSaveResult: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session);

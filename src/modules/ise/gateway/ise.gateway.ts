@@ -86,12 +86,21 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       this.clientSessions.set(client, clientSession);
 
+      this.iseService.registerPageEventCallback(sessionId, (sessId, eventType, pageInfo) => {
+        this.handlePageEvent(client, sessId, eventType, pageInfo);
+      });
+
+      const pagesInfo = this.iseService.getSessionPages(sessionId);
+
+
       // Send session info to client
       this.sendMessage(client, {
         type: 'sessionCreated',
         sessionId: sessionId,
         userId: userId,
-        config: sessionConfig
+        config: sessionConfig,
+        pages: pagesInfo?.pageIds || [],
+        activePageId: pagesInfo?.activePageId || null,
       });
 
       // Start screenshot streaming for this specific session
@@ -118,6 +127,18 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     };
   }
 
+  private handlePageEvent(client: WebSocket, sessionId: string, eventType: 'pageOpened' | 'pageClosed', pageInfo: { pageId: string; url: string; pages: string[] }) {
+    console.log(`📄 Page event: ${eventType} for session ${sessionId}`);
+    
+    this.sendMessage(client, {
+      type: eventType,
+      sessionId: sessionId,
+      pageId: pageInfo.pageId,
+      url: pageInfo.url,
+      pages: pageInfo.pages,
+    });
+  }
+
   async handleDisconnect(client: WebSocket) {
     console.log('Client disconnected');
 
@@ -127,6 +148,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         clearInterval(session.interval);
       }
       // ✅ Close user's specific session
+      this.iseService.unregisterPageEventCallback(session.sessionId);
       await this.iseService.closeUserSession(session.sessionId);
     }
 
@@ -138,11 +160,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   private extractSessionConfig(args: any[]): any {
-    // Extract session configuration from WebSocket connection
-    // This could come from query parameters, headers, etc.
     try {
-      // For now, return default config - in real implementation,
-      // you'd parse from WebSocket connection arguments
       const url = new URL(args[0].url, 'ws://localhost:3000');
       const searchParams = url.searchParams;
 
@@ -250,12 +268,15 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         try {
           const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [],client, session.localVariables || {});
           console.log(`Running step: ${JSON.stringify(step)}`);
+          const pagesInfo = this.iseService.getSessionPages(session.sessionId);
           this.sendMessage(client, {
             type: 'stepExecuted',
             message: `Step (${step.stepOrder}) executed successfully`,
             stepOrder: step.stepOrder,
             success: result.success,
             error: result.error || null,
+            pages: pagesInfo?.pageIds || [],
+            activePageId: pagesInfo?.activePageId || null,
           });
         } catch (error) {
           this.sendMessage(client, {
@@ -266,10 +287,28 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         }
         return;
       }
+      if (data.type === 'switchPage') {
+        const success = this.iseService.switchToPage(session.sessionId, data.pageId);
+        const pagesInfo = this.iseService.getSessionPages(session.sessionId);
+        
+        this.sendMessage(client, {
+          type: 'pageSwitched',
+          success: success,
+          pageId: data.pageId,
+          pages: pagesInfo?.pageIds || [],
+          activePageId: pagesInfo?.activePageId || null,
+        });
+        return;
+      }
 
       // Handle other browser events for this specific session
       const responseMessage = await this.iseService.handleBrowserEvent(session.sessionId, data);
       if (responseMessage) {
+        if (!responseMessage.pages) {
+          const pagesInfo = this.iseService.getSessionPages(session.sessionId);
+          responseMessage.pages = pagesInfo?.pageIds || [];
+          responseMessage.activePageId = pagesInfo?.activePageId || null;
+        }
         this.sendMessage(client, responseMessage);
       }
     } catch (error) {
@@ -286,6 +325,19 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       // ✅ Get page specific to this user's session
       const page = this.iseService.getPageBySessionId(session.sessionId);
       if (!page) return;
+
+      // Skip this frame if page is closed - the service will provide a new active page next time
+      if (page.isClosed()) {
+        // Check if this is the main page (session should end) or just a secondary page
+        const iseSession = this.iseService.getSession(session.sessionId);
+        if (!iseSession || iseSession.pages.length === 0) {
+          console.warn(`🔒 All pages closed for session ${session.sessionId}`);
+          this.handlePageClosed(client, session);
+          return;
+        }
+        // Secondary page closed, skip this frame and wait for active page switch
+        return;
+      }
 
       const now = Date.now();
       const adaptiveInterval = 1000 / session.frameRate;
@@ -313,11 +365,6 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         session.connectionQuality = optimized.connectionQuality;
         session.consecutiveSlowFrames = optimized.consecutiveSlowFrames;
         session.lastFrameTime = now;
-      }
-      else if (page.isClosed()) {
-        console.warn(`🔒 Page closed for session ${session.sessionId}`);
-        this.handlePageClosed(client, session);
-        return;
       }
     };
 
@@ -359,6 +406,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (session.interval) {
         clearInterval(session.interval);
       }
+      this.iseService.unregisterPageEventCallback(session.sessionId);
       this.iseService.closeUserSession(session.sessionId);
       this.clientSessions.delete(client);
       console.log(`🧹 Cleaned up session ${session.sessionId}`);
