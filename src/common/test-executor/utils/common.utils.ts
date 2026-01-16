@@ -1,18 +1,195 @@
-import { Frame, Page } from "playwright";
+import { Frame, Page, Locator } from "playwright";
 import { IframeInfo } from "./action.utils";
 import { LocatorDocument, locatorDetails } from "src/modules/locators/schema/locators.schema";
 import { StepParameter } from "src/modules/test-actions/schema/playwright-step.schema";
 import { ExecutionContext } from "../interfaces/executor.interface";
 
+export interface ElementFingerprint {
+    text?: string;
+    title?: string;
+    href?: string;
+    className?: string;
+    position?: number;
+    parentText?: string;
+    id?: string;
+    name?: string;
+    placeholder?: string;
+    type?: string;
+    value?: string;
+    role?: string;
+    ariaLabel?: string;
+    tagName?: string;
+    dataTestId?: string;
+}
+
 export class CommonUtils {
-    static async getFrameForSelector(page: Page, selector: string, iframeInfo?: IframeInfo) {
+    /**
+     * Calculate similarity score between stored fingerprint and actual element
+     */
+    private static async calculateSimilarity(
+        locator: Locator,
+        fingerprint: ElementFingerprint
+    ): Promise<number> {
+        try {
+            let score = 0;
+            let maxScore = 0;
+
+            if (fingerprint.text) {
+                maxScore += 30;
+                const actualText = await locator.textContent();
+                if (actualText?.trim() === fingerprint.text.trim()) {
+                    score += 30;
+                } else if (actualText?.includes(fingerprint.text) || fingerprint.text.includes(actualText || '')) {
+                    score += 15;
+                }
+            }
+
+            if (fingerprint.title) {
+                maxScore += 25;
+                const actualTitle = await locator.getAttribute('title');
+                if (actualTitle === fingerprint.title) {
+                    score += 25;
+                } else if (actualTitle?.includes(fingerprint.title) || fingerprint.title.includes(actualTitle || '')) {
+                    score += 12;
+                }
+            }
+
+            if (fingerprint.href) {
+                maxScore += 25;
+                const actualHref = await locator.getAttribute('href');
+                if (actualHref === fingerprint.href) {
+                    score += 25;
+                } else if (actualHref?.includes(fingerprint.href) || fingerprint.href.includes(actualHref || '')) {
+                    score += 12;
+                }
+            }
+
+            if (fingerprint.className) {
+                maxScore += 10;
+                const actualClass = await locator.getAttribute('class');
+                if (actualClass === fingerprint.className) {
+                    score += 10;
+                } else if (actualClass?.includes(fingerprint.className) || fingerprint.className.includes(actualClass || '')) {
+                    score += 5;
+                }
+            }
+
+            if (fingerprint.id) {
+                maxScore += 20;
+                const actualId = await locator.getAttribute('id');
+                if (actualId === fingerprint.id) {
+                    score += 20;
+                }
+            }
+
+            if (fingerprint.name) {
+                maxScore += 15;
+                const actualName = await locator.getAttribute('name');
+                if (actualName === fingerprint.name) {
+                    score += 15;
+                }
+            }
+
+            if (fingerprint.placeholder) {
+                maxScore += 12;
+                const actualPlaceholder = await locator.getAttribute('placeholder');
+                if (actualPlaceholder === fingerprint.placeholder) {
+                    score += 12;
+                }
+            }
+
+            if (fingerprint.type) {
+                maxScore += 10;
+                const actualType = await locator.getAttribute('type');
+                if (actualType === fingerprint.type) {
+                    score += 10;
+                }
+            }
+
+            if (fingerprint.ariaLabel) {
+                maxScore += 15;
+                const actualAriaLabel = await locator.getAttribute('aria-label');
+                if (actualAriaLabel === fingerprint.ariaLabel) {
+                    score += 15;
+                }
+            }
+
+            if (fingerprint.tagName) {
+                maxScore += 5;
+                const actualTag = await locator.evaluate(el => el.tagName.toLowerCase());
+                if (actualTag === fingerprint.tagName) {
+                    score += 5;
+                }
+            }
+
+            if (fingerprint.position !== undefined) {
+                maxScore += 10;
+                score += 10;
+            }
+
+            return maxScore > 0 ? (score / maxScore) * 100 : 0;
+        } catch {
+            return 0;
+        }
+    }
+
+    /**
+     * Find best matching element from multiple candidates
+     */
+    private static async findBestMatch(
+        page: Page,
+        selector: string,
+        fingerprint?: ElementFingerprint
+    ): Promise<Locator | null> {
+        const locator = page.locator(selector);
+        const count = await locator.count();
+
+        console.log(`[findBestMatch] Found ${count} matching elements`);
+
+        if (!fingerprint) {
+            console.log(`[findBestMatch] No fingerprint - using first element`);
+            return count > 0 ? locator.first() : null;
+        }
+
+        if (count === 1) {
+            return locator.first();
+        }
+
+        let bestMatch: Locator | null = null;
+        let bestScore = 0;
+        let bestIndex = -1;
+
+        for (let i = 0; i < count; i++) {
+            const candidate = locator.nth(i);
+            let score = await this.calculateSimilarity(candidate, fingerprint);
+
+            if (fingerprint.position !== undefined && i === fingerprint.position) {
+                score += 10;
+            }
+
+            console.log(`[findBestMatch] Candidate ${i}: score ${score.toFixed(1)}%`);
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestMatch = candidate;
+                bestIndex = i;
+            }
+        }
+
+        if (bestScore < 50) {
+            console.log(`[findBestMatch] Best score ${bestScore.toFixed(1)}% too low - using first element`);
+            return locator.first();
+        }
+
+        console.log(`[findBestMatch] Best match: element ${bestIndex} with ${bestScore.toFixed(1)}% similarity`);
+        return bestMatch;
+    }
+
+    static async getFrameForSelector(page: Page, selector: string, iframeInfo?: IframeInfo, elementFingerprint?: ElementFingerprint) {
         // ----------------------------------------
         // STEP 1 — If we KNOW the iframe, target it directly
         // ----------------------------------------
-
-
         if (iframeInfo?.isFromIframe) {
-
             // A) Find by Name
             if (iframeInfo.iframeName) {
                 const frame = page.frame({ name: iframeInfo.iframeName });
@@ -35,40 +212,122 @@ export class CommonUtils {
         }
 
         if (selector.startsWith('getBy') || selector.includes(' >> ')) {
-            // Use page directly - no frame detection needed!
             return page;
         }
 
-        // ----------------------------------------
-        // STEP 2 — Try main page (Shadow DOM elements)
-        // Playwright automatically pierces Shadow DOM with page.locator()
-        // ----------------------------------------
-        try {
-            const locator = page.locator(selector);
-            // Longer timeout for Shadow DOM/LWC elements (they can take 3-5s to render)
-            await locator.waitFor({ state: "attached", timeout: 5000 });
-            const handle = await locator.elementHandle();
-            if (handle) {
-                const frame = await handle.ownerFrame();
-                if (frame) return frame;
-            }
-        } catch (mainPageError) {
-            // Continue to frame checking
-        }
+        const maxAttempts = 3;
+        const waitTimeout = 8000;
+        const retryDelay = 1000;
 
         // ----------------------------------------
-        // STEP 3 — Scan all frames as fallback
+        // SALESFORCE-SPECIFIC: Wait for search results to load
         // ----------------------------------------
-        for (const frame of page.frames()) {
+        const isSalesforceSearchResult = selector.includes('outputLookup') ||
+            selector.includes('forceOutputLookup') ||
+            selector.includes('data-refid') ||
+            selector.includes('recordId');
+
+        if (isSalesforceSearchResult) {
+            console.log(`[getFrameForSelector] Detected Salesforce search result selector`);
+
             try {
-                const loc = frame.locator(selector);
-                await loc.waitFor({ state: "attached", timeout: 3000 });
-                const handle = await loc.elementHandle();
-                if (handle) return frame;
-            } catch { }
+                console.log('[getFrameForSelector] Waiting for networkidle...');
+                await page.waitForLoadState('networkidle', { timeout: 10000 });
+                console.log('[getFrameForSelector] Network idle');
+
+                const searchResultsSelectors = [
+                    'table tbody tr',
+                    '.slds-table tbody tr',
+                    '.forceSearchResultsGridLVM',
+                ];
+
+                for (const containerSelector of searchResultsSelectors) {
+                    try {
+                        await page.locator(containerSelector).first().waitFor({
+                            state: 'visible',
+                            timeout: 3000
+                        });
+                        console.log(`[getFrameForSelector] Search results ready`);
+                        break;
+                    } catch {
+                        // Try next selector
+                    }
+                }
+
+                await page.waitForTimeout(1000);
+            } catch {
+                console.log(`[getFrameForSelector] Network wait timeout - continuing`);
+            }
         }
 
-        throw new Error(`Element not found in any frame: ${selector}`);
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            console.log(`[getFrameForSelector] Attempt ${attempt}/${maxAttempts} for selector: ${selector}`);
+
+            // ----------------------------------------
+            // STEP 2 — Try main page (Shadow DOM elements)`);
+
+            // ----------------------------------------
+            // STEP 2 — Try main page (Shadow DOM elements)
+            // ----------------------------------------
+            try {
+                const locator = page.locator(selector);
+                const count = await locator.count();
+
+                if (count > 0) {
+                    console.log(`[getFrameForSelector] Found ${count} elements on main page`);
+                    
+                    const bestMatch = await this.findBestMatch(page, selector, elementFingerprint);
+                    
+                    if (bestMatch) {
+                        await bestMatch.waitFor({ state: 'visible', timeout: waitTimeout });
+                        console.log(`[getFrameForSelector] Element visible on main page`);
+
+                        const handle = await bestMatch.elementHandle();
+                        if (handle) {
+                            const frame = await handle.ownerFrame();
+                            if (frame) return frame;
+                        }
+                    }
+                }
+            } catch (mainPageError) {
+                const errorMsg = (mainPageError as Error).message;
+                if (!errorMsg.includes('strict mode')) {
+                    console.log(`[getFrameForSelector] Main page failed: ${errorMsg.slice(0, 100)}`);
+                }
+            }
+
+            // ----------------------------------------
+            // STEP 3 — Scan frames only if not found on main page
+            // ----------------------------------------
+            const allFrames = page.frames();
+            if (allFrames.length > 1) {
+                console.log(`[getFrameForSelector] Checking ${allFrames.length} frames...`);
+
+                for (const frame of allFrames) {
+                    try {
+                        const loc = frame.locator(selector);
+                        const count = await loc.count();
+                        
+                        if (count > 0) {
+                            await loc.first().waitFor({ state: 'visible', timeout: 2000 });
+                            console.log(`[getFrameForSelector] Found in frame`);
+                            const handle = await loc.first().elementHandle();
+                            if (handle) return frame;
+                        }
+                    } catch {
+                        // Continue to next frame
+                    }
+                }
+            }
+
+            if (attempt < maxAttempts) {
+                console.log(`[getFrameForSelector] Retry in ${retryDelay}ms...`);
+                await page.waitForTimeout(retryDelay);
+            }
+        }
+
+        console.log('[getFrameForSelector] FAILED - Element not found');
+        throw new Error(`Element not found after ${maxAttempts} attempts: ${selector}`);
     }
 
     static getLocatorsByName(data: LocatorDocument, locatorName: string): locatorDetails {

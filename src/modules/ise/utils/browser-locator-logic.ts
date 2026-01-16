@@ -55,6 +55,23 @@ interface locatorDetails {
   iframeId: string | null;
   iframeSrc: string | null;
   iframeName?: string | null;
+  fingerprint?: {
+    text?: string;
+    title?: string;
+    href?: string;
+    className?: string;
+    position?: number;
+    parentText?: string;
+    id?: string;
+    name?: string;
+    placeholder?: string;
+    type?: string;
+    value?: string;
+    role?: string;
+    ariaLabel?: string;
+    tagName?: string;
+    dataTestId?: string;
+  };
 }
 
 interface LocatorData {
@@ -65,6 +82,23 @@ interface LocatorData {
   iframeId: string | null;
   iframeSrc: string | null;
   iframeName?: string | null;
+  fingerprint?: {
+    text?: string;
+    title?: string;
+    href?: string;
+    className?: string;
+    position?: number;
+    parentText?: string;
+    id?: string;
+    name?: string;
+    placeholder?: string;
+    type?: string;
+    value?: string;
+    role?: string;
+    ariaLabel?: string;
+    tagName?: string;
+    dataTestId?: string;
+  };
 }
 
 interface UILocatorData {
@@ -741,17 +775,37 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
   const dedupedLocators = dedupe(locators).slice(0, 15); // Keep top 15
   console.log(`📊 After dedup: ${dedupedLocators.length} unique locators`);
 
+  // Capture element fingerprint for intelligent matching
+  const fingerprint = {
+    text: element.textContent?.trim().slice(0, 100) || undefined,
+    title: element.getAttribute('title') || undefined,
+    href: element.getAttribute('href') || undefined,
+    className: element.getAttribute('class') || undefined,
+    position: element.parentElement ? Array.from(element.parentElement.children).indexOf(element) : undefined,
+    parentText: element.parentElement?.textContent?.trim().slice(0, 100) || undefined,
+    id: element.getAttribute('id') || undefined,
+    name: element.getAttribute('name') || undefined,
+    placeholder: element.getAttribute('placeholder') || undefined,
+    type: element.getAttribute('type') || undefined,
+    value: element.getAttribute('value') || undefined,
+    role: element.getAttribute('role') || undefined,
+    ariaLabel: element.getAttribute('aria-label') || undefined,
+    tagName: element.tagName.toLowerCase(),
+    dataTestId: element.getAttribute('data-testid') || element.getAttribute('data-test-id') || element.getAttribute('data-test') || undefined
+  };
+
   return {
     locatorName: element.tagName.toLowerCase(),
     locators: dedupedLocators.map(loc => ({ 
       type: loc.includes(' >> ') ? 'pierce' : 'css', 
-      locator: loc 
+      locator: loc
     })),
     isFromIframe: false,
     iframeSource: 'main',
     iframeId: null,
     iframeSrc: null,
-    iframeName: null
+    iframeName: null,
+    fingerprint: fingerprint
   };
 }
 
@@ -2623,7 +2677,8 @@ function createLocatorModal(
         iframeSource: locatorData.iframeSrc || 'main-document',
         iframeId: locatorData.iframeId || null,
         iframeSrc: locatorData.iframeSrc || null,
-        iframeName: locatorData.iframeName || null
+        iframeName: locatorData.iframeName || null,
+        fingerprint: (window as any).__currentFingerprint || undefined
       };
 
       try {
@@ -2936,6 +2991,9 @@ async function browserLocatorLogic(params: BrowserLocatorParams): Promise<Locato
 
     const { isLWC, componentName } = detectLWCComponent(element);
 
+    // Store fingerprint globally for save operation
+    (window as any).__currentFingerprint = locatorData.fingerprint;
+
     // 3. Build locator entries for UI display
     const locatorEntries: LocatorEntry[] = locatorData.locators.map((loc, idx) => {
       const scoreMap: Record<string, number> = {
@@ -2972,7 +3030,7 @@ async function browserLocatorLogic(params: BrowserLocatorParams): Promise<Locato
       };
       
       const priority = scoreMap[loc.type] ?? 30;
-      const isSelected = priority >= 70;  // Auto-select high-priority locators
+      const isSelected = true;  // Default all locators as checked
       
       return {
         id: `loc_${idx}`,

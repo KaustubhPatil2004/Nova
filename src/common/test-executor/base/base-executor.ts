@@ -248,7 +248,12 @@ export class BaseExecutor {
                     await page.goto(params.url);
                     break;
                 case 'NAV_002': // Reload Page
-                    await page.reload();
+                    try{
+                        await page.reload({ waitUntil: 'load' });
+                        await page.waitForLoadState('networkidle', { timeout: 30000 });
+                    }catch(e){
+                        console.log('Page reload timeout or page already loaded');
+                    }
                     break;
                 case 'MOU_001': // Click Element
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.click.bind(this.actionUtils));

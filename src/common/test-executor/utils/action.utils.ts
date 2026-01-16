@@ -1,6 +1,6 @@
 import type { Page } from "playwright";
 import { clickOptions } from "../interfaces/action.interface";
-import { CommonUtils } from "./common.utils";
+import { CommonUtils, ElementFingerprint } from "./common.utils";
 import { WaitUtils } from "./wait.utils";
 
 export interface IframeInfo {
@@ -11,29 +11,43 @@ export interface IframeInfo {
 }
 
 export class ActionUtils {
-    async click(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
-        try{
-            await loc.waitFor({ state: "visible", timeout: options.timeout });
-        }catch(error){
+    async click(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+        try {
+            await page.waitForLoadState('domcontentloaded', { timeout: 10000 });
+        } catch {
+            // Continue even if timeout
         }
-        await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
+
+        // Try to wait for network idle (dynamic content)
+        try {
+            await page.waitForLoadState('networkidle', { timeout: 5000 });
+        } catch {
+            // Network might not become idle, continue anyway
+        }
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
+        try {
+            await loc.waitFor({ state: "visible", timeout: options.timeout });
+        } catch (error) {
+        }
+        try{
+            await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
+        }catch{}
         await loc.click({ force: options.force, timeout: options.timeout });
     }
 
-    async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
 
         await loc.scrollIntoViewIfNeeded();
         await loc.dblclick({ force: options.force });
     }
 
-    async hover(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async hover(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
 
         await loc.scrollIntoViewIfNeeded();
@@ -41,46 +55,46 @@ export class ActionUtils {
     }
 
     // KEYS DO NOT REQUIRE VISIBLE
-    async pressKey(page: Page, selector: string, type: string, iframeDetails: IframeInfo, key: string, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async pressKey(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,  key: string, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.press(key);
     }
 
     // FILL requires visible in most UIs
-    async fill(page: Page, selector: string, type: string, iframeDetails: IframeInfo, value: string, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async fill(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,  value: string, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
         await loc.fill(value);
     }
 
-    async selectOption(page: Page, selector: string, type: string, iframeDetails: IframeInfo, value: string | string[], options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async selectOption(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,  value: string | string[], options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.selectOption(value);
     }
 
-    async check(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async check(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.check();
     }
 
-    async uncheck(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async uncheck(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.uncheck();
     }
 
-    async getText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 30000 }): Promise<string> {
+    async getText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<string> {
         if (type === "pw-chain") {
             const text = await eval(`page.${selector}`).innerText();
             console.log("Extracted text using pw-chain:", text);
             return text;
         } else {
-            const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-            const locator = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+            const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+            const locator = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
 
             await locator.waitFor({ state: "attached", timeout: options.timeout });
             await locator.waitFor({ state: "visible", timeout: options.timeout });
@@ -161,16 +175,16 @@ export class ActionUtils {
         }
     }
 
-    async isSelected(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 30000 }): Promise<boolean> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async isSelected(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<boolean> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "attached", timeout: options.timeout });
         return await loc.isChecked();
     }
 
-    async getAttributes(page: Page, selector: string, type: string, iframeDetails: IframeInfo, options: clickOptions = { force: false, timeout: 30000 }): Promise<{ [key: string]: string | null }> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame,selector);
+    async getAttributes(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<{ [key: string]: string | null }> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "attached", timeout: options.timeout });
         const attributes = await loc.evaluate((element) => {
             const attrs: { [key: string]: string | null } = {};
@@ -182,7 +196,7 @@ export class ActionUtils {
         return attributes;
     }
 
-    async uploadFile(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fileName: string, fileData: { buffer: Buffer; metadata: any },timeout: number=5000): Promise<void> {
+    async uploadFile(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,  fileName: string, fileData: { buffer: Buffer; metadata: any }, timeout: number = 5000): Promise<void> {
         const fs = require('fs').promises;
         const path = require('path');
         const os = require('os');
@@ -205,7 +219,7 @@ export class ActionUtils {
             await fs.writeFile(tempFilePath, fileData.buffer);
             console.log(`Created temp file: ${tempFilePath}`);
 
-            const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+            const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
             const targetElement = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
 
             // Wait for the target element to be visible
@@ -326,7 +340,7 @@ export class ActionUtils {
             throw error;
         } finally {
             // Clean up temporary file
-            await new WaitUtils().waitForDuration(page,timeout); // Small delay to ensure file operations are complete
+            await new WaitUtils().waitForDuration(page, timeout); // Small delay to ensure file operations are complete
             try {
                 await fs.unlink(tempFilePath);
                 console.log(`Cleaned up temp file: ${tempFilePath}`);
