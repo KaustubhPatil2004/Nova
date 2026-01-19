@@ -279,7 +279,7 @@ export class CommonUtils {
                     const bestMatch = await this.findBestMatch(page, selector, elementFingerprint);
                     
                     if (bestMatch) {
-                        await bestMatch.waitFor({ state: 'visible', timeout: waitTimeout });
+                        await bestMatch.waitFor({ state: 'attached', timeout: waitTimeout });
                         console.log(`[getFrameForSelector] Element visible on main page`);
 
                         const handle = await bestMatch.elementHandle();

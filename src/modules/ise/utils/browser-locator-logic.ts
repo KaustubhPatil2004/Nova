@@ -511,6 +511,108 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
     return selectors;
   }
 
+  /**
+   * Build table-specific locators for Lightning datatables
+   * Handles td/th elements with data-cell-value and data-label attributes
+   */
+  function buildTableCellSelectors(el: Element): string[] {
+    const selectors: string[] = [];
+    const tag = el.tagName.toLowerCase();
+    
+    // Check if element is inside a table cell
+    const tableCell = el.closest('td, th');
+    if (!tableCell) return selectors;
+    
+    // Get cell attributes
+    const dataCellValue = tableCell.getAttribute('data-cell-value');
+    const dataLabel = tableCell.getAttribute('data-label');
+    const dataColKey = tableCell.getAttribute('data-col-key-value');
+    
+    // Strategy 1: Use data-cell-value if available (most specific)
+    if (dataCellValue) {
+      selectors.push(`td[data-cell-value="${escapeCssValue(dataCellValue)}"] ${tag}`);
+      selectors.push(`th[data-cell-value="${escapeCssValue(dataCellValue)}"] ${tag}`);
+      selectors.push(`[data-cell-value="${escapeCssValue(dataCellValue)}"] ${tag}`);
+      
+      // With tag name for more specificity
+      if (tag !== 'span' && tag !== 'div') {
+        selectors.push(`td[data-cell-value="${escapeCssValue(dataCellValue)}"] > ${tag}`);
+      }
+    }
+    
+    // Strategy 2: Use data-label (column name)
+    if (dataLabel) {
+      selectors.push(`td[data-label="${escapeCssValue(dataLabel)}"] ${tag}`);
+      selectors.push(`th[data-label="${escapeCssValue(dataLabel)}"] ${tag}`);
+      selectors.push(`[data-label="${escapeCssValue(dataLabel)}"] ${tag}`);
+    }
+    
+    // Strategy 3: Combine data-label with text content for uniqueness
+    const textContent = el.textContent?.trim();
+    if (dataLabel && textContent && textContent.length < 50) {
+      selectors.push(`td[data-label="${escapeCssValue(dataLabel)}"] ${tag}:has-text("${escapeCssValue(textContent)}")`);
+      selectors.push(`[data-label="${escapeCssValue(dataLabel)}"] ${tag}:has-text("${escapeCssValue(textContent)}")`);
+    }
+    
+    // Strategy 4: Lightning datatable specific
+    const lightningTable = el.closest('lightning-datatable');
+    if (lightningTable) {
+      const row = el.closest('tr');
+      if (row && dataLabel) {
+        // Target specific row by data attribute, then column
+        const rowKey = row.getAttribute('data-row-key-value');
+        if (rowKey) {
+          selectors.push(`tr[data-row-key-value="${escapeCssValue(rowKey)}"] td[data-label="${escapeCssValue(dataLabel)}"] ${tag}`);
+        }
+        
+        // Use row number
+        const rowNumber = row.getAttribute('data-row-number');
+        if (rowNumber) {
+          selectors.push(`tr[data-row-number="${rowNumber}"] td[data-label="${escapeCssValue(dataLabel)}"] ${tag}`);
+        }
+      }
+      
+      // Pierce selector for Lightning components
+      if (dataLabel) {
+        selectors.push(`lightning-datatable >> td[data-label="${escapeCssValue(dataLabel)}"] >> ${tag}`);
+      }
+    }
+    
+    // Strategy 5: Column position (less stable but useful fallback)
+    if (tableCell.parentElement) {
+      const cells = Array.from(tableCell.parentElement.children);
+      const colIndex = cells.indexOf(tableCell) + 1;
+      if (colIndex > 0) {
+        selectors.push(`tr td:nth-child(${colIndex}) ${tag}`);
+        selectors.push(`tr th:nth-child(${colIndex}) ${tag}`);
+      }
+    }
+    
+    return selectors;
+  }
+
+  /**
+   * Enhanced fingerprint creation for table cells
+   * Captures column context and cell value
+   */
+  function enhanceFingerprintForTableCell(element: Element, fingerprint: any): any {
+    const tableCell = element.closest('td, th');
+    if (!tableCell) return fingerprint;
+    
+    // Add table-specific fingerprint data
+    return {
+      ...fingerprint,
+      dataCellValue: tableCell.getAttribute('data-cell-value') || undefined,
+      dataLabel: tableCell.getAttribute('data-label') || undefined,
+      dataColKey: tableCell.getAttribute('data-col-key-value') || undefined,
+      isInTable: true,
+      columnIndex: tableCell.parentElement ? 
+        Array.from(tableCell.parentElement.children).indexOf(tableCell) : undefined,
+      rowIndex: tableCell.closest('tr') && tableCell.closest('tbody') ?
+        Array.from(tableCell.closest('tbody')!.children).indexOf(tableCell.closest('tr')!) : undefined
+    };
+  }
+
   function buildShadowPiercingSelectors(el: Element): string[] {
     const selectors: string[] = [];
     const shadowPath = buildShadowPath(el);
@@ -734,22 +836,30 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
   console.log(`✅ Found actual element: <${element.tagName.toLowerCase()}> with attributes:`, getUniqueAttributes(element));
 
   let locators: string[] = [];
-  // 1️⃣ HIGHEST PRIORITY: Playwright auto-piercing methods (getByPlaceholder, getByRole, etc.)
+  
+  // 1️⃣ HIGHEST PRIORITY: Table cell selectors (if in table)
+  const tableCellSelectors = buildTableCellSelectors(element);
+  if (tableCellSelectors.length > 0) {
+    locators = locators.concat(tableCellSelectors);
+    console.log(`🔍 Table cell selectors: ${tableCellSelectors.length}`);
+  }
+  
+  // 2️⃣ Playwright auto-piercing methods (getByPlaceholder, getByRole, etc.)
   const playwrightLocators = buildPlaywrightLocators(element);
   locators = locators.concat(playwrightLocators);
   console.log(`🔍 Playwright auto-pierce locators: ${playwrightLocators.length}`);
 
-  // 2️⃣ SECOND PRIORITY: Shadow-piercing selectors with >> operator
+  // 3️⃣ Shadow-piercing selectors with >> operator
   const piercingSelectors = buildShadowPiercingSelectors(element);
   locators = locators.concat(piercingSelectors);
   console.log(`🔍 Pierce selectors: ${piercingSelectors.length}`);
 
-  // 3️⃣ THIRD PRIORITY: Parent-child combos (for Light DOM fallback)
+  // 4️⃣ Parent-child combos (for Light DOM fallback)
   const parentSelectors = buildParentChildSelectors(element);
   locators = locators.concat(parentSelectors);
   console.log(`🔍 Parent-child selectors: ${parentSelectors.length}`);
 
-  // 4️⃣ LAST PRIORITY: Direct CSS attribute selectors (Light DOM only)
+  // 5️⃣ Direct CSS attribute selectors (Light DOM only)
   const attrSelectors = buildSelectorsFromAttributes(element);
   locators = locators.concat(attrSelectors);
   console.log(`🔍 Attribute selectors: ${attrSelectors.length}`);
@@ -776,7 +886,7 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
   console.log(`📊 After dedup: ${dedupedLocators.length} unique locators`);
 
   // Capture element fingerprint for intelligent matching
-  const fingerprint = {
+  let fingerprint = {
     text: element.textContent?.trim().slice(0, 100) || undefined,
     title: element.getAttribute('title') || undefined,
     href: element.getAttribute('href') || undefined,
@@ -793,6 +903,9 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
     tagName: element.tagName.toLowerCase(),
     dataTestId: element.getAttribute('data-testid') || element.getAttribute('data-test-id') || element.getAttribute('data-test') || undefined
   };
+
+  // Enhance fingerprint if element is in a table cell
+  fingerprint = enhanceFingerprintForTableCell(element, fingerprint);
 
   return {
     locatorName: element.tagName.toLowerCase(),

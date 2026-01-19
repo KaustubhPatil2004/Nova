@@ -233,6 +233,7 @@ export class BaseExecutor {
             valueToAdd: getParam('valueToAdd'),
             fileName: getParam('fileName'),
             stringToConcat: getParam('stringToConcat'),
+            option: getParam('option'),
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
@@ -313,6 +314,9 @@ export class BaseExecutor {
                         // await fs.unlink(tempFilePath).catch(() => { });
                         throw error;
                     }
+                    break;
+                case 'FOR_007': // Select option from combobox
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.selectComboboxOption.bind(this.actionUtils), params.option);
                     break;
                 case 'ASSERT_001': // Check if the chosen element is visible on the page.  
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertVisible.bind(this.actionUtils));

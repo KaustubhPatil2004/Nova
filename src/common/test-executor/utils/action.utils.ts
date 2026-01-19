@@ -26,17 +26,19 @@ export class ActionUtils {
         }
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
+        let isVisible = false;
         try {
             await loc.waitFor({ state: "visible", timeout: options.timeout });
+            isVisible = true;
         } catch (error) {
         }
-        try{
+        try {
             await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
-        }catch{}
-        await loc.click({ force: options.force, timeout: options.timeout });
+        } catch { }
+        await loc.click({ force: options.force || !isVisible, timeout: options.timeout });
     }
 
-    async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+    async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
@@ -45,7 +47,7 @@ export class ActionUtils {
         await loc.dblclick({ force: options.force });
     }
 
-    async hover(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+    async hover(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
@@ -55,39 +57,39 @@ export class ActionUtils {
     }
 
     // KEYS DO NOT REQUIRE VISIBLE
-    async pressKey(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,  key: string, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+    async pressKey(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint, key: string, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.press(key);
     }
 
     // FILL requires visible in most UIs
-    async fill(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,  value: string, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+    async fill(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint, value: string, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "visible", timeout: options.timeout });
         await loc.fill(value);
     }
 
-    async selectOption(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,  value: string | string[], options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+    async selectOption(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint, value: string | string[], options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.selectOption(value);
     }
 
-    async check(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+    async check(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.check();
     }
 
-    async uncheck(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+    async uncheck(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.uncheck();
     }
 
-    async getText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<string> {
+    async getText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<string> {
         if (type === "pw-chain") {
             const text = await eval(`page.${selector}`).innerText();
             console.log("Extracted text using pw-chain:", text);
@@ -175,14 +177,14 @@ export class ActionUtils {
         }
     }
 
-    async isSelected(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<boolean> {
+    async isSelected(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<boolean> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "attached", timeout: options.timeout });
         return await loc.isChecked();
     }
 
-    async getAttributes(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<{ [key: string]: string | null }> {
+    async getAttributes(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<{ [key: string]: string | null }> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         await loc.waitFor({ state: "attached", timeout: options.timeout });
@@ -196,7 +198,7 @@ export class ActionUtils {
         return attributes;
     }
 
-    async uploadFile(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,  fileName: string, fileData: { buffer: Buffer; metadata: any }, timeout: number = 5000): Promise<void> {
+    async uploadFile(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint, fileName: string, fileData: { buffer: Buffer; metadata: any }, timeout: number = 5000): Promise<void> {
         const fs = require('fs').promises;
         const path = require('path');
         const os = require('os');
@@ -485,5 +487,232 @@ export class ActionUtils {
         }
 
         return null;
+    }
+
+    async selectComboboxOption(
+        page: Page,
+        selector: string,
+        type: string,
+        iframeDetails: IframeInfo,
+        fingerprint: ElementFingerprint | undefined,
+        option: string,
+        options: clickOptions = { force: false, timeout: 30000 }
+    ): Promise<void> {
+        console.log(`[selectComboboxOption] Starting selection of option: "${option}" from combobox`);
+
+        try {
+            await page.waitForLoadState('domcontentloaded', { timeout: 10000 });
+        } catch {
+            // Continue even if timeout
+        }
+
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const comboboxButton = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
+
+        try {
+            // Wait for combobox button to be ready
+            await comboboxButton.waitFor({ state: "attached", timeout: options.timeout });
+            console.log(`[selectComboboxOption] Combobox button found and attached`);
+
+            // Strategy 1: Check if this is a standard HTML <select> element
+            const tagName = await comboboxButton.evaluate((el) => el.tagName.toLowerCase()).catch(() => null);
+            if (tagName === 'select') {
+                console.log(`[selectComboboxOption] Detected standard HTML select, using selectOption()`);
+                await comboboxButton.selectOption({ label: option });
+                console.log(`[selectComboboxOption] Successfully selected option using selectOption()`);
+                return;
+            }
+
+            // Strategy 2+: Custom comboboxes (Lightning, ARIA, etc.)
+            console.log(`[selectComboboxOption] Detected custom combobox (tag: ${tagName}), proceeding with multi-strategy approach`);
+
+            // Step 1: Check if dropdown is already open
+            let isExpanded = false;
+            try {
+                const ariaExpanded = await comboboxButton.getAttribute('aria-expanded');
+                isExpanded = ariaExpanded === 'true';
+                console.log(`[selectComboboxOption] Dropdown initial state: ${isExpanded ? 'OPEN' : 'CLOSED'} (aria-expanded="${ariaExpanded}")`);
+            } catch (error) {
+                console.log(`[selectComboboxOption] Could not determine aria-expanded state:`, error.message);
+            }
+
+            // Step 2: Open dropdown if not already open
+            if (!isExpanded) {
+                console.log(`[selectComboboxOption] Opening dropdown by clicking combobox button`);
+                try {
+                    await comboboxButton.scrollIntoViewIfNeeded({ timeout: 5000 });
+                } catch { }
+
+                await comboboxButton.click({ force: options.force, timeout: options.timeout });
+
+                // Wait for dropdown to open
+                try {
+                    await comboboxButton.waitFor({ state: "visible", timeout: 2000 });
+                    await page.waitForTimeout(300); // Small delay for animation
+                } catch { }
+
+                // Verify dropdown opened
+                const ariaExpandedAfterClick = await comboboxButton.getAttribute('aria-expanded');
+                console.log(`[selectComboboxOption] After click, aria-expanded="${ariaExpandedAfterClick}"`);
+            }
+
+            // Step 3: Find and click the option using multiple strategies
+            const strategies = [
+                // Strategy 2A: Salesforce Lightning Web Component - By data-value in listbox
+                async () => {
+                    console.log(`[Strategy 2A] Trying Salesforce Lightning by data-value in listbox`);
+                    const listbox = frame.locator('div[role="listbox"]').first();
+                    await listbox.waitFor({ state: "attached", timeout: 3000 });
+
+                    const optionLocator = listbox.locator(`lightning-base-combobox-item[role="option"][data-value="${option}"]`);
+                    await optionLocator.waitFor({ state: "attached", timeout: 3000 });
+                    await optionLocator.click({ force: options.force, timeout: options.timeout });
+                    console.log(`[Strategy 2A] SUCCESS: Clicked option by data-value="${option}"`);
+                },
+
+                // Strategy 2B: Salesforce Lightning - By title attribute inside listbox
+                async () => {
+                    console.log(`[Strategy 2B] Trying Salesforce Lightning by title attribute`);
+                    const listbox = frame.locator('div[role="listbox"]').first();
+                    await listbox.waitFor({ state: "attached", timeout: 3000 });
+
+                    // Find the span with matching title, then get parent lightning-base-combobox-item
+                    const optionSpan = listbox.locator(`span[title="${option}"]`).first();
+                    await optionSpan.waitFor({ state: "attached", timeout: 3000 });
+
+                    const parentOption = optionSpan.locator('xpath=ancestor::lightning-base-combobox-item[@role="option"]').first();
+                    await parentOption.click({ force: options.force, timeout: options.timeout });
+                    console.log(`[Strategy 2B] SUCCESS: Clicked parent option of span[title="${option}"]`);
+                },
+
+                // Strategy 2C: Salesforce Lightning - By text content in listbox
+                async () => {
+                    console.log(`[Strategy 2C] Trying Salesforce Lightning by text content`);
+                    const listbox = frame.locator('div[role="listbox"]').first();
+                    await listbox.waitFor({ state: "attached", timeout: 3000 });
+
+                    const optionLocator = listbox.locator(`lightning-base-combobox-item[role="option"]:has-text("${option}")`).first();
+                    await optionLocator.waitFor({ state: "attached", timeout: 3000 });
+                    await optionLocator.click({ force: options.force, timeout: options.timeout });
+                    console.log(`[Strategy 2C] SUCCESS: Clicked option by text content="${option}"`);
+                },
+
+                // Strategy 3A: Generic ARIA combobox - By role="option" with exact text
+                async () => {
+                    console.log(`[Strategy 3A] Trying generic ARIA by role="option" with exact text`);
+                    const optionLocator = frame.locator(`[role="option"]:has-text("${option}")`).first();
+                    await optionLocator.waitFor({ state: "visible", timeout: 3000 });
+                    await optionLocator.click({ force: options.force, timeout: options.timeout });
+                    console.log(`[Strategy 3A] SUCCESS: Clicked option by role="option" with text="${option}"`);
+                },
+
+                // Strategy 3B: Generic ARIA combobox - By role="option" and data-value
+                async () => {
+                    console.log(`[Strategy 3B] Trying generic ARIA by role="option" and data-value`);
+                    const optionLocator = frame.locator(`[role="option"][data-value="${option}"]`).first();
+                    await optionLocator.waitFor({ state: "visible", timeout: 3000 });
+                    await optionLocator.click({ force: options.force, timeout: options.timeout });
+                    console.log(`[Strategy 3B] SUCCESS: Clicked option by data-value="${option}"`);
+                },
+
+                // Strategy 4A: Common dropdown patterns - li elements
+                async () => {
+                    console.log(`[Strategy 4A] Trying common dropdown pattern - li elements`);
+                    const optionLocator = frame.locator(`ul li:has-text("${option}")`).first();
+                    await optionLocator.waitFor({ state: "visible", timeout: 3000 });
+                    await optionLocator.click({ force: options.force, timeout: options.timeout });
+                    console.log(`[Strategy 4A] SUCCESS: Clicked li option with text="${option}"`);
+                },
+
+                // Strategy 4B: Common dropdown patterns - div with specific classes
+                async () => {
+                    console.log(`[Strategy 4B] Trying common dropdown pattern - div.option`);
+                    const optionLocator = frame.locator(`div[class*="option"]:has-text("${option}"), div[class*="item"]:has-text("${option}")`).first();
+                    await optionLocator.waitFor({ state: "visible", timeout: 3000 });
+                    await optionLocator.click({ force: options.force, timeout: options.timeout });
+                    console.log(`[Strategy 4B] SUCCESS: Clicked div option with text="${option}"`);
+                },
+
+                // Strategy 5: Fallback - Any visible element with matching text in dropdown context
+                async () => {
+                    console.log(`[Strategy 5] Trying fallback - any visible element with matching text`);
+                    // Get all elements with the option text
+                    const allMatches = frame.locator(`:has-text("${option}")`);
+                    const count = await allMatches.count();
+                    console.log(`[Strategy 5] Found ${count} elements with text="${option}"`);
+
+                    // Try each match until one works
+                    for (let i = 0; i < count; i++) {
+                        try {
+                            const element = allMatches.nth(i);
+                            const isVisible = await element.isVisible({ timeout: 1000 });
+                            const tagName = await element.evaluate(el => el.tagName.toLowerCase());
+                            console.log(`[Strategy 5] Match ${i}: tag=${tagName}, visible=${isVisible}`);
+
+                            if (isVisible && tagName !== 'button') { // Skip the combobox button itself
+                                await element.click({ force: options.force, timeout: options.timeout });
+                                console.log(`[Strategy 5] SUCCESS: Clicked match ${i} (${tagName})`);
+                                return;
+                            }
+                        } catch (error) {
+                            console.log(`[Strategy 5] Match ${i} failed:`, error.message);
+                            continue;
+                        }
+                    }
+                    throw new Error('All fallback matches failed');
+                },
+
+                // Strategy 6: Keyboard navigation (last resort)
+                async () => {
+                    console.log(`[Strategy 6] Trying keyboard navigation as last resort`);
+                    await comboboxButton.focus();
+                    await page.keyboard.press('ArrowDown'); // Open dropdown
+                    await page.waitForTimeout(200);
+
+                    // Type the option text to filter/search
+                    for (const char of option) {
+                        await page.keyboard.press(char);
+                        await page.waitForTimeout(50);
+                    }
+                    await page.waitForTimeout(300);
+                    await page.keyboard.press('Enter');
+                    console.log(`[Strategy 6] SUCCESS: Selected option via keyboard navigation`);
+                }
+            ];
+
+            // Execute strategies sequentially until one succeeds
+            let lastError: Error | null = null;
+            for (let i = 0; i < strategies.length; i++) {
+                try {
+                    await strategies[i]();
+                    console.log(`[selectComboboxOption] Successfully selected option "${option}" using strategy ${i + 1}`);
+
+                    // Verify selection if possible
+                    try {
+                        await page.waitForTimeout(500); // Wait for selection to apply
+                        const currentValue = await comboboxButton.getAttribute('data-value') ||
+                            await comboboxButton.innerText();
+                        console.log(`[selectComboboxOption] Combobox current value after selection: "${currentValue}"`);
+                    } catch { }
+
+                    return; // Success!
+                } catch (error) {
+                    lastError = error;
+                    console.log(`[selectComboboxOption] Strategy ${i + 1} failed:`, error.message);
+                    // Continue to next strategy
+                }
+            }
+
+            // All strategies failed
+            throw new Error(
+                `Failed to select option "${option}" from combobox. All ${strategies.length} strategies failed. ` +
+                `Last error: ${lastError?.message || 'Unknown'}. ` +
+                `Selector: ${selector}`
+            );
+
+        } catch (error) {
+            console.error(`[selectComboboxOption] Critical error:`, error);
+            throw new Error(`Failed to select combobox option "${option}": ${error.message}`);
+        }
     }
 }
