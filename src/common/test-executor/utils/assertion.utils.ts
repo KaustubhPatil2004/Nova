@@ -1,6 +1,6 @@
 import { expect } from 'playwright/test';
 import type { Frame, Page } from "playwright";
-import { CommonUtils } from './common.utils';
+import { CommonUtils, ElementFingerprint } from './common.utils';
 import { IframeInfo } from './action.utils';
 
 export class ElementNotInDomError extends Error {
@@ -35,8 +35,8 @@ export class AssertionUtils {
         await expect(loc).toBeHidden();
     }
 
-    async assertText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, text: string): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+    async assertText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint:ElementFingerprint, text: string): Promise<void> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails,fingerprint);
         const locator = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         const tagName = await locator.evaluate((el: HTMLElement) => el.tagName.toLowerCase());
 

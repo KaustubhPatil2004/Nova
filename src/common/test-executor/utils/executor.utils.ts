@@ -16,7 +16,8 @@ export async function stepExecutor(page:Page, locators: locatorDetails, action: 
     
     for (const locator of locators.locators) {
         try {
-            const returnedValue = await action(page, locator.locator,locator.type, iframeDetails, ...args);
+            // Pass fingerprint from parent level to action for intelligent element matching
+            const returnedValue = await action(page, locator.locator, locator.type, iframeDetails, locators.fingerprint, ...args);
             return returnedValue;
         } catch (error) {
             lastError = error;
