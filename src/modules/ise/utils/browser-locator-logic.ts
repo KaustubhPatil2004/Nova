@@ -550,8 +550,9 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
     // Strategy 3: Combine data-label with text content for uniqueness
     const textContent = el.textContent?.trim();
     if (dataLabel && textContent && textContent.length < 50) {
-      selectors.push(`td[data-label="${escapeCssValue(dataLabel)}"] ${tag}:has-text("${escapeCssValue(textContent)}")`);
-      selectors.push(`[data-label="${escapeCssValue(dataLabel)}"] ${tag}:has-text("${escapeCssValue(textContent)}")`);
+      const safeText = textContent.replace(/"/g, '\\"');
+      selectors.push(`td[data-label="${escapeCssValue(dataLabel)}"] ${tag}:has-text("${safeText}")`);
+      selectors.push(`[data-label="${escapeCssValue(dataLabel)}"] ${tag}:has-text("${safeText}")`);
     }
     
     // Strategy 4: Lightning datatable specific

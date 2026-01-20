@@ -670,10 +670,7 @@ export class ActionUtils {
                     await page.waitForTimeout(200);
 
                     // Type the option text to filter/search
-                    for (const char of option) {
-                        await page.keyboard.press(char);
-                        await page.waitForTimeout(50);
-                    }
+                    await page.keyboard.type(option, { delay: 50 });
                     await page.waitForTimeout(300);
                     await page.keyboard.press('Enter');
                     console.log(`[Strategy 6] SUCCESS: Selected option via keyboard navigation`);

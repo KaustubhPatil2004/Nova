@@ -36,7 +36,7 @@ export class AssertionUtils {
     }
 
     async assertText(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint:ElementFingerprint, text: string): Promise<void> {
-        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails,fingerprint);
         const locator = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
         const tagName = await locator.evaluate((el: HTMLElement) => el.tagName.toLowerCase());
 

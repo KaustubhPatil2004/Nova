@@ -252,7 +252,7 @@ export class BaseExecutor {
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
-
+        params.option = await APIUtils.parseApiResponse(params.option, executionContext);
 
         if (params.locator && !locators) {
             throw new LocatorNotFoundError(`No locators found for context required by action "${actionId}"`, params.locator, this.testCase.testName);

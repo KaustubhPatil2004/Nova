@@ -70,7 +70,7 @@ export class StreamingSessionEntity {
       this.pages.forEach(p => p.isActive = false);
       this.pages[index].isActive = true;
       this.activePageIndex = index;
-      this.page = this.pages[index].page;
+      // this.page = this.pages[index].page;
       return true;
     }
     return false;
