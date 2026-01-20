@@ -317,5 +317,46 @@
       { "name": "stringToConcat", "type": "string", "required": true, "description": "The first string to concatenate." },
       { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the result." }
     ]
+  },
+  {
+    "actionType": "Page Management",
+    "action": "Click and Store New Page",
+    "actionId": "PAGE_001",
+    "description": "Click an element that opens a new page/tab and store it with a name.",
+    "parameters": [
+      {"name": "locator", "type": "string", "required": true, "description": "The selector of the element to click."},
+      {"name": "pageName", "type": "string", "required": true, "description": "Name to identify the new page."}
+    ],
+    "playwrightMethod": "page.waitForEvent('popup')"
+  },
+  {
+    "actionType": "Page Management",
+    "action": "Switch to Page",
+    "actionId": "PAGE_002",
+    "description": "Switch context to a previously stored page. Use 'DEFAULT' for main page.",
+    "parameters": [
+      {"name": "pageName", "type": "string", "required": true, "description": "Name of the page to switch to (or 'DEFAULT' for main page)."}
+    ],
+    "playwrightMethod": "page.bringToFront()"
+  },
+  {
+    "actionType": "Page Management",
+    "action": "Close Page",
+    "actionId": "PAGE_003",
+    "description": "Close the specified page and switch to the last opened page.",
+    "parameters": [
+      {"name": "pageName", "type": "string", "required": true, "description": "Name of the page to close (or 'CURRENT' for current page)."}
+    ],
+    "playwrightMethod": "page.close()"
+  },
+  {
+    "actionType": "Page Management",
+    "action": "Get Current Page Name",
+    "actionId": "PAGE_004",
+    "description": "Store the current page name in a variable.",
+    "parameters": [
+      {"name": "variableName", "type": "string", "required": true, "description": "Variable name to store the current page name."}
+    ],
+    "playwrightMethod": "N/A"
   }
 ]

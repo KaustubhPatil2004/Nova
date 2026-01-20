@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { BrowserContext, Page } from "playwright";
 import { clickOptions } from "../interfaces/action.interface";
 import { CommonUtils, ElementFingerprint } from "./common.utils";
 import { WaitUtils } from "./wait.utils";
@@ -11,7 +11,7 @@ export interface IframeInfo {
 }
 
 export class ActionUtils {
-    async click(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint,  options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
+    async click(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         try {
             await page.waitForLoadState('domcontentloaded', { timeout: 10000 });
         } catch {
@@ -714,5 +714,20 @@ export class ActionUtils {
             console.error(`[selectComboboxOption] Critical error:`, error);
             throw new Error(`Failed to select combobox option "${option}": ${error.message}`);
         }
+    }
+
+    async clickAndOpenPage(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,context:BrowserContext, options: clickOptions = { force: false, timeout: 30000 }): Promise<Page | null> {
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const clickableElement = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
+
+        // Set up promise to wait for popup BEFORE clicking
+        const [newPage] = await Promise.all([
+            context.waitForEvent('page', { timeout: 30000 }),
+            clickableElement.click()
+        ]);
+
+        // Wait for new page to load
+        await newPage.waitForLoadState('domcontentloaded', { timeout: 10000 });
+        return newPage;
     }
 }

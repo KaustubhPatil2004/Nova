@@ -37,7 +37,9 @@ export class BaseExecutor {
 
     private browsers: Browser;
     private contexts: BrowserContext;
-    private pages: Page;
+    private pages: Map<string, Page> = new Map();
+    private pageHistory: string[] = [];
+    private currentPageName: string = 'DEFAULT';
     private actionUtils: ActionUtils;
     private assertionUtils: AssertionUtils;
     private waitUtils: WaitUtils;
@@ -143,6 +145,12 @@ export class BaseExecutor {
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
         this.screenshotUtils = new ScreenshotUtils();
+        this.contexts = page.context();
+        if (this.pages.size === 0) {
+            this.pages.set('DEFAULT', page);
+            this.pageHistory.push('DEFAULT');
+            this.currentPageName = 'DEFAULT';
+        }
         const testAction: TestActionDocument | null = await this.testActionService.getTestActionById(actionId);
         // const localVariables: { [key: string]: string } = {};
         const locators = await this.locatorService.findLocatorsByContext(actionContext);
@@ -160,7 +168,13 @@ export class BaseExecutor {
         try {
             const result = await this.interpreterService.interpret(step, executionContext, this, {} as PreviousStatementResult, webSocketClient);
             console.log(`Step execution result: `, result);
-            return result;
+            return {
+                ...result,
+                updatedPage: executionContext.page,  // Return current active page
+                currentPageName: this.currentPageName,
+                allPages: this.listPages(),
+                pageHistory: this.pageHistory,
+            };
         } catch (error) {
             throw error;
         }
@@ -234,6 +248,7 @@ export class BaseExecutor {
             fileName: getParam('fileName'),
             stringToConcat: getParam('stringToConcat'),
             option: getParam('option'),
+            pageName: getParam('pageName'),
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
@@ -296,22 +311,10 @@ export class BaseExecutor {
                 case 'FOR_006': // Upload File
                     const fileId = await this.fileStorageService.getFileIdByFileName(params.fileName);
                     const fileData = await this.fileStorageService.downloadFile(fileId!);
-                    // const fs = require('fs').promises;
-                    // const path = require('path');
-                    // const os = require('os');
-
-                    // // Create temp file path
-                    // const tempDir = os.tmpdir();
                     const tempFileName = `upload_${Date.now()}_${params.fileName}`;
-                    // const tempFilePath = path.join(tempDir, tempFileName);
                     try {
-                        // Write buffer to temporary file
-                        // await fs.writeFile(tempFilePath, fileData.buffer);
                         await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.uploadFile.bind(this.actionUtils), tempFileName, fileData, params.timeout);
-                        // Clean up temp file
-                        // await fs.unlink(tempFilePath).catch(() => { });
                     } catch (error) {
-                        // await fs.unlink(tempFilePath).catch(() => { });
                         throw error;
                     }
                     break;
@@ -319,10 +322,10 @@ export class BaseExecutor {
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.selectComboboxOption.bind(this.actionUtils), params.option);
                     break;
                 case 'ASSERT_001': // Check if the chosen element is visible on the page.  
-                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertVisible.bind(this.actionUtils));
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertVisible.bind(this.assertionUtils));
                     break;
                 case 'ASSERT_002': // Assert if the chosen element contains specific text.
-                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertText.bind(this.actionUtils), params.text);
+                    await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.assertionUtils.assertText.bind(this.assertionUtils), params.text);
                     break;
                 case 'ASSERT_003': // Assert the current page URL.
                     await this.assertionUtils.assertURL(page, params.url);
@@ -380,6 +383,29 @@ export class BaseExecutor {
                     const concatResult = JSFunctionUtils.concatStrings(params.stringToConcat, executionContext);
                     localVariables![params.variableName] = concatResult;
                     break;
+                case 'PAGE_001': // Click and Store New Page
+                    const newPage = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.clickAndOpenPage.bind(this.actionUtils), this.contexts);
+                    this.storeNewPage(newPage, params.pageName);
+                    executionContext.page = newPage;
+                    console.log(`[PAGE_001] New page stored as: "${params.pageName}"`);
+                    break;
+                case 'PAGE_002': // Switch to Page
+                    console.log(`[PAGE_002] Switching to page: "${params.pageName}"`);
+                    const targetPage = await this.switchToPage(params.pageName);
+                    executionContext.page = targetPage;
+                    console.log(`[PAGE_002] Successfully switched to: "${params.pageName}"`);
+                    break;
+                case 'PAGE_003': // Close Page
+                    console.log(`[PAGE_003] Closing page: "${params.pageName}"`);
+                    const lastPage = await this.closePage(params.pageName);
+                    executionContext.page = lastPage;
+                    console.log(`[PAGE_003] Page closed and switched to: "${this.currentPageName}"`);
+                    break;
+                case 'PAGE_004': // Get Current Page Name
+                    console.log(`[PAGE_004] Getting current page name`);
+                    localVariables![params.variableName] = this.currentPageName;
+                    console.log(`[PAGE_004] Stored current page name "${this.currentPageName}" in variable: ${params.variableName}`);
+                    break;
 
                 default:
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action, this.testCase.testName);
@@ -424,14 +450,20 @@ export class BaseExecutor {
         // Store references for cleanup
         this.browsers = browser;
         this.contexts = context;
-        this.pages = page;
+        this.pages.set('DEFAULT', page);
+        this.pageHistory.push('DEFAULT');
+        this.currentPageName = 'DEFAULT';
 
         return page;
     }
     async closeBrowser(): Promise<void> {
         try {
-            if (this.pages && !this.pages.isClosed()) {
-                await this.pages.close();
+            if (this.pages) {
+                for (const page of this.pages.values()) {
+                    if (!page.isClosed()) {
+                        await page.close();
+                    }
+                }
             }
             if (this.contexts) {
                 await this.contexts.close();
@@ -453,6 +485,87 @@ export class BaseExecutor {
     async abortExecution(): Promise<void> {
         console.log(`Aborting execution for test case: ${this.testCase.testName}`);
         await this.closeBrowser();
+    }
+
+    private getPageByName(pageName: string): Page {
+        const page = this.pages.get(pageName);
+        if (!page) {
+            throw new Error(`Page "${pageName}" not found. Available pages: ${Array.from(this.pages.keys()).join(', ')}`);
+        }
+        return page;
+    }
+
+    private async switchToPage(pageName: string): Promise<Page> {
+        console.log(`[switchToPage] Switching from "${this.currentPageName}" to "${pageName}"`);
+
+        const targetPage = this.getPageByName(pageName);
+
+        // Bring page to front
+        await targetPage.bringToFront();
+
+        // Update current page reference
+        this.currentPageName = pageName;
+
+        // Add to history if not already at the end
+        if (this.pageHistory[this.pageHistory.length - 1] !== pageName) {
+            this.pageHistory.push(pageName);
+        }
+
+        console.log(`[switchToPage] Now on page: "${pageName}". History: [${this.pageHistory.join(' -> ')}]`);
+        return targetPage;
+    }
+
+    private storeNewPage(page: Page, pageName: string): void {
+        if (this.pages.has(pageName)) {
+            console.warn(`[storeNewPage] Page "${pageName}" already exists. Overwriting...`);
+        }
+
+        this.pages.set(pageName, page);
+        this.currentPageName = pageName;
+        this.pageHistory.push(pageName);
+
+        console.log(`[storeNewPage] Stored new page: "${pageName}". Total pages: ${this.pages.size}`);
+        console.log(`[storeNewPage] History: [${this.pageHistory.join(' -> ')}]`);
+    }
+
+    private async closePage(pageName: string): Promise<Page> {
+        console.log(`[closePage] Closing page: "${pageName}"`);
+
+        // Handle CURRENT keyword
+        const targetPageName = pageName === 'CURRENT' ? this.currentPageName : pageName;
+
+        // Prevent closing DEFAULT page
+        if (targetPageName === 'DEFAULT') {
+            throw new Error('Cannot close DEFAULT page');
+        }
+
+        const pageToClose = this.getPageByName(targetPageName);
+
+        // Remove from pages map
+        this.pages.delete(targetPageName);
+
+        // Remove from history
+        this.pageHistory = this.pageHistory.filter(name => name !== targetPageName);
+
+        // Close the page
+        await pageToClose.close();
+
+        console.log(`[closePage] Closed page: "${targetPageName}"`);
+
+        // Switch to last page in history
+        if (this.pageHistory.length > 0) {
+            const lastPageName = this.pageHistory[this.pageHistory.length - 1];
+            await this.switchToPage(lastPageName);
+            return this.getPageByName(lastPageName);
+        } else {
+            // Fallback to DEFAULT if history is empty
+            await this.switchToPage('DEFAULT');
+            return this.getPageByName('DEFAULT');
+        }
+    }
+
+    private listPages(): string[] {
+        return Array.from(this.pages.keys());
     }
 
 

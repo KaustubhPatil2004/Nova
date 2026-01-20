@@ -129,7 +129,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private handlePageEvent(client: WebSocket, sessionId: string, eventType: 'pageOpened' | 'pageClosed', pageInfo: { pageId: string; url: string; pages: string[] }) {
     console.log(`📄 Page event: ${eventType} for session ${sessionId}`);
-    
+
     this.sendMessage(client, {
       type: eventType,
       sessionId: sessionId,
@@ -266,8 +266,16 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           return;
         }
         try {
-          const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [],client, session.localVariables || {});
+          const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {});
           console.log(`Running step: ${JSON.stringify(step)}`);
+          // ✅ If page was updated (new page opened or switched), update ISE service
+          if (result.updatedPage && result.updatedPage !== page) {
+            console.log(`📄 Page changed from ${page.url()} to ${result.updatedPage.url()}`);
+
+            // Update the ISE service to track the new active page
+            // You'll need to add this method to iseService
+            this.iseService.updateActivePageForSession(session.sessionId, result.updatedPage);
+          }
           const pagesInfo = this.iseService.getSessionPages(session.sessionId);
           this.sendMessage(client, {
             type: 'stepExecuted',
@@ -277,6 +285,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
             error: result.error || null,
             pages: pagesInfo?.pageIds || [],
             activePageId: pagesInfo?.activePageId || null,
+            currentPageName: result.currentPageName,
+            allPageNames: result.allPages,
           });
         } catch (error) {
           this.sendMessage(client, {

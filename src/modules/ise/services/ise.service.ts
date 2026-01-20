@@ -140,7 +140,7 @@ export class IseService implements OnModuleDestroy {
       const wasActive = session.getActivePageInfo()?.pageId === pageId;
       
       session.removePage(pageId);
-      
+
       if (wasActive && session.pages.length > 0) {
         session.setActivePage(0); // Switch to main page
       }
@@ -404,21 +404,21 @@ export class IseService implements OnModuleDestroy {
           if (eventData.pageId && eventData.pageId !== session.pages[0]?.pageId) {
             const pageToClose = session.getPageById(eventData.pageId);
             const wasActive = session.getActivePageInfo()?.pageId === eventData.pageId;
-            
+
             // Remove page from session FIRST (before closing)
             // This prevents handlePageClose from being triggered by the close event
             session.removePage(eventData.pageId);
-            
+
             // If the closed page was active, switch to another page
             if (wasActive && session.pages.length > 0) {
               session.setActivePage(0); // Switch to main page
             }
-            
+
             // Now close the actual page (this will trigger 'close' event but page is already removed)
             if (pageToClose && !pageToClose.isClosed()) {
               await pageToClose.close();
             }
-            
+
             return {
               type: 'pageClosed',
               pageId: eventData.pageId,
@@ -435,6 +435,39 @@ export class IseService implements OnModuleDestroy {
       return null;
     } catch (error) {
       console.error(`Error handling browser event for session ${sessionId}:`, error);
+    }
+  }
+
+  updateActivePageForSession(sessionId: string, newPage: Page): void {
+    const session = this.getSession(sessionId);
+    if (!session) {
+      console.warn(`Session ${sessionId} not found`);
+      return;
+    }
+
+    // Check if this page already exists in the session
+    const existingPageIndex = session.pages.findIndex(p => p.page === newPage);
+
+    if (existingPageIndex || existingPageIndex!==-1) {
+      // Page already tracked, just make it active
+      session.setActivePage(existingPageIndex);
+      console.log(`✅ Set existing page ${existingPageIndex} as active`);
+    } else {
+      // New page, add it to tracking
+      const pageId = `page_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      session.addPage(newPage,newPage.url())
+      session.setActivePage(session.pages.length - 1);
+      console.log(`✅ Added new page ${pageId} to session`);
+
+      // Trigger page opened event
+      const callback = this.pageEventCallbacks.get(sessionId);
+      if (callback) {
+        callback(sessionId, 'pageOpened', {
+          pageId,
+          url: newPage.url(),
+          pages: session.pages.map(p => p.pageId),
+        });
+      }
     }
   }
 
