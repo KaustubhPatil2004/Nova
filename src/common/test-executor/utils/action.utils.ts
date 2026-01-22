@@ -633,33 +633,40 @@ export class ActionUtils {
                     console.log(`[Strategy 4B] SUCCESS: Clicked div option with text="${option}"`);
                 },
 
-                // Strategy 5: Fallback - Any visible element with matching text in dropdown context
+                // Strategy 5: Fallback - Only select visible options within the currently opened dropdown
                 async () => {
-                    console.log(`[Strategy 5] Trying fallback - any visible element with matching text`);
-                    // Get all elements with the option text
-                    const allMatches = frame.locator(`:has-text("${option}")`);
-                    const count = await allMatches.count();
-                    console.log(`[Strategy 5] Found ${count} elements with text="${option}"`);
-
-                    // Try each match until one works
-                    for (let i = 0; i < count; i++) {
-                        try {
-                            const element = allMatches.nth(i);
-                            const isVisible = await element.isVisible({ timeout: 1000 });
-                            const tagName = await element.evaluate(el => el.tagName.toLowerCase());
-                            console.log(`[Strategy 5] Match ${i}: tag=${tagName}, visible=${isVisible}`);
-
-                            if (isVisible && tagName !== 'button') { // Skip the combobox button itself
-                                await element.click({ force: options.force, timeout: options.timeout });
-                                console.log(`[Strategy 5] SUCCESS: Clicked match ${i} (${tagName})`);
-                                return;
+                    console.log(`[Strategy 5] Trying fallback - only visible options within opened dropdown`);
+                    // Find all dropdowns that are visible
+                    const visibleDropdowns = frame.locator('div[role="listbox"]:visible');
+                    const dropdownCount = await visibleDropdowns.count();
+                    if (dropdownCount === 0) {
+                        throw new Error('No visible dropdown found for fallback strategy');
+                    }
+                    // For each visible dropdown, try to find the option
+                    for (let d = 0; d < dropdownCount; d++) {
+                        const dropdown = visibleDropdowns.nth(d);
+                        // Only consider option elements inside this dropdown
+                        const optionLocators = dropdown.locator('[role="option"]:has-text("' + option + '")');
+                        const optionCount = await optionLocators.count();
+                        console.log(`[Strategy 5] Dropdown ${d}: Found ${optionCount} options with text="${option}"`);
+                        for (let i = 0; i < optionCount; i++) {
+                            try {
+                                const element = optionLocators.nth(i);
+                                const isVisible = await element.isVisible({ timeout: 1000 });
+                                const tagName = await element.evaluate(el => el.tagName.toLowerCase());
+                                console.log(`[Strategy 5] Dropdown ${d} Match ${i}: tag=${tagName}, visible=${isVisible}`);
+                                if (isVisible) {
+                                    await element.click({ force: options.force, timeout: options.timeout });
+                                    console.log(`[Strategy 5] SUCCESS: Clicked match ${i} (${tagName}) in dropdown ${d}`);
+                                    return;
+                                }
+                            } catch (error) {
+                                console.log(`[Strategy 5] Dropdown ${d} Match ${i} failed:`, error.message);
+                                continue;
                             }
-                        } catch (error) {
-                            console.log(`[Strategy 5] Match ${i} failed:`, error.message);
-                            continue;
                         }
                     }
-                    throw new Error('All fallback matches failed');
+                    throw new Error('All fallback matches in visible dropdowns failed');
                 },
 
                 // Strategy 6: Keyboard navigation (last resort)
@@ -684,13 +691,22 @@ export class ActionUtils {
                     await strategies[i]();
                     console.log(`[selectComboboxOption] Successfully selected option "${option}" using strategy ${i + 1}`);
 
-                    // Verify selection if possible
+                    // Strictly verify selection for LWC and custom comboboxes
                     try {
-                        await page.waitForTimeout(500); // Wait for selection to apply
-                        const currentValue = await comboboxButton.getAttribute('data-value') ||
-                            await comboboxButton.innerText();
-                        console.log(`[selectComboboxOption] Combobox current value after selection: "${currentValue}"`);
-                    } catch { }
+                        // Wait for the visible value in the combobox button to update
+                        const valueSpan = comboboxButton.locator('span.slds-truncate');
+                        await valueSpan.waitFor({ state: "visible", timeout: 2000 });
+                        await page.waitForTimeout(200); // Allow for UI update/animation
+
+                        const selectedText = (await valueSpan.innerText()).trim();
+                        console.log(`[selectComboboxOption] Combobox visible value after selection: "${selectedText}"`);
+                        if (selectedText !== option) {
+                            throw new Error(`Combobox value did not update to "${option}", found "${selectedText}"`);
+                        }
+                    } catch (verifyError) {
+                        console.log(`[selectComboboxOption] Verification failed:`, verifyError.message);
+                        throw verifyError;
+                    }
 
                     return; // Success!
                 } catch (error) {
