@@ -3,6 +3,7 @@ import { IframeInfo } from "./action.utils";
 import { LocatorDocument, locatorDetails } from "src/modules/locators/schema/locators.schema";
 import { StepParameter } from "src/modules/test-actions/schema/playwright-step.schema";
 import { ExecutionContext } from "../interfaces/executor.interface";
+import { TestActionParameter } from "src/modules/test-actions/schema/test-actions.schema";
 
 export interface ElementFingerprint {
     text?: string;
@@ -346,7 +347,9 @@ export class CommonUtils {
 
     static getParameterValue(param: StepParameter, context: ExecutionContext): string {
         const paramValue = param.value || "";
-        const isLocalParam = context.actionParameters ? context.actionParameters.find(p => p.name === paramValue && p.paramType === "local") : null;
+        const isLocalParam = context.actionParameters ? 
+                                context.actionParameters.find(p => p.name === paramValue && (p.paramType === "local" || p.paramType === "output" || p.paramType === "inputoutput")) 
+                                : null;
         let result = isLocalParam
             ? context.localVariables![paramValue]
             : (context.testCaseParameter
@@ -413,5 +416,9 @@ export class CommonUtils {
         const locator = frame.locator(selector);
         // await locator.first().waitFor({ state: "attached", timeout: 5000 });
         return locator.first();
+    }
+
+    static isOutputParameter(actionParameters:TestActionParameter[],variableName:string):boolean{
+        return variableName ? actionParameters.some(p => p.name === variableName && (p.paramType === "output" || p.paramType === "inputoutput")) : false;
     }
 }

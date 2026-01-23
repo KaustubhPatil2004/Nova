@@ -16,7 +16,7 @@ import { LocatorNotFoundError, PlaywrightActionNotFoundError, TestActionNotFound
 import { stepExecutor } from "../utils/executor.utils";
 import { Browser, BrowserContext, chromium, Page } from "playwright";
 import { ActionUtils } from "../utils/action.utils";
-import { ExecutionContext, ExecutorConfig, PreviousStatementResult } from "../interfaces/executor.interface";
+import { ExecutionContext, ExecutorConfig, OutputVariables, PreviousStatementResult } from "../interfaces/executor.interface";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
 import { AssertionUtils } from "../utils/assertion.utils";
 import { WaitUtils } from "../utils/wait.utils";
@@ -45,6 +45,7 @@ export class BaseExecutor {
     private waitUtils: WaitUtils;
     private screenshotUtils: ScreenshotUtils;
     private isDebugMode: boolean = false;
+    private outputVariables: OutputVariables[] = [];
 
     constructor(
         private readonly testCase: testCaseInterface,
@@ -88,11 +89,19 @@ export class BaseExecutor {
                     page: page,
                     locators: locators,
                     executionId: this.testCase.executionId,
-                    testCaseParameter: actionDetails.parameters,
+                    testCaseParameter: actionDetails.parameters?.map(parameter=>{
+                        if(parameter.outputParameterActionId){
+                            const outputParamValue = this.outputVariables.find(varObj=> varObj.actionId === parameter.outputParameterActionId && varObj.variableName === parameter.value?.split("->")[1]);
+                            parameter.value = outputParamValue?.value || "";
+                        }
+                        return parameter;
+                    }),
                     actionParameters: action.parameters,
                     localVariables: localVariables,
                     actionContext: action.context,
                     globalProperties: await this.globalPropertiesService.getDecryptedGlobalProperties(action.squad),
+                    actionId: actionDetails.actionId,
+                    actionName: action.actionName
                 };
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
                 for (const step of action.steps) {
@@ -164,6 +173,8 @@ export class BaseExecutor {
             localVariables: localVariables,
             actionContext: actionContext,
             globalProperties: testAction ? await this.globalPropertiesService.getDecryptedGlobalProperties(testAction.squad) : [],
+            actionId: testAction?.id || "",
+            actionName: testAction?.actionName || "",
         };
         try {
             const result = await this.interpreterService.interpret(step, executionContext, this, {} as PreviousStatementResult, webSocketClient);
@@ -253,6 +264,7 @@ export class BaseExecutor {
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
         params.option = await APIUtils.parseApiResponse(params.option, executionContext);
+        let isOutputParameter = CommonUtils.isOutputParameter(executionContext.actionParameters || [], params.variableName);
 
         if (params.locator && !locators) {
             throw new LocatorNotFoundError(`No locators found for context required by action "${actionId}"`, params.locator, this.testCase.testName);
@@ -306,6 +318,7 @@ export class BaseExecutor {
                 case 'FOR_005':
                     // Get Text from Element
                     const extractedText = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.getText.bind(this.actionUtils));
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, extractedText, executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = extractedText;
                     break;
                 case 'FOR_006': // Upload File
@@ -353,12 +366,14 @@ export class BaseExecutor {
                     break;
                 case 'WAIT_006': // Wait for Element api response and return response
                     const waitApiResponse = await this.waitUtils.waitForApiResponse(page, params.api);
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, JSON.stringify(waitApiResponse), executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = JSON.stringify(waitApiResponse);
                     break;
 
                 case 'API_001':
                     const apiData = await this.testApiService.getApiByApiNameAndContext(params.apiName, actionContext || "");
                     const apiResponse = await APIUtils.getApiResponse(apiData, executionContext);
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, JSON.stringify(apiResponse), executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = JSON.stringify(apiResponse);
                     break;
 
@@ -368,19 +383,23 @@ export class BaseExecutor {
                 case 'JSF_001': // Execute Custom JavaScript
                     params.string = await APIUtils.parseApiResponse(params.string, executionContext);
                     const jsResult = JSON.stringify(JSFunctionUtils.splitStringByDelimiter(params.string, params.delimiter));
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, jsResult, executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = jsResult;
                     break;
                 case 'JSF_002': // Execute JFS to get date
                     const dateResult = JSFunctionUtils.getDateAfterAddingDays(params.format, parseInt(params.days));
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, dateResult, executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = dateResult;
                     break;
                 case 'JSF_003': // Execute JSF to add numbers
                     params.valueToAdd = await APIUtils.parseApiResponse(params.valueToAdd, executionContext);
                     const sumResult = JSFunctionUtils.addNumbers(params.value, params.valueToAdd);
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, sumResult.toString(), executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = sumResult.toString();
                     break;
                 case 'JSF_004': // Concat strings and store in variable
                     const concatResult = JSFunctionUtils.concatStrings(params.stringToConcat, executionContext);
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, concatResult, executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = concatResult;
                     break;
                 case 'PAGE_001': // Click and Store New Page
@@ -566,6 +585,21 @@ export class BaseExecutor {
 
     private listPages(): string[] {
         return Array.from(this.pages.keys());
+    }
+
+    private checkAndSetOutputVariable(isOutputParameter: boolean, variableName: string, value: string, actionId: string, actionName: string): boolean {
+        if (isOutputParameter) {
+            if (this.outputVariables.find(ov => ov.variableName === variableName && ov.actionId === actionId))
+                this.outputVariables = this.outputVariables.map(ov => {
+                    if (ov.variableName === variableName && ov.actionId === actionId)
+                        ov.value = value;
+                    return ov;
+                });
+            else
+                this.outputVariables.push({ variableName: variableName, value: value, actionId: actionId, actionName: actionName });
+            return true;
+        }
+        return false;
     }
 
 

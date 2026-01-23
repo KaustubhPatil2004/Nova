@@ -35,6 +35,10 @@ export class ActionUtils {
         try {
             await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
         } catch { }
+        try {
+            await loc.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await page.waitForTimeout(200);
+        } catch { }
         await loc.click({ force: options.force || !isVisible, timeout: options.timeout });
     }
 

@@ -22,6 +22,8 @@ export interface ExecutionContext {
     globalVariables?: {[key:string]: string};
     actionContext?:string;
     globalProperties?: GlobalPropertiesResponseDto[];
+    actionId: string;
+    actionName: string;
 }
 
 export interface InterpreterResult {
@@ -36,4 +38,11 @@ export interface PreviousStatementResult{
     stepType: string;
     statementType?:string;
     conditionResult?: boolean;
+}
+
+export interface OutputVariables{
+    variableName: string;
+    actionId: string;
+    actionName: string;
+    value: any;
 }
