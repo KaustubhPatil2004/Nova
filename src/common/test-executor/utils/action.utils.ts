@@ -31,6 +31,7 @@ export class ActionUtils {
             await loc.waitFor({ state: "visible", timeout: options.timeout });
             isVisible = true;
         } catch (error) {
+            // Element not visible, will try fallback strategies
         }
         try {
             await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
@@ -39,7 +40,121 @@ export class ActionUtils {
             await loc.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
             await page.waitForTimeout(200);
         } catch { }
-        await loc.click({ force: options.force || !isVisible, timeout: options.timeout });
+
+        // If element is visible, perform normal click
+        if (isVisible) {
+            await loc.click({ force: options.force, timeout: options.timeout });
+            return;
+        }
+
+        // --- FALLBACK STRATEGIES for non-visible elements ---
+        console.log('[ActionUtils.click] Element not visible, trying fallback strategies');
+
+        // Strategy 1: Check if this is a LWC icon element and try clicking parent button
+        const isLwcIcon = await this.isLightningIconElement(loc);
+        if (isLwcIcon) {
+            console.log('[ActionUtils.click] Detected LWC icon element, attempting parent button click');
+            const clicked = await this.clickLwcParentButton(loc);
+            if (clicked) {
+                console.log('[ActionUtils.click] Successfully clicked parent button');
+                return;
+            }
+        }
+
+        // Strategy 2: Try JavaScript click (bypasses visibility checks)
+        try {
+            console.log('[ActionUtils.click] Attempting JavaScript click');
+            await loc.evaluate((el: HTMLElement) => el.click());
+            console.log('[ActionUtils.click] JavaScript click succeeded');
+            return;
+        } catch (jsError: any) {
+            console.log('[ActionUtils.click] JavaScript click failed:', jsError.message);
+        }
+
+        // Strategy 3: Try dispatchEvent with mouse events
+        try {
+            console.log('[ActionUtils.click] Attempting dispatchEvent click');
+            await loc.evaluate((el: HTMLElement) => {
+                const clickEvent = new MouseEvent('click', {
+                    bubbles: true,
+                    cancelable: true,
+                    view: window
+                });
+                el.dispatchEvent(clickEvent);
+            });
+            console.log('[ActionUtils.click] dispatchEvent click succeeded');
+            return;
+        } catch (dispatchError: any) {
+            console.log('[ActionUtils.click] dispatchEvent click failed:', dispatchError.message);
+        }
+
+        // Strategy 4: Force click as last resort
+        try {
+            console.log('[ActionUtils.click] Attempting force click');
+            await loc.click({ force: true, timeout: options.timeout });
+            console.log('[ActionUtils.click] Force click succeeded');
+            return;
+        } catch (forceError: any) {
+            console.log('[ActionUtils.click] Force click failed:', forceError.message);
+            // Re-throw the original error with context
+            throw new Error(`Element is not visible and all fallback click strategies failed. Selector: ${selector}. Last error: ${forceError.message}`);
+        }
+    }
+
+    /**
+     * Check if the element is a Lightning Web Component icon element
+     */
+    private async isLightningIconElement(locator: any): Promise<boolean> {
+        try {
+            const tagName = await locator.evaluate((el: Element) => el.tagName.toLowerCase());
+            return [
+                'lightning-primitive-icon',
+                'lightning-icon',
+                'lightning-button-icon',
+                'lightning-button-icon-stateful'
+            ].includes(tagName);
+        } catch {
+            return false;
+        }
+    }
+
+    /**
+     * Try to click the parent button of a Lightning icon element
+     */
+    private async clickLwcParentButton(iconLocator: any): Promise<boolean> {
+        try {
+            // Get the parent hierarchy and find a clickable button
+            const parentButtonClicked = await iconLocator.evaluate((el: Element) => {
+                let current: Element | null = el;
+                const maxDepth = 5; // Don't go too far up
+                
+                for (let i = 0; i < maxDepth && current; i++) {
+                    current = current.parentElement;
+                    if (!current) break;
+                    
+                    const tagName = current.tagName.toLowerCase();
+                    
+                    // Check if parent is a button or has button role
+                    if (tagName === 'button' || 
+                        tagName === 'lightning-button-icon' ||
+                        current.getAttribute('role') === 'button') {
+                        
+                        // Check if this parent is visible
+                        const rect = current.getBoundingClientRect();
+                        if (rect.width > 0 && rect.height > 0) {
+                            (current as HTMLElement).click();
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+            
+            return parentButtonClicked;
+        } catch (error: any) {
+            console.log('[clickLwcParentButton] Failed:', error.message);
+            return false;
+        }
     }
 
     async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
