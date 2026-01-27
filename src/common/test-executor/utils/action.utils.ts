@@ -127,18 +127,18 @@ export class ActionUtils {
             const parentButtonClicked = await iconLocator.evaluate((el: Element) => {
                 let current: Element | null = el;
                 const maxDepth = 5; // Don't go too far up
-                
+
                 for (let i = 0; i < maxDepth && current; i++) {
                     current = current.parentElement;
                     if (!current) break;
-                    
+
                     const tagName = current.tagName.toLowerCase();
-                    
+
                     // Check if parent is a button or has button role
-                    if (tagName === 'button' || 
+                    if (tagName === 'button' ||
                         tagName === 'lightning-button-icon' ||
                         current.getAttribute('role') === 'button') {
-                        
+
                         // Check if this parent is visible
                         const rect = current.getBoundingClientRect();
                         if (rect.width > 0 && rect.height > 0) {
@@ -149,7 +149,7 @@ export class ActionUtils {
                 }
                 return false;
             });
-            
+
             return parentButtonClicked;
         } catch (error: any) {
             console.log('[clickLwcParentButton] Failed:', error.message);
@@ -810,17 +810,21 @@ export class ActionUtils {
                     await strategies[i]();
                     console.log(`[selectComboboxOption] Successfully selected option "${option}" using strategy ${i + 1}`);
 
-                    // Strictly verify selection for LWC and custom comboboxes
+                    // Strictly verify selection for LWC and skip for other custom comboboxes
                     try {
                         // Wait for the visible value in the combobox button to update
                         const valueSpan = comboboxButton.locator('span.slds-truncate');
-                        await valueSpan.waitFor({ state: "visible", timeout: 2000 });
-                        await page.waitForTimeout(200); // Allow for UI update/animation
+                        if (await valueSpan.count() > 0) {
+                            await valueSpan.waitFor({ state: "visible", timeout: 2000 });
+                            await page.waitForTimeout(200); // Allow for UI update/animation
 
-                        const selectedText = (await valueSpan.innerText()).trim();
-                        console.log(`[selectComboboxOption] Combobox visible value after selection: "${selectedText}"`);
-                        if (selectedText !== option) {
-                            throw new Error(`Combobox value did not update to "${option}", found "${selectedText}"`);
+                            const selectedText = (await valueSpan.innerText()).trim();
+                            console.log(`[selectComboboxOption] Combobox visible value after selection: "${selectedText}"`);
+                            if (selectedText !== option) {
+                                throw new Error(`Combobox value did not update to "${option}", found "${selectedText}"`);
+                            }
+                        } else {
+                            console.log(`[selectComboboxOption] No span.slds-truncate found, skipping strict verification`);
                         }
                     } catch (verifyError) {
                         console.log(`[selectComboboxOption] Verification failed:`, verifyError.message);
@@ -848,7 +852,7 @@ export class ActionUtils {
         }
     }
 
-    async clickAndOpenPage(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,context:BrowserContext, options: clickOptions = { force: false, timeout: 30000 }): Promise<Page | null> {
+    async clickAndOpenPage(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint, context: BrowserContext, options: clickOptions = { force: false, timeout: 30000 }): Promise<Page | null> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const clickableElement = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
 

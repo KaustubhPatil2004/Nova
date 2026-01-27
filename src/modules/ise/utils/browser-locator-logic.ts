@@ -2893,11 +2893,10 @@ function createLocatorModal(
         throw new Error('Could not access iframe document');
       }
       
-      iframeDoc.open();
-      iframeDoc.write(`
-<!DOCTYPE html>
-<html>
-<head>
+
+      // CSP-compliant: Use Blob URL for iframe content to avoid inline <script>
+      const modalHtml = `<!DOCTYPE html>
+<html><head>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fff; color: #333; }
@@ -2926,8 +2925,7 @@ function createLocatorModal(
     .save-btn { padding: 10px 24px; background: #0066cc; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; }
     .cancel-btn:hover, .add-btn:hover, .save-btn:hover { opacity: 0.9; }
   </style>
-</head>
-<body>
+</head><body>
   <div class="modal">
     <div class="header">
       <h2>Save Element Locator</h2>
@@ -2935,7 +2933,7 @@ function createLocatorModal(
     </div>
     <div class="content">
       <div class="element-info">
-        <div class="element-tag">&lt;${tag}${locatorData.attributes?.id ? ` id="${escapeHtml(locatorData.attributes.id)}"` : ''}${locatorData.isLWC ? ` (LWC: ${locatorData.lwcComponent})` : ''}&gt;</div>
+        <div class="element-tag">&lt;${tag}${locatorData.attributes?.id ? ` id=\"${escapeHtml(locatorData.attributes.id)}\"` : ''}${locatorData.isLWC ? ` (LWC: ${locatorData.lwcComponent})` : ''}&gt;</div>
         <div class="element-meta">${locatorData.isInShadowDom ? '🌑 Shadow DOM | ' : ''}${locatorData.isInIframe ? '🖼️ IFrame | ' : ''}${locators.length} unique locators found</div>
       </div>
       <div class="form-group">
@@ -2961,73 +2959,68 @@ function createLocatorModal(
       <button class="save-btn" id="saveBtn">Save Locator</button>
     </div>
   </div>
-  <script>
-    // Pass data to parent
-    const locatorData = ${JSON.stringify(locators)};
-    let currentLocators = [...locatorData];
-    let customCounter = 100;
-    
-    // Close handlers
-    document.getElementById('closeBtn').onclick = () => window.parent.postMessage({ type: 'accelq_modal_close', reason: 'closed' }, '*');
-    document.getElementById('cancelBtn').onclick = () => window.parent.postMessage({ type: 'accelq_modal_close', reason: 'cancelled' }, '*');
-    
-    // Add custom locator
-    document.getElementById('addCustomBtn').onclick = () => {
-      const input = document.getElementById('customLocator');
-      const value = input.value.trim();
-      if (!value) return;
-      
-      const newLoc = { id: 'custom_' + (customCounter++), type: 'custom', locator: value, displayValue: value, priority: 55, isCustom: true, selected: true, isUnique: true };
-      currentLocators.push(newLoc);
-      
-      const list = document.getElementById('locatorList');
-      const label = document.createElement('label');
-      label.style.cssText = 'display:flex;align-items:flex-start;padding:10px 12px;border-bottom:1px solid #e0e0e0;cursor:pointer;background:#e8f5e9;';
-      label.innerHTML = '<input type="checkbox" data-id="' + newLoc.id + '" checked style="margin:3px 10px 0 0;cursor:pointer;"><div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><span style="background:#4caf50;color:#fff;font-size:10px;padding:2px 6px;border-radius:3px;font-weight:600;">Custom</span><span style="color:#0066cc;font-size:12px;font-weight:500;">custom</span><span style="color:#2e7d32;font-size:10px;">✓ Unique</span></div><div style="font-family:monospace;font-size:12px;color:#555;word-break:break-all;background:#f5f5f5;padding:4px 8px;border-radius:4px;">' + value.replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</div></div>';
-      list.appendChild(label);
-      input.value = '';
-    };
-    
-    // Save handler
-    document.getElementById('saveBtn').onclick = () => {
-      const nameInput = document.getElementById('locatorName');
-      const errorDiv = document.getElementById('errorMsg');
-      const name = nameInput.value.trim();
-      
-      if (!name) {
-        errorDiv.textContent = 'Please enter a locator name';
-        errorDiv.style.display = 'block';
-        nameInput.focus();
-        return;
-      }
-      
-      const checkboxes = document.querySelectorAll('#locatorList input[type="checkbox"]:checked');
-      const selectedIds = Array.from(checkboxes).map(cb => cb.dataset.id);
-      const selectedLocators = currentLocators.filter(l => selectedIds.includes(l.id));
-      
-      if (selectedLocators.length === 0) {
-        errorDiv.textContent = 'Please select at least one locator';
-        errorDiv.style.display = 'block';
-        return;
-      }
-      
-      window.parent.postMessage({ 
-        type: 'accelq_modal_save', 
-        name: name, 
-        locators: selectedLocators.map(l => ({ type: l.type, locator: l.locator }))
-      }, '*');
-    };
-    
-    // Focus name input
-    setTimeout(() => document.getElementById('locatorName').focus(), 100);
-  </script>
-</body>
-</html>
-      `);
-      iframeDoc.close();
+</body></html>`;
+
+      // Modal JS as a string (no eval, no inline <script>)
+      const modalJs = `
+        const locatorData = ${JSON.stringify(locators)};
+        let currentLocators = [...locatorData];
+        let customCounter = 100;
+        document.getElementById('closeBtn').onclick = () => window.parent.postMessage({ type: 'accelq_modal_close', reason: 'closed' }, '*');
+        document.getElementById('cancelBtn').onclick = () => window.parent.postMessage({ type: 'accelq_modal_close', reason: 'cancelled' }, '*');
+        document.getElementById('addCustomBtn').onclick = () => {
+          const input = document.getElementById('customLocator');
+          const value = input.value.trim();
+          if (!value) return;
+          const newLoc = { id: 'custom_' + (customCounter++), type: 'custom', locator: value, displayValue: value, priority: 55, isCustom: true, selected: true, isUnique: true };
+          currentLocators.push(newLoc);
+          const list = document.getElementById('locatorList');
+          const label = document.createElement('label');
+          label.style.cssText = 'display:flex;align-items:flex-start;padding:10px 12px;border-bottom:1px solid #e0e0e0;cursor:pointer;background:#e8f5e9;';
+          label.innerHTML = '<input type="checkbox" data-id="' + newLoc.id + '" checked style="margin:3px 10px 0 0;cursor:pointer;"><div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><span style="background:#4caf50;color:#fff;font-size:10px;padding:2px 6px;border-radius:3px;font-weight:600;">Custom</span><span style="color:#0066cc;font-size:12px;font-weight:500;">custom</span><span style="color:#2e7d32;font-size:10px;">✓ Unique</span></div><div style="font-family:monospace;font-size:12px;color:#555;word-break:break-all;background:#f5f5f5;padding:4px 8px;border-radius:4px;">' + value.replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</div></div>';
+          list.appendChild(label);
+          input.value = '';
+        };
+        document.getElementById('saveBtn').onclick = () => {
+          const nameInput = document.getElementById('locatorName');
+          const errorDiv = document.getElementById('errorMsg');
+          const name = nameInput.value.trim();
+          if (!name) {
+            errorDiv.textContent = 'Please enter a locator name';
+            errorDiv.style.display = 'block';
+            nameInput.focus();
+            return;
+          }
+          const checkboxes = document.querySelectorAll('#locatorList input[type="checkbox"]:checked');
+          const selectedIds = Array.from(checkboxes).map(cb => cb.dataset.id);
+          const selectedLocators = currentLocators.filter(l => selectedIds.includes(l.id));
+          if (selectedLocators.length === 0) {
+            errorDiv.textContent = 'Please select at least one locator';
+            errorDiv.style.display = 'block';
+            return;
+          }
+          window.parent.postMessage({ 
+            type: 'accelq_modal_save', 
+            name: name, 
+            locators: selectedLocators.map(l => ({ type: l.type, locator: l.locator }))
+          }, '*');
+        };
+        setTimeout(() => document.getElementById('locatorName').focus(), 100);
+      `;
+
+      // Create a blob for the JS
+      const jsBlob = new Blob([modalJs], { type: 'application/javascript' });
+      const jsUrl = URL.createObjectURL(jsBlob);
+
+      // Inject a <script src=...> into the iframe HTML
+      const htmlWithScript = modalHtml.replace('</body>', `<script src="${jsUrl}"></script></body>`);
+      const htmlBlob = new Blob([htmlWithScript], { type: 'text/html' });
+      const htmlUrl = URL.createObjectURL(htmlBlob);
+      iframe.src = htmlUrl;
       
       // Listen for messages from iframe
       const messageHandler = async (event: MessageEvent) => {
+        console.log('[AccelQ Modal] Received message:', event.data);
         if (!event.data || !event.data.type) return;
         
         if (event.data.type === 'accelq_modal_close') {
