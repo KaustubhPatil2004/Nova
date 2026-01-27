@@ -61,34 +61,7 @@ export class ActionUtils {
             }
         }
 
-        // Strategy 2: Try JavaScript click (bypasses visibility checks)
-        try {
-            console.log('[ActionUtils.click] Attempting JavaScript click');
-            await loc.evaluate((el: HTMLElement) => el.click());
-            console.log('[ActionUtils.click] JavaScript click succeeded');
-            return;
-        } catch (jsError: any) {
-            console.log('[ActionUtils.click] JavaScript click failed:', jsError.message);
-        }
-
-        // Strategy 3: Try dispatchEvent with mouse events
-        try {
-            console.log('[ActionUtils.click] Attempting dispatchEvent click');
-            await loc.evaluate((el: HTMLElement) => {
-                const clickEvent = new MouseEvent('click', {
-                    bubbles: true,
-                    cancelable: true,
-                    view: window
-                });
-                el.dispatchEvent(clickEvent);
-            });
-            console.log('[ActionUtils.click] dispatchEvent click succeeded');
-            return;
-        } catch (dispatchError: any) {
-            console.log('[ActionUtils.click] dispatchEvent click failed:', dispatchError.message);
-        }
-
-        // Strategy 4: Force click as last resort
+        // Strategy 2: Force click as last resort
         try {
             console.log('[ActionUtils.click] Attempting force click');
             await loc.click({ force: true, timeout: options.timeout });
