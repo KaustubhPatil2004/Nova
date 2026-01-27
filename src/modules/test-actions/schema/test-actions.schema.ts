@@ -23,6 +23,8 @@ export class TestActionParameter{
     description: string;
     @Prop({type: String, required:false, default:"input"})
     paramType: "input" | "output" | "inputoutput" | "local";
+    @Prop({type: String, required:false})
+    outputParameterActionId?: string;
 }
 export const TestActionParameterSchema = SchemaFactory.createForClass(TestActionParameter);
 

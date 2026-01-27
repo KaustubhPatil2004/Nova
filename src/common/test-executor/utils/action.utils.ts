@@ -31,11 +31,130 @@ export class ActionUtils {
             await loc.waitFor({ state: "visible", timeout: options.timeout });
             isVisible = true;
         } catch (error) {
+            // Element not visible, will try fallback strategies
         }
         try {
             await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
         } catch { }
-        await loc.click({ force: options.force || !isVisible, timeout: options.timeout });
+        try {
+            await loc.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await page.waitForTimeout(200);
+        } catch { }
+
+        // If element is visible, perform normal click
+        if (isVisible) {
+            await loc.click({ force: options.force, timeout: options.timeout });
+            return;
+        }
+
+        // --- FALLBACK STRATEGIES for non-visible elements ---
+        console.log('[ActionUtils.click] Element not visible, trying fallback strategies');
+
+        // Strategy 1: Check if this is a LWC icon element and try clicking parent button
+        const isLwcIcon = await this.isLightningIconElement(loc);
+        if (isLwcIcon) {
+            console.log('[ActionUtils.click] Detected LWC icon element, attempting parent button click');
+            const clicked = await this.clickLwcParentButton(loc);
+            if (clicked) {
+                console.log('[ActionUtils.click] Successfully clicked parent button');
+                return;
+            }
+        }
+
+        // Strategy 2: Try JavaScript click (bypasses visibility checks)
+        try {
+            console.log('[ActionUtils.click] Attempting JavaScript click');
+            await loc.evaluate((el: HTMLElement) => el.click());
+            console.log('[ActionUtils.click] JavaScript click succeeded');
+            return;
+        } catch (jsError: any) {
+            console.log('[ActionUtils.click] JavaScript click failed:', jsError.message);
+        }
+
+        // Strategy 3: Try dispatchEvent with mouse events
+        try {
+            console.log('[ActionUtils.click] Attempting dispatchEvent click');
+            await loc.evaluate((el: HTMLElement) => {
+                const clickEvent = new MouseEvent('click', {
+                    bubbles: true,
+                    cancelable: true,
+                    view: window
+                });
+                el.dispatchEvent(clickEvent);
+            });
+            console.log('[ActionUtils.click] dispatchEvent click succeeded');
+            return;
+        } catch (dispatchError: any) {
+            console.log('[ActionUtils.click] dispatchEvent click failed:', dispatchError.message);
+        }
+
+        // Strategy 4: Force click as last resort
+        try {
+            console.log('[ActionUtils.click] Attempting force click');
+            await loc.click({ force: true, timeout: options.timeout });
+            console.log('[ActionUtils.click] Force click succeeded');
+            return;
+        } catch (forceError: any) {
+            console.log('[ActionUtils.click] Force click failed:', forceError.message);
+            // Re-throw the original error with context
+            throw new Error(`Element is not visible and all fallback click strategies failed. Selector: ${selector}. Last error: ${forceError.message}`);
+        }
+    }
+
+    /**
+     * Check if the element is a Lightning Web Component icon element
+     */
+    private async isLightningIconElement(locator: any): Promise<boolean> {
+        try {
+            const tagName = await locator.evaluate((el: Element) => el.tagName.toLowerCase());
+            return [
+                'lightning-primitive-icon',
+                'lightning-icon',
+                'lightning-button-icon',
+                'lightning-button-icon-stateful'
+            ].includes(tagName);
+        } catch {
+            return false;
+        }
+    }
+
+    /**
+     * Try to click the parent button of a Lightning icon element
+     */
+    private async clickLwcParentButton(iconLocator: any): Promise<boolean> {
+        try {
+            // Get the parent hierarchy and find a clickable button
+            const parentButtonClicked = await iconLocator.evaluate((el: Element) => {
+                let current: Element | null = el;
+                const maxDepth = 5; // Don't go too far up
+
+                for (let i = 0; i < maxDepth && current; i++) {
+                    current = current.parentElement;
+                    if (!current) break;
+
+                    const tagName = current.tagName.toLowerCase();
+
+                    // Check if parent is a button or has button role
+                    if (tagName === 'button' ||
+                        tagName === 'lightning-button-icon' ||
+                        current.getAttribute('role') === 'button') {
+
+                        // Check if this parent is visible
+                        const rect = current.getBoundingClientRect();
+                        if (rect.width > 0 && rect.height > 0) {
+                            (current as HTMLElement).click();
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+
+            return parentButtonClicked;
+        } catch (error: any) {
+            console.log('[clickLwcParentButton] Failed:', error.message);
+            return false;
+        }
     }
 
     async doubleClick(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
@@ -633,33 +752,40 @@ export class ActionUtils {
                     console.log(`[Strategy 4B] SUCCESS: Clicked div option with text="${option}"`);
                 },
 
-                // Strategy 5: Fallback - Any visible element with matching text in dropdown context
+                // Strategy 5: Fallback - Only select visible options within the currently opened dropdown
                 async () => {
-                    console.log(`[Strategy 5] Trying fallback - any visible element with matching text`);
-                    // Get all elements with the option text
-                    const allMatches = frame.locator(`:has-text("${option}")`);
-                    const count = await allMatches.count();
-                    console.log(`[Strategy 5] Found ${count} elements with text="${option}"`);
-
-                    // Try each match until one works
-                    for (let i = 0; i < count; i++) {
-                        try {
-                            const element = allMatches.nth(i);
-                            const isVisible = await element.isVisible({ timeout: 1000 });
-                            const tagName = await element.evaluate(el => el.tagName.toLowerCase());
-                            console.log(`[Strategy 5] Match ${i}: tag=${tagName}, visible=${isVisible}`);
-
-                            if (isVisible && tagName !== 'button') { // Skip the combobox button itself
-                                await element.click({ force: options.force, timeout: options.timeout });
-                                console.log(`[Strategy 5] SUCCESS: Clicked match ${i} (${tagName})`);
-                                return;
+                    console.log(`[Strategy 5] Trying fallback - only visible options within opened dropdown`);
+                    // Find all dropdowns that are visible
+                    const visibleDropdowns = frame.locator('div[role="listbox"]:visible');
+                    const dropdownCount = await visibleDropdowns.count();
+                    if (dropdownCount === 0) {
+                        throw new Error('No visible dropdown found for fallback strategy');
+                    }
+                    // For each visible dropdown, try to find the option
+                    for (let d = 0; d < dropdownCount; d++) {
+                        const dropdown = visibleDropdowns.nth(d);
+                        // Only consider option elements inside this dropdown
+                        const optionLocators = dropdown.locator('[role="option"]:has-text("' + option + '")');
+                        const optionCount = await optionLocators.count();
+                        console.log(`[Strategy 5] Dropdown ${d}: Found ${optionCount} options with text="${option}"`);
+                        for (let i = 0; i < optionCount; i++) {
+                            try {
+                                const element = optionLocators.nth(i);
+                                const isVisible = await element.isVisible({ timeout: 1000 });
+                                const tagName = await element.evaluate(el => el.tagName.toLowerCase());
+                                console.log(`[Strategy 5] Dropdown ${d} Match ${i}: tag=${tagName}, visible=${isVisible}`);
+                                if (isVisible) {
+                                    await element.click({ force: options.force, timeout: options.timeout });
+                                    console.log(`[Strategy 5] SUCCESS: Clicked match ${i} (${tagName}) in dropdown ${d}`);
+                                    return;
+                                }
+                            } catch (error) {
+                                console.log(`[Strategy 5] Dropdown ${d} Match ${i} failed:`, error.message);
+                                continue;
                             }
-                        } catch (error) {
-                            console.log(`[Strategy 5] Match ${i} failed:`, error.message);
-                            continue;
                         }
                     }
-                    throw new Error('All fallback matches failed');
+                    throw new Error('All fallback matches in visible dropdowns failed');
                 },
 
                 // Strategy 6: Keyboard navigation (last resort)
@@ -684,13 +810,26 @@ export class ActionUtils {
                     await strategies[i]();
                     console.log(`[selectComboboxOption] Successfully selected option "${option}" using strategy ${i + 1}`);
 
-                    // Verify selection if possible
+                    // Strictly verify selection for LWC and skip for other custom comboboxes
                     try {
-                        await page.waitForTimeout(500); // Wait for selection to apply
-                        const currentValue = await comboboxButton.getAttribute('data-value') ||
-                            await comboboxButton.innerText();
-                        console.log(`[selectComboboxOption] Combobox current value after selection: "${currentValue}"`);
-                    } catch { }
+                        // Wait for the visible value in the combobox button to update
+                        const valueSpan = comboboxButton.locator('span.slds-truncate');
+                        if (await valueSpan.count() > 0) {
+                            await valueSpan.waitFor({ state: "visible", timeout: 2000 });
+                            await page.waitForTimeout(200); // Allow for UI update/animation
+
+                            const selectedText = (await valueSpan.innerText()).trim();
+                            console.log(`[selectComboboxOption] Combobox visible value after selection: "${selectedText}"`);
+                            if (selectedText !== option) {
+                                throw new Error(`Combobox value did not update to "${option}", found "${selectedText}"`);
+                            }
+                        } else {
+                            console.log(`[selectComboboxOption] No span.slds-truncate found, skipping strict verification`);
+                        }
+                    } catch (verifyError) {
+                        console.log(`[selectComboboxOption] Verification failed:`, verifyError.message);
+                        throw verifyError;
+                    }
 
                     return; // Success!
                 } catch (error) {
@@ -713,7 +852,7 @@ export class ActionUtils {
         }
     }
 
-    async clickAndOpenPage(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint,context:BrowserContext, options: clickOptions = { force: false, timeout: 30000 }): Promise<Page | null> {
+    async clickAndOpenPage(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint: ElementFingerprint, context: BrowserContext, options: clickOptions = { force: false, timeout: 30000 }): Promise<Page | null> {
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const clickableElement = await CommonUtils.getLocatorFromPageOrFrame(frame, selector);
 
