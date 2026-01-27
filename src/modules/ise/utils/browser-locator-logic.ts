@@ -130,7 +130,7 @@ interface LocatorSaveResult {
 interface BrowserLocatorParams {
   x: number;
   y: number;
-  page: Page;
+  isRightClick?: boolean;
 }
 
 // ============================================================================
@@ -4074,7 +4074,7 @@ function processXPathLocators(
 // ============================================================================
 
 async function browserLocatorLogic(params: BrowserLocatorParams): Promise<LocatorSaveResult> {
-  const { x, y, page } = params;
+  const { x, y, isRightClick } = params;
   const startTime = performance.now();
 
   try {
@@ -4200,8 +4200,16 @@ All locators in final array have been:
   ✓ Scored by reliability & best practices
   ✓ Sorted by score (best first)
     `);
-    
-    const result = await createLocatorModal(element, locatorEntries, uiLocatorData);
+    let result: LocatorSaveResult;
+    if(isRightClick)
+      result = {
+        saved: true,
+        message: 'Locator generation completed via right-click. No save operation performed.',
+        data: locatorData
+      };
+      
+    else
+      result = await createLocatorModal(element, locatorEntries, uiLocatorData);
 
     // 7. Cleanup
     removeExistingUI();

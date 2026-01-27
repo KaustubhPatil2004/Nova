@@ -431,6 +431,14 @@ export class IseService implements OnModuleDestroy {
           const locatorSaveResult: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session);
           return locatorSaveResult.saved ? { type: "locatorSaved", message: "Locator Saved" } : { type: "locatorNotSaved", message: locatorSaveResult.message, error: locatorSaveResult.error };
           break;
+        case 'rightClick':
+          const locatorDetails: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session, true);
+          const existingLocator = await this.locatorService.findLocatorByContextAndFingerprint(session.context, locatorDetails.data?.fingerprint);
+          console.log("Locator Details from right-click:", locatorDetails);
+          return locatorDetails.saved ? 
+                  { type: "locatorData", message: "Locator Saved", data: existingLocator || locatorDetails.data, isSaved: !!existingLocator } 
+                  : 
+                  { type: "locatorNotSaved", message: locatorDetails.message, error: locatorDetails.error };
       }
       return null;
     } catch (error) {
@@ -582,7 +590,7 @@ export class IseService implements OnModuleDestroy {
     this.userSessions.clear();
   }
 
-  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity): Promise<LocatorSaveResult> {
+  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity, isRightClick?:boolean): Promise<LocatorSaveResult> {
     try {
       // Get element information and highlight it
       const isFunctionExposed = await page.evaluate(() => {
@@ -614,9 +622,9 @@ export class IseService implements OnModuleDestroy {
       }
       // Inject the comprehensive locator generation bundle
       const bundleCode = createBrowserBundle();
-      const result = await page.evaluate<LocatorSaveResult, { x: number; y: number; }>(
+      const result = await page.evaluate<LocatorSaveResult, { x: number; y: number; isRightClick?: boolean }>(
         new Function('params', bundleCode) as any,
-        { x, y }
+        { x, y, isRightClick }
       );
       console.log("Highlight result:", JSON.stringify(result));
       return result || { saved: false, message: "Failed to highlight element" };

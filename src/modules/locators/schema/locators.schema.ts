@@ -6,6 +6,24 @@ export interface locator {
     type: string,
     locator: string
 }
+export interface LocatorFingerPrint {
+    text?: string;
+    title?: string;
+    href?: string;
+    className?: string;
+    position?: number;
+    parentText?: string;
+    id?: string;
+    name?: string;
+    placeholder?: string;
+    type?: string;
+    value?: string;
+    role?: string;
+    ariaLabel?: string;
+    tagName?: string;
+    dataTestId?: string;
+
+}
 export interface locatorDetails {
     locatorName: string,
     locators: locator[],
