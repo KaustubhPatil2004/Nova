@@ -29,6 +29,12 @@ export class LocatorService {
         return this.locatorModel.findOne({ context }).exec();
     }
 
+    async findLocatorsByContextAndName(context: string, locatorName: string): Promise<locatorDetails | null> {
+        const doc = await this.locatorModel.findOne({ context }).lean().exec();
+        if (!doc || !doc.locators) return null;
+        return doc.locators.find(loc => loc.locatorName === locatorName) || null;
+    }
+
     async updateLocatorsByContext(context: string, locators: locatorDetails): Promise<LocatorDocument | null> {
         console.log('Updating locators for context:', context, 'with locators:', locators);
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Put, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Post, Put, Query } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from "@nestjs/swagger";
 import { LocatorService } from "../services/locator.service";
 import { type locatorDetails, LocatorDocument } from "../schema/locators.schema";
@@ -45,9 +45,34 @@ export class LocatorController {
     async deleteLocatorsByContext(@Query('context') context: string, @Query('locatorName') locatorName: string): Promise<any> {
         const result = await this.locatorService.deleteLocatorsByContext(context, locatorName);
         return {
-            success: result? true : false,
+            success: result ? true : false,
             message: result ? 'Locators deleted successfully' : 'Failed to delete locators'
         };
     }
+
+    @Post()
+    @ApiOperation({ summary: 'Add new locator to the context', description: 'Add new locator to the context' })
+    @ApiResponse({ status: 200, description: 'Locators added successfully', schema: { example: { success: true, data: {}, message: 'Locators added successfully' } } })
+    async addNewLocator(@Query('context') context: string, @Body() locatorDetails: locatorDetails): Promise<any> {
+        try {
+            const existingLocator = await this.locatorService.findLocatorsByContextAndName(context, locatorDetails.locatorName);
+            if (existingLocator) {
+                throw new BadRequestException(`Locator with name ${locatorDetails.locatorName} already exists in context ${context}`);
+            }
+            const data = await this.locatorService.addNewLocator(context, locatorDetails);
+            return {
+                success: true,
+                message: 'Locators added successfully',
+                data: data
+            };
+        } catch (error) {
+            if (error instanceof BadRequestException) throw error;
+            return {
+                success: false,
+                message: `Error adding locators`
+            };
+        }
+    }
+
 
 }

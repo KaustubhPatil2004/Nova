@@ -138,17 +138,23 @@ export class CommonUtils {
      * Find best matching element from multiple candidates
      */
     private static async findBestMatch(
-        page: Page,
-        selector: string,
+        page: Page | Frame,
+        selector: string | Locator,
         fingerprint?: ElementFingerprint
     ): Promise<Locator | null> {
-        const locator = page.locator(selector);
+        const locator = typeof selector === 'string' ? page.locator(selector) : selector;
         const count = await locator.count();
 
         console.log(`[findBestMatch] Found ${count} matching elements`);
 
         if (!fingerprint) {
             console.log(`[findBestMatch] No fingerprint - using first element`);
+            if (count > 1) {
+                for (let i = 0; i < count; i++) {
+                    if (await locator.nth(i).isVisible())
+                        return locator.nth(i);
+                }
+            }
             return count > 0 ? locator.first() : null;
         }
 
@@ -168,10 +174,14 @@ export class CommonUtils {
                 score += 10;
             }
 
-            console.log(`[findBestMatch] Candidate ${i}: score ${score.toFixed(1)}%`);
+            const isVisible = await candidate.isVisible();
+            console.log(`[findBestMatch] Candidate ${i}: score ${score.toFixed(1)}%, visible=${isVisible}`);
 
-            if (score > bestScore) {
+            if (isVisible && score > bestScore) {
                 bestScore = score;
+                bestMatch = candidate;
+                bestIndex = i;
+            } else if (isVisible && score === bestScore && bestMatch && !(await bestMatch.isVisible())) {
                 bestMatch = candidate;
                 bestIndex = i;
             }
@@ -276,9 +286,9 @@ export class CommonUtils {
 
                 if (count > 0) {
                     console.log(`[getFrameForSelector] Found ${count} elements on main page`);
-                    
+
                     const bestMatch = await this.findBestMatch(page, selector, elementFingerprint);
-                    
+
                     if (bestMatch) {
                         await bestMatch.waitFor({ state: 'attached', timeout: waitTimeout });
                         console.log(`[getFrameForSelector] Element visible on main page`);
@@ -308,7 +318,7 @@ export class CommonUtils {
                     try {
                         const loc = frame.locator(selector);
                         const count = await loc.count();
-                        
+
                         if (count > 0) {
                             await loc.first().waitFor({ state: 'visible', timeout: 2000 });
                             console.log(`[getFrameForSelector] Found in frame`);
@@ -347,9 +357,9 @@ export class CommonUtils {
 
     static getParameterValue(param: StepParameter, context: ExecutionContext): string {
         const paramValue = param.value || "";
-        const isLocalParam = context.actionParameters ? 
-                                context.actionParameters.find(p => p.name === paramValue && (p.paramType === "local" || p.paramType === "output" || p.paramType === "inputoutput")) 
-                                : null;
+        const isLocalParam = context.actionParameters ?
+            context.actionParameters.find(p => p.name === paramValue && (p.paramType === "local" || p.paramType === "output" || p.paramType === "inputoutput"))
+            : null;
         let result = isLocalParam
             ? context.localVariables![paramValue]
             : (context.testCaseParameter
@@ -406,19 +416,35 @@ export class CommonUtils {
         return result;
     }
 
-    static async getLocatorFromPageOrFrame(frame: Page | Frame, selector: string) {
+    static async getLocatorFromPageOrFrame(frame: Page | Frame, selector: string, fingerprint?: ElementFingerprint): Promise<Locator> {
         if (selector.startsWith('getBy')) {
             const getLocatorFn = new Function('frame', `return frame.${selector}`);
             const locator = getLocatorFn(frame);
             // await locator.first().waitFor({ state: "attached", timeout: 5000 });
-            return locator.first();
+            // return locator.first();
+            try {
+                const match = await this.findBestMatch(frame, locator, fingerprint);
+                return match || locator.first();
+            } catch (err) {
+                // handle error or ignore it and fallback
+                console.warn('findBestMatch failed:', err);
+                return locator.first();
+            }
         }
         const locator = frame.locator(selector);
         // await locator.first().waitFor({ state: "attached", timeout: 5000 });
-        return locator.first();
+        // return locator.first();
+        try {
+            const match = await this.findBestMatch(frame, locator, fingerprint);
+            return match || locator.first();
+        } catch (err) {
+            // handle error or ignore it and fallback
+            console.warn('findBestMatch failed:', err);
+            return locator.first();
+        }
     }
 
-    static isOutputParameter(actionParameters:TestActionParameter[],variableName:string):boolean{
+    static isOutputParameter(actionParameters: TestActionParameter[], variableName: string): boolean {
         return variableName ? actionParameters.some(p => p.name === variableName && (p.paramType === "output" || p.paramType === "inputoutput")) : false;
     }
 }
