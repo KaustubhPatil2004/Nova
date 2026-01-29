@@ -22,6 +22,12 @@ export interface LocatorFingerPrint {
     ariaLabel?: string;
     tagName?: string;
     dataTestId?: string;
+    dataCellValue?: string;
+    dataLabel?: string;
+    dataColKey?: string;
+    isInTable?: boolean;
+    columnIndex?: number;
+    rowIndex?: number;
 
 }
 export interface locatorDetails {
@@ -48,6 +54,12 @@ export interface locatorDetails {
         ariaLabel?: string;
         tagName?: string;
         dataTestId?: string;
+        dataCellValue?: string;
+        dataLabel?: string;
+        dataColKey?: string;
+        isInTable?: boolean;
+        columnIndex?: number;
+        rowIndex?: number;
     }
 }
 

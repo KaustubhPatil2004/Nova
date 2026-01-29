@@ -77,14 +77,19 @@ export class LocatorService {
         console.log("Finding locator for context:", context, "with fingerprint:", fingerprint);
         if (!fingerprint) return null;
 
+        const activeKeys = Object.entries(fingerprint).filter(([_, value]) => value !== undefined).map(([key]) => key);
+        if (activeKeys.length === 0) {
+            return null;
+        }
+
         const doc = await this.locatorModel.findOne({ context }).lean().exec();
         if (!doc || !doc.locators) return null;
 
         for (const locator of doc.locators) {
             let match = true;
-            for (const key in fingerprint) {
+            for (const key of activeKeys) {
                 const value = (fingerprint as any)[key];
-                if (value !== undefined && (!locator.fingerprint || locator.fingerprint[key] !== value)) {
+                if (!locator.fingerprint || locator.fingerprint[key] !== value) {
                     match = false;
                     break;
                 }

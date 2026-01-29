@@ -45,8 +45,8 @@ export class LocatorController {
     async deleteLocatorsByContext(@Query('context') context: string, @Query('locatorName') locatorName: string): Promise<any> {
         const result = await this.locatorService.deleteLocatorsByContext(context, locatorName);
         return {
-            success: result ? true : false,
-            message: result ? 'Locators deleted successfully' : 'Failed to delete locators'
+            success: result && result.modifiedCount > 0,
+            message: result && result.modifiedCount > 0 ? 'Locators deleted successfully' : 'Failed to delete locators'
         };
     }
 
