@@ -452,7 +452,7 @@ export class BaseExecutor {
 
         // Create context
         const context = await browser.newContext({
-            viewport: config.viewport || { width: 1920, height: 1080 },
+            viewport: config.viewport || { width: 1280, height: 720 },
             recordVideo: process.env.NODE_ENV === 'production' ? undefined : (config.recordVideo ? {
                 dir: `test-results/${executionId}/videos/`
             } : undefined),
