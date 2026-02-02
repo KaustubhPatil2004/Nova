@@ -236,19 +236,16 @@ export class TestActionsService {
 
 
     async deleteTestAction(actionId: string, jwtPayload: JwtPayload) {
-        const action = await this.testActionModel.findById(actionId);
+        // const action = await this.testActionModel.findById(actionId);
+        const action = await this.testActionModel.findOne({
+            _id: actionId,
+            team: jwtPayload.team
+        });
 
         if (!action) {
             throw { statusCode: 404, message: 'Test action not found' };
         }
-
         await action.deleteOne();
-        // action.isActive = false;
-        // action.modifiedBy = jwtPayload.userId;
-        // action.modifiedAt = new Date();
-
-        // await action.save();
-
         return {
             success: true,
             message: 'Test action deleted successfully'
