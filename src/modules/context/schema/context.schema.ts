@@ -13,6 +13,15 @@ export class ContextSchema {
 
     @Prop({ default: Date.now })
     createdAt: Date;
+
+    @Prop({ required: false })
+    createdBy?: string;
+     
+    @Prop({ required: false })
+    team?: string;
+
+    @Prop({ required: false })
+    squad?: string;
 }
 export type ContextDocument = ContextSchema & Document;
 export const ContextSchemaDefinition = SchemaFactory.createForClass(ContextSchema);

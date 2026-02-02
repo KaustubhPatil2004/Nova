@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Post, Put } from "@nestjs/common";
+import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Req } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBody } from "@nestjs/swagger";
 import { TestCaseService } from "../service/test-case.service";
 import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
@@ -8,6 +8,7 @@ import { TestCaseSchema } from "../schema/test-case.schema";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
 import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 import { TestCaseActionSteps } from "../dtos/test-case-action-steps.dto";
+import { JwtPayload } from "src/auth/jwt-payload.interface";
 
 @ApiTags('test-cases')
 @Controller("test-cases")
@@ -35,8 +36,9 @@ export class TestCaseController {
             ]
         }
     })
-    async getAllTestCases(): Promise<any> {
-        const response = await this.testCaseService.getAllTestCases();
+    async getAllTestCases(@Req() req:any): Promise<any> {
+        const jwtPayload = req.user as JwtPayload;
+        const response = await this.testCaseService.getAllTestCases(jwtPayload);
         return response;
     }
 
@@ -58,12 +60,13 @@ export class TestCaseController {
         }
     })
     @ApiResponse({ status: 409, description: 'Test case already exists' })
-    async createTestCase(@Body() createTestCaseDto: CreateTestCaseDto): Promise<any> {
+    async createTestCase(@Body() createTestCaseDto: CreateTestCaseDto, @Req() req:any): Promise<any> {
         const testCase: TestCaseSchema = new TestCaseSchema();
         testCase.testName = createTestCaseDto.testName;
         testCase.actions = createTestCaseDto.actions;
+        const jwtPayload = req.user as JwtPayload;
         try {
-            return await this.testCaseService.createTestCase(testCase);
+            return await this.testCaseService.createTestCase(testCase, jwtPayload);
         } catch (error) {
             if (error.statusCode && error.statusCode === 409) {
                 throw new ConflictException(error.message);
@@ -80,8 +83,9 @@ export class TestCaseController {
         status: 200, 
         description: 'Successfully retrieved executed test cases'
     })
-    async getExecutedTestCases(): Promise<any> {
-        const response = await this.testCaseService.getExecutedTestCases();
+    async getExecutedTestCases(@Req() req:any): Promise<any> {
+        const jwtPayload = req.user as JwtPayload;
+        const response = await this.testCaseService.getExecutedTestCases(jwtPayload);
         if(!response || response.length === 0) {
             return [];
         }
@@ -103,8 +107,9 @@ export class TestCaseController {
         description: 'Successfully retrieved test case'
     })
     @ApiResponse({ status: 404, description: 'Test case not found' })
-    async getTestCaseById(@Param("testId") testId: string): Promise<any> {
-        const response = await this.testCaseService.getTestCaseById(testId);
+    async getTestCaseById(@Param("testId") testId: string, @Req() req:any): Promise<any> {
+        const jwtPayload = req.user as JwtPayload;
+        const response = await this.testCaseService.getTestCaseById(testId, jwtPayload);
         return response;
     }
 
@@ -145,10 +150,11 @@ export class TestCaseController {
         status: 400, 
         description: 'Test case cannot be executed (inactive, editing, or in progress)'
     })
-    async executeTestCase(@Param('testId') testId: string, @Body() executionOptions?: any): Promise<any> {
+    async executeTestCase(@Param('testId') testId: string, @Req() req:any, @Body() executionOptions?: any): Promise<any> {
         try {
             console.log(`🚀 Controller: Executing test case ${testId}`);
-            const testCase = await this.testCaseService.getTestCaseById(testId);
+            const jwtPayload = req.user as JwtPayload;
+            const testCase = await this.testCaseService.getTestCaseById(testId, jwtPayload);
             if (!testCase) {
                 return {
                     success: false,
@@ -188,7 +194,7 @@ export class TestCaseController {
 
             console.log('🔧 Controller: Test case prepared for execution:', testCaseForExecution);
             // const executionResult = await this.testExecutorService.executeTestCase(testCaseForExecution);
-            this.testCaseService.executeTestCase(testCaseForExecution);
+            this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
 
             return {
                 success: true,
@@ -227,10 +233,11 @@ export class TestCaseController {
         }
     })
     @ApiResponse({ status: 404, description: 'Test case not found' })
-    async abortTestCaseExecution(@Param('testId') testId: string): Promise<any> {
+    async abortTestCaseExecution(@Param('testId') testId: string, @Req() req:any): Promise<any> {
         try {
             console.log(`🚀 Controller: Aborting execution for test case ${testId}`)
-            const result = await this.testCaseService.abortTestCaseExecution(testId)
+            const jwtPayload = req.user as JwtPayload;
+            const result = await this.testCaseService.abortTestCaseExecution(testId, jwtPayload);
             if (result) {
                 return {
                     success: true,
@@ -275,8 +282,9 @@ export class TestCaseController {
         }
     })
     @ApiResponse({ status: 404, description: 'Test case not found' })
-    async updateTestCase(@Param("testId") testId: string, @Body() updateData: UpdateTestCaseDto): Promise<any> {
-        const response = await this.testCaseService.updateTestCase(testId, updateData);
+    async updateTestCase(@Param("testId") testId: string, @Body() updateData: UpdateTestCaseDto, @Req() req:any): Promise<any> {
+        const jwtPayload = req.user as JwtPayload;
+        const response = await this.testCaseService.updateTestCase(testId, updateData, jwtPayload);
         if (response) {
             return {
                 success: true,
@@ -306,8 +314,9 @@ export class TestCaseController {
         status: 200, 
         description: 'Successfully retrieved action steps'
     })
-    async getTestCaseActionsSteps(@Param("testId") testId: string): Promise<TestActionDocument[]> {
-        const response = await this.testCaseService.getTestCaseActionsSteps(testId);
+    async getTestCaseActionsSteps(@Param("testId") testId: string, @Req() req:any): Promise<TestActionDocument[]> {
+        const jwtPayload = req.user as JwtPayload;
+        const response = await this.testCaseService.getTestCaseActionsSteps(testId, jwtPayload);
         return response;
     }
 

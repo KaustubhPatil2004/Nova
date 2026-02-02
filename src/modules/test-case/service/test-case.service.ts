@@ -10,6 +10,7 @@ import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 import { ExecutedTestCaseDto } from "../dtos/executed-test-case.dto";
 import { TestCaseActionSteps } from "../dtos/test-case-action-steps.dto";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
+import { JwtPayload } from "src/auth/jwt-payload.interface";
 
 
 @Injectable()
@@ -21,8 +22,8 @@ export class TestCaseService {
         private readonly testActionsService: TestActionsService
     ) { }
 
-    async createTestCase(testCaseData: TestCaseSchema): Promise<{ id: String }> {
-        const existingTestCase = await this.testCaseModel.findOne({ testName: testCaseData.testName });
+    async createTestCase(testCaseData: TestCaseSchema, jwtPayload: JwtPayload): Promise<{ id: String }> {
+        const existingTestCase = await this.testCaseModel.findOne({ testName: testCaseData.testName, $or:[ {team: jwtPayload.team}, {team: { $exists: false } } ] });
         if (existingTestCase) {
             throw {
                 success: false,
@@ -33,62 +34,89 @@ export class TestCaseService {
         }
         testCaseData.testId = `TC-${testCaseData.testName?.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
         testCaseData.status = "ACTIVE";
-        testCaseData.createdBy = "tanmay";
-        testCaseData.modifiedBy = "tanmay";
+        testCaseData.createdBy = jwtPayload.email;
+        testCaseData.modifiedBy = jwtPayload.email;
+        testCaseData.team = jwtPayload.team;
+        testCaseData.squad = jwtPayload.squad;
         const newTestCase = new this.testCaseModel(testCaseData);
         const response = await newTestCase.save();
         return { id: `${response._id}` };
     }
 
-    async getTestCaseById(id: string): Promise<TestCaseDocument | null> {
-        return await this.testCaseModel.findById(id).exec();
+    async getTestCaseById(id: string, jwtPayload: JwtPayload): Promise<TestCaseDocument | null> {
+        const testCase = await this.testCaseModel.findById(id).exec();
+        if (testCase && (testCase.team === jwtPayload.team || !testCase.team)) {
+            return testCase;
+        }
+        return null;
     }
 
-    async getAllTestCases(): Promise<TestCaseDocument[]> {
-        return await this.testCaseModel.find().exec();
+    async getAllTestCases(jwtPayload : JwtPayload): Promise<TestCaseDocument[]> {
+        return await this.testCaseModel.find({ $or: [ {team: jwtPayload.team}, {team: { $exists: false } } ] }).exec();
     }
-    async updateTestCaseById(testCaseId: string, updateData: Partial<TestCaseSchema>): Promise<TestCaseDocument | null> {
+    async updateTestCaseById(testCaseId: string, updateData: Partial<TestCaseSchema>, jwtPayload:JwtPayload): Promise<TestCaseDocument | null> {
         return await this.testCaseModel.findOneAndUpdate(
-            { _id: testCaseId },
+            { _id: testCaseId, $or: [ {team: jwtPayload.team}, {team: { $exists: false } } ] },
             updateData,
             { new: true }
         ).exec();
     }
 
-    async executeTestCase(testCaseForExecution: any): Promise<void> {
+    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<void> {
         console.log(`🚀 Service: Initiating execution for test case: ${testCaseForExecution.testId}`);
-        await this.updateTestCaseById(testCaseForExecution.testId, { status: 'IN_PROGRESS' });
-        const response = await this.testExecutorService.executeTestCase(testCaseForExecution);
+        await this.updateTestCaseById(testCaseForExecution.testId, { status: 'IN_PROGRESS' }, jwtPayload);
+        const response = await this.testExecutorService.executeTestCase(testCaseForExecution, jwtPayload);
         console.log(`🚀 Service: Execution completed for test case: ${testCaseForExecution.testId} with status: ${response.status}`);
         await this.testExecutionLogService.createLog(response);
         console.log(`🚀 Service: Log created for test case: ${testCaseForExecution.testId}`);
-        await this.updateTestCaseById(testCaseForExecution.testId, { status: 'ACTIVE', lastRunAt: new Date(), lastRunStatus: response.status });
+        await this.updateTestCaseById(testCaseForExecution.testId, { status: 'ACTIVE', lastRunAt: new Date(), lastRunStatus: response.status }, jwtPayload);
         console.log(`🚀 Service: Test case updated post execution: ${testCaseForExecution.testId}`);
         this.testExecutorService.deleteTestCaseExecutionRecord(testCaseForExecution.testId);
     }
 
-    async abortTestCaseExecution(testCaseId: string): Promise<boolean> {
+    async abortTestCaseExecution(testCaseId: string, jwtPayload: JwtPayload): Promise<boolean> {
+        if(await this.getTestCaseById(testCaseId, jwtPayload) == null){
+            throw {
+                success: false,
+                message: `Test case with ID "${testCaseId}" not found`,
+                error: 'Not Found',
+                statusCode: 404
+            };
+        }
+
         const result = await this.testExecutorService.abortTestCaseExecution(testCaseId);
-        await this.updateTestCaseById(testCaseId, { status: 'ACTIVE' });
+        await this.updateTestCaseById(testCaseId, { status: 'ACTIVE' }, jwtPayload);
         return result;
     }
 
-    async updateTestCase(testId: string, updateData: UpdateTestCaseDto): Promise<TestCaseDocument | null> {
+    async updateTestCase(testId: string, updateData: UpdateTestCaseDto, jwtPayload: JwtPayload): Promise<TestCaseDocument | null> {
+        const actionIds = updateData.actions.map(action => action.actionId);
+        for(const actionId of actionIds){
+            const action = await this.testActionsService.getTestActionById(actionId, jwtPayload);
+            if(!action){
+                throw {
+                    success: false,
+                    message: `Action with ID "${actionId}" not found`,
+                    error: 'Not Found',
+                    statusCode: 404
+                };
+            }
+        }
         const updateFields: Partial<TestCaseSchema> = {
             testName: updateData.testName,
             actions: updateData.actions,
-            modifiedBy: "tanmay",
+            modifiedBy: jwtPayload.email,
             modifiedAt: new Date()
         };
         return await this.testCaseModel.findOneAndUpdate(
-            { _id: testId },
+            { _id: testId, $or: [ {team: jwtPayload.team}, {team: { $exists: false } } ] },
             updateFields,
             { new: true }
         ).exec();
     }
 
-    async getExecutedTestCases(): Promise<ExecutedTestCaseDto[]> {
-        const data = await this.testCaseModel.find({ lastRunAt: { $exists: true } }).sort({ lastRunAt: -1 }).exec();
+    async getExecutedTestCases(jwtPayload: JwtPayload): Promise<ExecutedTestCaseDto[]> {
+        const data = await this.testCaseModel.find({ lastRunAt: { $exists: true }, $or: [ {team: jwtPayload.team}, {team: { $exists: false } } ] }).sort({ lastRunAt: -1 }).exec();
         const executedTestCases = data.map(testCase => ({
             testId: testCase._id.toString(),
             testCaseName: testCase.testName || "",
@@ -98,14 +126,14 @@ export class TestCaseService {
         return executedTestCases;
     }
 
-    async getTestCaseActionsSteps(testId: string): Promise<TestActionDocument[]> {
+    async getTestCaseActionsSteps(testId: string, jwtPayload: JwtPayload): Promise<TestActionDocument[]> {
         const testCase = await this.testCaseModel.findById(testId).exec();
-        if (!testCase) {
+        if (!testCase || (testCase.team && testCase.team !== jwtPayload.team)) {
             throw new Error(`Test case with ID ${testId} not found`);
         }
         const actionSteps: TestActionDocument[] = [];
         for (const action of testCase.actions) {
-            const stepsEntry: TestActionDocument = await this.testActionsService.getTestActionById(action.actionId) || {} as TestActionDocument;
+            const stepsEntry: TestActionDocument = await this.testActionsService.getTestActionById(action.actionId, jwtPayload) || {} as TestActionDocument;
             actionSteps.push(stepsEntry);
         }
         return actionSteps;

@@ -1,7 +1,8 @@
-import { BadRequestException, Body, Controller, Delete, Get, Post, Put, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Post, Put, Query, Req } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from "@nestjs/swagger";
 import { LocatorService } from "../services/locator.service";
 import { type locatorDetails, LocatorDocument } from "../schema/locators.schema";
+import { JwtPayload } from "src/auth/jwt-payload.interface";
 
 @ApiTags('locators')
 @Controller("locator")
@@ -12,8 +13,9 @@ export class LocatorController {
     @ApiOperation({ summary: 'Get locators by context', description: 'Retrieves all locators for a specific context' })
     @ApiQuery({ name: 'context', description: 'Context name to filter locators', example: 'login-page' })
     @ApiResponse({ status: 200, description: 'Locators retrieved successfully', schema: { example: { success: true, data: {}, message: 'Locators found successfully' } } })
-    async getLocatorsByContext(@Query('context') context: string): Promise<any> {
-        const locators: LocatorDocument | null = await this.locatorService.findLocatorsByContext(context);
+    async getLocatorsByContext(@Query('context') context: string, @Req() req:any): Promise<any> {
+        const jwtPayload = req.user as JwtPayload;
+        const locators: LocatorDocument | null = await this.locatorService.findLocatorsByContext(context, jwtPayload);
         return {
             success: true,
             data: locators,
@@ -24,9 +26,10 @@ export class LocatorController {
     @Put()
     @ApiOperation({ summary: 'Update locators by context', description: 'Updates locators for a specific context' })
     @ApiResponse({ status: 200, description: 'Locators updated successfully', schema: { example: { success: true, data: {}, message: 'Locators updated successfully' } } })
-    async updateLocatorsByContext(@Query('context') context: string, @Body() locators: locatorDetails): Promise<any> {
+    async updateLocatorsByContext(@Query('context') context: string, @Body() locators: locatorDetails, @Req() req:any): Promise<any> {
         try {
-            await this.locatorService.updateLocatorsByContext(context, locators);
+            const jwtPayload = req.user as JwtPayload;
+            await this.locatorService.updateLocatorsByContext(context, locators, jwtPayload);
             return {
                 success: true,
                 message: 'Locators updated successfully'
@@ -42,8 +45,9 @@ export class LocatorController {
     @Delete()
     @ApiOperation({ summary: 'Delete locators by context and name', description: 'Deletes locators for a specific context' })
     @ApiResponse({ status: 200, description: 'Locators deleted successfully', schema: { example: { success: true, message: 'Locators deleted successfully' } } })
-    async deleteLocatorsByContext(@Query('context') context: string, @Query('locatorName') locatorName: string): Promise<any> {
-        const result = await this.locatorService.deleteLocatorsByContext(context, locatorName);
+    async deleteLocatorsByContext(@Query('context') context: string, @Query('locatorName') locatorName: string, @Req() req:any): Promise<any> {
+        const jwtPayload = req.user as JwtPayload;
+        const result = await this.locatorService.deleteLocatorsByContext(context, locatorName, jwtPayload);
         return {
             success: result && result.modifiedCount > 0,
             message: result && result.modifiedCount > 0 ? 'Locators deleted successfully' : 'Failed to delete locators'
@@ -53,13 +57,14 @@ export class LocatorController {
     @Post()
     @ApiOperation({ summary: 'Add new locator to the context', description: 'Add new locator to the context' })
     @ApiResponse({ status: 200, description: 'Locators added successfully', schema: { example: { success: true, data: {}, message: 'Locators added successfully' } } })
-    async addNewLocator(@Query('context') context: string, @Body() locatorDetails: locatorDetails): Promise<any> {
+    async addNewLocator(@Query('context') context: string, @Body() locatorDetails: locatorDetails, @Req() req:any): Promise<any> {
         try {
-            const existingLocator = await this.locatorService.findLocatorsByContextAndName(context, locatorDetails.locatorName);
+            const jwtPayload = req.user as JwtPayload;
+            const existingLocator = await this.locatorService.findLocatorsByContextAndName(context, locatorDetails.locatorName, jwtPayload);
             if (existingLocator) {
                 throw new BadRequestException(`Locator with name ${locatorDetails.locatorName} already exists in context ${context}`);
             }
-            const data = await this.locatorService.addNewLocator(context, locatorDetails);
+            const data = await this.locatorService.addNewLocator(context, locatorDetails, jwtPayload);
             return {
                 success: true,
                 message: 'Locators added successfully',

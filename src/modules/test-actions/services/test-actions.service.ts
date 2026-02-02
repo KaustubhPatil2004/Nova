@@ -51,8 +51,14 @@ export class TestActionsService {
     }
 
 
-    async saveTestAction(testActionSaveDto: TestActionSaveDto): Promise<any> {
-        const existingAction = await this.testActionModel.findOne({ actionName: testActionSaveDto.actionName });
+    async saveTestAction(testActionSaveDto: TestActionSaveDto, jwtPayload: JwtPayload): Promise<any> {
+        const existingAction = await this.testActionModel.findOne({
+            actionName: testActionSaveDto.actionName,
+            $or: [
+                { team: jwtPayload.team },
+                { team: { $exists: false } }
+            ]
+        });
         if (existingAction) {
             throw {
                 success: false,
@@ -63,19 +69,34 @@ export class TestActionsService {
         }
         const newTestAction = new this.testActionModel(testActionSaveDto);
         newTestAction.isActive = true;
-        newTestAction.createdBy = "tanmay";
-        newTestAction.modifiedBy = "tanmay";
+        newTestAction.createdBy = jwtPayload.email;
+        newTestAction.modifiedBy = jwtPayload.email;
+        newTestAction.squad = jwtPayload.squad;
+        newTestAction.team = jwtPayload.team;
         return await newTestAction.save();
     }
 
     async getTestActionById(actionId: string, jwtPayload?: JwtPayload): Promise<TestActionDocument | null> {
-        if(jwtPayload)
-            return this.testActionModel.findOne({ _id: actionId, squad: jwtPayload.squad, team: jwtPayload.team }).exec();
+        if (jwtPayload) {
+            return this.testActionModel.findOne({
+                _id: actionId,
+                $or: [
+                    { team: jwtPayload.team },
+                    { team: { $exists: false } }
+                ]
+            }).exec();
+        }
         return this.testActionModel.findOne({ _id: actionId }).exec();
     }
 
     async createTestAction(testActionCreateDto: TestActionCreateDto, jwtPayload: JwtPayload): Promise<{ id: string }> {
-        const existingAction = await this.testActionModel.findOne({ actionName: testActionCreateDto.actionName });
+        const existingAction = await this.testActionModel.findOne({
+            actionName: testActionCreateDto.actionName,
+            $or: [
+                { team: jwtPayload.team },
+                { team: { $exists: false } }
+            ]
+        });
         if (existingAction) {
             throw {
                 success: false,
@@ -84,7 +105,7 @@ export class TestActionsService {
                 statusCode: 409
             };
         }
-        const savedContext = await this.contextService.getContextByName(testActionCreateDto.context);
+        const savedContext = await this.contextService.getContextByName(testActionCreateDto.context, jwtPayload);
         if (!savedContext) {
             throw {
                 success: false,
@@ -104,7 +125,7 @@ export class TestActionsService {
     }
 
     async updateTestAction(actionId: string, updateData: TestActionUpdateDto, jwtPayload: JwtPayload): Promise<TestActionDocument | null> {
-        const savedContext = await this.contextService.getContextByName(updateData.context);
+        const savedContext = await this.contextService.getContextByName(updateData.context, jwtPayload);
         if (!savedContext) {
             throw {
                 success: false,
@@ -113,7 +134,13 @@ export class TestActionsService {
                 statusCode: 404
             };
         }
-        const existingAction = await this.testActionModel.findOne({ actionName: updateData.actionName });
+        const existingAction = await this.testActionModel.findOne({
+            actionName: updateData.actionName,
+            $or: [
+                { team: jwtPayload.team },
+                { team: { $exists: false } }
+            ]
+        });
         if (existingAction && existingAction._id.toString() !== actionId) {
             throw {
                 success: false,
@@ -128,9 +155,9 @@ export class TestActionsService {
         return this.testActionModel.findByIdAndUpdate(actionId, newTestAction, { new: true }).exec();
     }
 
-    async getAllTestActions(): Promise<TestActionDocument[]> {
+    async getAllTestActions(jwtPayload: JwtPayload): Promise<TestActionDocument[]> {
         return this.testActionModel
-            .find()
+            .find({ squad: jwtPayload.squad, team: jwtPayload.team })
             .select({
                 _id: 1,
                 context: 1,
@@ -141,22 +168,29 @@ export class TestActionsService {
                 createdAt: 1,
                 modifiedAt: 1
             })
+            .sort({ modifiedAt: -1 })
             .exec();
     }
 
-    async getActionsSummary(actionIds:string[] | null): Promise<TestActionSummaryDto[]> {
-        if(!actionIds || actionIds.length === 0){
+    async getActionsSummary(actionIds: string[] | null, jwtPayload: JwtPayload): Promise<TestActionSummaryDto[]> {
+        if (!actionIds || actionIds.length === 0) {
             return this.testActionModel
-            .find()
-            .select({
-                _id: 1,
-                actionName: 1,
-                parameters: 1
-            })
-            .exec();
+                .find({ squad: jwtPayload.squad, team: jwtPayload.team })
+                .select({
+                    _id: 1,
+                    actionName: 1,
+                    parameters: 1
+                })
+                .exec();
         }
         return this.testActionModel
-            .find({ _id: { $in: actionIds } })
+            .find({
+                _id: { $in: actionIds },
+                $or: [
+                    { team: jwtPayload.team },
+                    { team: { $exists: false } }
+                ]
+            })
             .select({
                 _id: 1,
                 actionName: 1,
@@ -164,6 +198,6 @@ export class TestActionsService {
             })
             .exec();
     }
-        
+
 
 }
