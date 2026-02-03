@@ -25,7 +25,8 @@ export class TestReportController {
         if (!testCase) {
             return {
                 success: false,
-                message: `Test case with id "${testCaseId}" not found`
+                message: `Test case with id "${testCaseId}" not found`,
+                statusCode: 404
             };
         }
         return await this.testExecutionLogService.getExeuctionHistoryByTestCaseId(testCaseId);

@@ -162,6 +162,13 @@ export class BaseExecutor {
             this.currentPageName = 'DEFAULT';
         }
         const testAction: TestActionDocument | null = await this.testActionService.getTestActionById(actionId, jwtPayload);
+        if (!testAction) {
+            throw new TestActionNotFoundError(
+                `Test Action action with ID "${actionId}" not found`,
+                actionId,
+                this.testCase.testName
+            );
+        }
         // const localVariables: { [key: string]: string } = {};
         const locators = await this.locatorService.findLocatorsByContext(actionContext, jwtPayload);
         this.isDebugMode = true;

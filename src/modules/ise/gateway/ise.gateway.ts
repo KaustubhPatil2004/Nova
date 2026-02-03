@@ -66,7 +66,23 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     // Extract session config from connection query params or headers
     const sessionConfig = this.extractSessionConfig(args);
-    const jwtPayload = JSON.parse(Buffer.from(sessionConfig.token.split('.')[1], 'base64').toString()) as JwtPayload;
+    let jwtPayload: JwtPayload;
+    try {
+      const token = sessionConfig.token;
+      const payloadPart = token && token.split('.')[1];
+      if (!payloadPart) {
+        throw new Error('Invalid JWT token');
+      }
+      jwtPayload = JSON.parse(Buffer.from(payloadPart, 'base64').toString()) as JwtPayload;
+    } catch (error) {
+      console.error('Error parsing JWT token from session config:', error);
+      this.sendMessage(client, {
+        type: 'error',
+        message: 'Invalid authentication token. Connection will be closed.',
+      });
+      client.close();
+      return;
+    }
     console.log('Session config for new connection:', sessionConfig);
     // Generate unique user ID for this connection
     const userId = this.generateUserId();

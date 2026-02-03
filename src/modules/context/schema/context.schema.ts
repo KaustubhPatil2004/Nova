@@ -2,7 +2,7 @@ import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
 
 @Schema({ collection: 'contexts' })
 export class ContextSchema {
-    @Prop({ required: true, unique: true, trim: true })
+    @Prop({ required: true, trim: true })
     name: string;
 
     @Prop({ trim: true })

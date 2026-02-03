@@ -73,10 +73,10 @@ export class LocatorsSchema {
     locators: locatorDetails[];
 
     @Prop({ required: false })
-    team: string;
+    team?: string;
 
     @Prop({ required: false })
-    squad: string;
+    squad?: string;
 
 }
 
