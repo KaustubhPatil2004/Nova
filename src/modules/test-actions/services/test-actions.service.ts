@@ -173,7 +173,7 @@ export class TestActionsService {
     ) {
         const sourceAction = await this.testActionModel.findById(dto.id);
 
-        if (!sourceAction) {
+        if (!sourceAction || (sourceAction.team && sourceAction.team !== jwtPayload.team)) {
             throw {
                 success: false,
                 message: 'Source action not found',
@@ -187,6 +187,7 @@ export class TestActionsService {
             actionName: dto.actionName,
             context: sourceAction.context,
             isActive: true,
+            team: jwtPayload.team
         });
 
         if (duplicate) {

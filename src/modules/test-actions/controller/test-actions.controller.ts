@@ -289,7 +289,7 @@ export class TestActionsController {
     @Post('delete')
     @ApiOperation({
         summary: 'Delete test action',
-        description: 'Deletes (soft delete) a test action using ID'
+        description: 'Deletes a test action using ID'
     })
     @ApiBody({ type: TestActionOperationDto })
     @ApiResponse({ status: 200, description: 'Test action deleted successfully' })
