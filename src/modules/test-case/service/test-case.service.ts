@@ -3,12 +3,10 @@ import { InjectModel } from "@nestjs/mongoose";
 import { Model } from "mongoose";
 import { TestCaseDocument, TestCaseSchema } from "../schema/test-case.schema";
 import { TestActionDocument } from "src/modules/test-actions/schema/test-actions.schema";
-import { CreateTestCaseDto } from "../dtos/create-test-case.dto";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
 import { TestExecutionLogService } from "../../test-reports/service/test-execution-log.service";
 import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 import { ExecutedTestCaseDto } from "../dtos/executed-test-case.dto";
-import { TestCaseActionSteps } from "../dtos/test-case-action-steps.dto";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
 
 
@@ -110,4 +108,18 @@ export class TestCaseService {
         }
         return actionSteps;
     }
+
+    async checkActionUsage(actionId: string): Promise<any[]> {
+        // TODO: Implement when TestCaseModule is available
+        // For now, return empty array (action not used)
+        const testCases = await this.testCaseModel.find({
+        'actions.actionId': actionId
+    }).select('_id testName').exec();
+
+    return testCases.map(tc => ({
+        id: tc._id.toString(),
+        name: tc.testName
+    }));    
+}
+    
 }

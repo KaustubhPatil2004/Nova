@@ -311,4 +311,24 @@ export class TestCaseController {
         return response;
     }
 
+     @Post('check-usage/:actionId')
+    @ApiOperation({
+        summary: 'Check action usage',
+        description: 'Checks if a test action is being used in test cases'
+    })
+    @ApiParam({
+        name: 'actionId',
+        description: 'Test action ID',
+        example: '507f1f77bcf86cd799439011'
+    })
+    @ApiResponse({ status: 200, description: 'Usage check completed' })
+    async checkActionUsage(@Param('actionId') actionId: string) {
+        const usageList = await this.testCaseService.checkActionUsage(actionId);
+        return {
+            success: true,
+            message: 'Usage check completed',
+            data: usageList
+        };
+    }
+
 }

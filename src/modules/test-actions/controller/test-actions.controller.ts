@@ -5,6 +5,7 @@ import { TestActionSaveDto } from "../dtos/test-action-save.dto";
 import { TestActionCreateDto } from "../dtos/test-action-create.dto";
 import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
+import { TestActionOperationDto } from "../dtos/test-action-operation.dto";
 
 @ApiTags('test-actions')
 @Controller("test-actions")
@@ -120,7 +121,7 @@ export class TestActionsController {
     })
     @ApiResponse({ status: 404, description: 'Test action not found' })
     @ApiResponse({ status: 409, description: 'Update conflict' })
-    async updateTestAction(@Body() testActionUpdateDto: TestActionUpdateDto, @Param("actionId") actionId: string , @Req() req: any) {
+    async updateTestAction(@Body() testActionUpdateDto: TestActionUpdateDto, @Param("actionId") actionId: string, @Req() req: any) {
         const jwtPayload = req.user as JwtPayload;
         try {
             return await this.testActionsService.updateTestAction(testActionUpdateDto.id, testActionUpdateDto, jwtPayload);
@@ -150,7 +151,7 @@ export class TestActionsController {
             }
         }
     })
-    async getAllActions(){
+    async getAllActions() {
         const data = await this.testActionsService.getAllTestActions();
         return {
             success: true,
@@ -195,12 +196,12 @@ export class TestActionsController {
 
     @Post("/summary")
     @HttpCode(200)
-    @ApiOperation({ 
-        summary: 'Get actions summary', 
-        description: 'Retrieves summary information for specific test actions by their IDs' 
+    @ApiOperation({
+        summary: 'Get actions summary',
+        description: 'Retrieves summary information for specific test actions by their IDs'
     })
-    @ApiBody({ 
-        description: 'Array of action IDs', 
+    @ApiBody({
+        description: 'Array of action IDs',
         schema: {
             example: {
                 actionIds: ['507f1f77bcf86cd799439011', '507f1f77bcf86cd799439012']
@@ -252,4 +253,61 @@ export class TestActionsController {
             data: actions
         };
     }
+
+    @Post('clone')
+    @ApiOperation({
+        summary: 'Clone test action',
+        description: 'Clones an existing test action using action ID'
+    })
+    @ApiBody({ type: TestActionOperationDto })
+    @ApiResponse({ status: 201, description: 'Test action cloned successfully' })
+    @ApiResponse({ status: 404, description: 'Source action not found' })
+    @ApiResponse({ status: 409, description: 'Action name already exists' })
+    async cloneTestAction(
+        @Body() dto: TestActionOperationDto,
+        @Req() req: any
+    ) {
+        const jwtPayload = req.user as JwtPayload;
+
+        if (!dto.actionName) {
+            throw new ConflictException('actionName is required for cloning');
+        }
+
+        try {
+            return await this.testActionsService.cloneTestAction(dto, jwtPayload);
+        } catch (error) {
+            if (error.statusCode === 404) {
+                throw new NotFoundException(error.message);
+            }
+            if (error.statusCode === 409) {
+                throw new ConflictException(error.message);
+            }
+            throw error;
+        }
+    }
+
+    @Post('delete')
+    @ApiOperation({
+        summary: 'Delete test action',
+        description: 'Deletes a test action using ID'
+    })
+    @ApiBody({ type: TestActionOperationDto })
+    @ApiResponse({ status: 200, description: 'Test action deleted successfully' })
+    @ApiResponse({ status: 404, description: 'Test action not found' })
+    async deleteTestAction(
+        @Body() dto: TestActionOperationDto,
+        @Req() req: any
+    ) {
+        const jwtPayload = req.user as JwtPayload;
+
+        try {
+            return await this.testActionsService.deleteTestAction(dto.id, jwtPayload);
+        } catch (error) {
+            if (error.statusCode === 404) {
+                throw new NotFoundException(error.message);
+            }
+            throw error;
+        }
+    }
+
 }

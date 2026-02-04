@@ -11,11 +11,13 @@ import { TestActionUpdateDto } from "../dtos/test-action-update.dto";
 import { ContextService } from "src/modules/context/services/context.service";
 import { TestActionSummaryDto } from "../dtos/test-action-summary.dto";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
+import { TestActionOperationDto } from "../dtos/test-action-operation.dto";
 
 @Injectable()
 export class TestActionsService {
     constructor(
         @InjectModel(TestActionSchema.name) private testActionModel: Model<TestActionDocument>,
+        
         private readonly contextService: ContextService
     ) { }
 
@@ -69,7 +71,7 @@ export class TestActionsService {
     }
 
     async getTestActionById(actionId: string, jwtPayload?: JwtPayload): Promise<TestActionDocument | null> {
-        if(jwtPayload)
+        if (jwtPayload)
             return this.testActionModel.findOne({ _id: actionId, squad: jwtPayload.squad, team: jwtPayload.team }).exec();
         return this.testActionModel.findOne({ _id: actionId }).exec();
     }
@@ -144,16 +146,16 @@ export class TestActionsService {
             .exec();
     }
 
-    async getActionsSummary(actionIds:string[] | null): Promise<TestActionSummaryDto[]> {
-        if(!actionIds || actionIds.length === 0){
+    async getActionsSummary(actionIds: string[] | null): Promise<TestActionSummaryDto[]> {
+        if (!actionIds || actionIds.length === 0) {
             return this.testActionModel
-            .find()
-            .select({
-                _id: 1,
-                actionName: 1,
-                parameters: 1
-            })
-            .exec();
+                .find()
+                .select({
+                    _id: 1,
+                    actionName: 1,
+                    parameters: 1
+                })
+                .exec();
         }
         return this.testActionModel
             .find({ _id: { $in: actionIds } })
@@ -164,6 +166,91 @@ export class TestActionsService {
             })
             .exec();
     }
-        
+
+    async cloneTestAction(
+        dto: TestActionOperationDto,
+        jwtPayload: JwtPayload
+    ) {
+        const sourceAction = await this.testActionModel.findById(dto.id);
+
+        if (!sourceAction || (sourceAction.team && sourceAction.team !== jwtPayload.team)) {
+            throw {
+                success: false,
+                message: 'Source action not found',
+                error: 'Not Found',
+                statusCode: 404
+            };
+        }
+
+        // Prevent duplicate name in same context
+        const duplicate = await this.testActionModel.findOne({
+            actionName: dto.actionName,
+            context: sourceAction.context,
+            isActive: true,
+            team: jwtPayload.team
+        });
+
+        if (duplicate) {
+            throw {
+                success: false,
+                message: `Test Action with name already exists`,
+                error: 'Conflict',
+                statusCode: 409
+            };
+        }
+
+        // ✅ Convert to plain object
+        const sourceObj = sourceAction.toObject() as Partial<typeof sourceAction>;
+
+        // ✅ Remove Mongo identifiers
+        delete sourceObj._id;
+        delete sourceObj.__v;
+
+        // ✅ Create fresh cloned action
+        const newTestAction = new this.testActionModel({
+            ...sourceObj,
+
+            // 🔁 OVERRIDES
+            actionName: dto.actionName,                     // NEW NAME
+            description: dto.description ?? sourceObj.description,
+            isActive: true,
+
+            createdAt: new Date(),
+            modifiedAt: new Date(),
+            createdBy: jwtPayload.email,
+            modifiedBy: jwtPayload.email,
+            squad: jwtPayload.squad,
+            team: jwtPayload.team,
+        });
+
+        await newTestAction.save();
+
+        return {
+            success: true,
+            message: 'Test action cloned successfully',
+            data: {
+                _id: newTestAction._id,
+                actionName: newTestAction.actionName,
+            },
+        };
+    }
+
+
+    async deleteTestAction(actionId: string, jwtPayload: JwtPayload) {
+        // const action = await this.testActionModel.findById(actionId);
+        const action = await this.testActionModel.findOne({
+            _id: actionId,
+            team: jwtPayload.team
+        });
+
+        if (!action) {
+            throw { statusCode: 404, message: 'Test action not found' };
+        }
+        await action.deleteOne();
+        return {
+            success: true,
+            message: 'Test action deleted successfully'
+        };
+    }
 
 }
