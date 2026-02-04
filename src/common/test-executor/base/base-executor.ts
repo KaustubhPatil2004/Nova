@@ -435,7 +435,7 @@ export class BaseExecutor {
                     break;
 
                 default:
-                    throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action, this.testCase.testName);
+                    throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action || step.statementType || "NOT FOUND", this.testCase.testName);
             }
         } catch (error) {
             // console.error(`Error executing step "${step.action}":`, error);
