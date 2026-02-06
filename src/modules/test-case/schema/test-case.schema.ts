@@ -34,6 +34,10 @@ export class TestCaseSchema {
     lastRunAt?: Date;
     @Prop({type: String, enum: ['PASSED', 'FAILED', 'SKIPPED']})
     lastRunStatus?: string;
+    @Prop({type:String})
+    team?: string;
+    @Prop({type:String})
+    squad?: string;
 }
 export type TestCaseDocument = TestCaseSchema & Document;
 export const TestCaseModel = SchemaFactory.createForClass(TestCaseSchema);

@@ -51,10 +51,10 @@ export class StepParameter {
 export class PlaywrightStep {
   @Prop({ required: true, type: Number })
   stepOrder: number;
-  @Prop({ required: true, trim: true })
-  action: string;
-  @Prop({ required: true, trim: true })
-  actionId: string;
+  @Prop({ required: false, trim: true })
+  action?: string;
+  @Prop({ required: false, trim: true })
+  actionId?: string;
   @Prop({ type: Object })
   parameters?: StepParameter[];
   @Prop({ default: Date.now })

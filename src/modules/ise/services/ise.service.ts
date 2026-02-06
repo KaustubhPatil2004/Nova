@@ -8,6 +8,7 @@ import { Locator, Page } from 'playwright';
 import { locatorDetails } from '../../locators/schema/locators.schema';
 import { LocatorService } from '../../locators/services/locator.service';
 import { createBrowserBundle } from '../utils/browser-locator-logic';
+import { JwtPayload } from 'src/auth/jwt-payload.interface';
 
 interface LocatorSaveResult {
   saved: boolean;
@@ -321,7 +322,7 @@ export class IseService implements OnModuleDestroy {
   }
 
   // Handle browser events for specific session
-  async handleBrowserEvent(sessionId: string, eventData: any): Promise<any> {
+  async handleBrowserEvent(sessionId: string, eventData: any, jwtPayload: JwtPayload): Promise<any> {
     const page = this.getPageBySessionId(sessionId);
     if (!page) {
       console.warn(`No active page found for session: ${sessionId}`);
@@ -428,12 +429,12 @@ export class IseService implements OnModuleDestroy {
           }
           break;
         case 'inspectClick':
-          const locatorSaveResult: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session);
+          const locatorSaveResult: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session, jwtPayload);
           return locatorSaveResult.saved ? { type: "locatorSaved", message: "Locator Saved" } : { type: "locatorNotSaved", message: locatorSaveResult.message, error: locatorSaveResult.error };
           break;
         case 'rightClick':
-          const locatorDetails: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session, true);
-          const existingLocator = await this.locatorService.findLocatorByContextAndFingerprint(session.context, locatorDetails.data?.fingerprint);
+          const locatorDetails: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session, jwtPayload, true);
+          const existingLocator = await this.locatorService.findLocatorByContextAndFingerprint(session.context, jwtPayload,locatorDetails.data?.fingerprint);
           console.log("Locator Details from right-click:", locatorDetails);
           return locatorDetails.saved ? 
                   { type: "locatorData", message: "Locator Saved", data: existingLocator || locatorDetails.data, isSaved: !!existingLocator } 
@@ -590,7 +591,7 @@ export class IseService implements OnModuleDestroy {
     this.userSessions.clear();
   }
 
-  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity, isRightClick?:boolean): Promise<LocatorSaveResult> {
+  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity,jwtPayload: JwtPayload, isRightClick?:boolean): Promise<LocatorSaveResult> {
     try {
       // Get element information and highlight it
       const isFunctionExposed = await page.evaluate(() => {
@@ -602,7 +603,7 @@ export class IseService implements OnModuleDestroy {
           console.log('Saving locator:', locatorData);
           try {
             if (!replaceIfExists) {
-              const existingLocator = await this.locatorService.findLocatorsByContext(session.context);
+              const existingLocator = await this.locatorService.findLocatorsByContext(session.context, jwtPayload);
               console.log('Existing locator for context:', existingLocator);
               if (existingLocator) {
                 const duplicateElementIndex = existingLocator.locators.findIndex(loc => loc.locatorName === locatorData.locatorName);
@@ -612,7 +613,7 @@ export class IseService implements OnModuleDestroy {
                 }
               }
             }
-            await this.locatorService.addNewLocator(session.context, locatorData);
+            await this.locatorService.addNewLocator(session.context, locatorData, jwtPayload);
             return { success: true, message: 'Locator saved successfully!' };
           } catch (error) {
             console.error('Error saving locator:', error);

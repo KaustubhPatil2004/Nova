@@ -3,6 +3,7 @@ import { Model } from "mongoose";
 import { TestExecutionLog, TestExecutionLogDocument, TestExecutionLogSchema } from "../schema/test-execution-log.schema";
 import { Injectable } from "@nestjs/common";
 import { TestExecutionHistoryDto } from "../dtos/test-execution-history.dto";
+import { JwtPayload } from "src/auth/jwt-payload.interface";
 
 @Injectable()
 export class TestExecutionLogService {
