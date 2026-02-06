@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Res, Param, Delete } from "@nestjs/common";
+import { Controller, Get, Query, Res, Param, Delete, Req } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from "@nestjs/swagger";
 import type { Response } from 'express';
 import { IseService } from "../services/ise.service";

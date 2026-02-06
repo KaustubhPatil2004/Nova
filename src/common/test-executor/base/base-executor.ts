@@ -31,6 +31,7 @@ import { TestActionDocument, TestActionParameter } from "src/modules/test-action
 import { WebSocket } from 'ws';
 import { FileStorageService } from "src/modules/file-storage/service/file-storage.service";
 import { GlobalPropertiesService } from "src/modules/resources/service/global-properties.service";
+import { JwtPayload } from "src/auth/jwt-payload.interface";
 
 @Injectable()
 export class BaseExecutor {
@@ -61,7 +62,7 @@ export class BaseExecutor {
         return this.testCase;
     }
 
-    async executeTestCase(existingPage?: Page, webSocketClient?: WebSocket): Promise<{ status: string, errorDetails?: ErrorDetails }> {
+    async executeTestCase(jwtPayload: JwtPayload, existingPage?: Page, webSocketClient?: WebSocket): Promise<{ status: string, errorDetails?: ErrorDetails }> {
         const executorConfig: ExecutorConfig = {
             headless: false,
             slowMo: 50,
@@ -83,11 +84,11 @@ export class BaseExecutor {
                 const localVariables: { [key: string]: string } = {};
                 // Get action details from TestActionsService
                 currentAction = actionDetails.actionId;
-                const action = await this.testActionService.getTestActionById(actionDetails.actionId);
+                const action = await this.testActionService.getTestActionById(actionDetails.actionId, jwtPayload);
                 if (!action) {
                     throw new TestActionNotFoundError(`Test Action action with ID "${actionDetails.actionId}" not found`, actionDetails.actionId, this.testCase.testName);
                 }
-                const locators = await this.locatorService.findLocatorsByContext(action.context);
+                const locators = await this.locatorService.findLocatorsByContext(action.context, jwtPayload);
                 currentStep = 0;
                 const executionContext: ExecutionContext = {
                     page: page,
@@ -182,7 +183,7 @@ export class BaseExecutor {
         }
     }
 
-    async runSingleStep(page: Page, step: PlaywrightStep, actionContext: string, actionId: string, testCaseParameters: TestActionParameter[], webSocketClient: WebSocket, localVariables: { [key: string]: string }): Promise<any> {
+    async runSingleStep(page: Page, step: PlaywrightStep, actionContext: string, actionId: string, testCaseParameters: TestActionParameter[], webSocketClient: WebSocket, localVariables: { [key: string]: string }, jwtPayload: JwtPayload): Promise<any> {
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
@@ -193,9 +194,16 @@ export class BaseExecutor {
             this.pageHistory.push('DEFAULT');
             this.currentPageName = 'DEFAULT';
         }
-        const testAction: TestActionDocument | null = await this.testActionService.getTestActionById(actionId);
+        const testAction: TestActionDocument | null = await this.testActionService.getTestActionById(actionId, jwtPayload);
+        if (!testAction) {
+            throw new TestActionNotFoundError(
+                `Test Action action with ID "${actionId}" not found`,
+                actionId,
+                this.testCase.testName
+            );
+        }
         // const localVariables: { [key: string]: string } = {};
-        const locators = await this.locatorService.findLocatorsByContext(actionContext || testAction?.context || "");
+        const locators = await this.locatorService.findLocatorsByContext(actionContext || testAction?.context || "", jwtPayload);
         this.isDebugMode = true;
         const executionContext: ExecutionContext = {
             page: page,
@@ -460,7 +468,7 @@ export class BaseExecutor {
                     break;
 
                 default:
-                    throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action, this.testCase.testName);
+                    throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action || step.statementType || "NOT FOUND", this.testCase.testName);
             }
         } catch (error) {
             // console.error(`Error executing step "${step.action}":`, error);

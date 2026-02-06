@@ -19,6 +19,7 @@ import { TestActionsService } from 'src/modules/test-actions/services/test-actio
 import { LocatorService } from 'src/modules/locators/services/locator.service';
 import { FileStorageService } from 'src/modules/file-storage/service/file-storage.service';
 import { GlobalPropertiesService } from 'src/modules/resources/service/global-properties.service';
+import { JwtPayload } from 'src/auth/jwt-payload.interface';
 import { TestCaseService } from 'src/modules/test-case/service/test-case.service';
 
 @WebSocketGateway({
@@ -45,6 +46,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     lastFrameTime: number;
     baseExecutor?: BaseExecutor;
     localVariables?: { [key: string]: string };
+    jwtPayload: JwtPayload;
   }>();
 
   constructor(
@@ -65,6 +67,23 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     // Extract session config from connection query params or headers
     const sessionConfig = this.extractSessionConfig(args);
+    let jwtPayload: JwtPayload;
+    try {
+      const token = sessionConfig.token;
+      const payloadPart = token && token.split('.')[1];
+      if (!payloadPart) {
+        throw new Error('Invalid JWT token');
+      }
+      jwtPayload = JSON.parse(Buffer.from(payloadPart, 'base64').toString()) as JwtPayload;
+    } catch (error) {
+      console.error('Error parsing JWT token from session config:', error);
+      this.sendMessage(client, {
+        type: 'error',
+        message: 'Invalid authentication token. Connection will be closed.',
+      });
+      client.close();
+      return;
+    }
     console.log('Session config for new connection:', sessionConfig);
     // Generate unique user ID for this connection
     const userId = this.generateUserId();
@@ -84,6 +103,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         consecutiveSlowFrames: 0,
         interval: null,
         lastFrameTime: 0,
+        jwtPayload: jwtPayload,
       };
 
       this.clientSessions.set(client, clientSession);
@@ -177,7 +197,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         width: parseInt(config.width) || 1280,
         height: parseInt(config.height) || 800,
         context: config.context || "",
-        actionId: config.actionId || ""
+        actionId: config.actionId || "",
+        token: config.token || ""
       };
     } catch (error) {
       console.warn('Failed to extract session config, using defaults');
@@ -196,8 +217,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     console.log('Handling browser event:', data);
     const session = this.clientSessions.get(client);
-    console.log('Received browser event:', data);
-    if (!session) {
+    const jwtPayload = session?.jwtPayload;
+    if (!session || !jwtPayload) {
       console.warn('No session found for client');
       return;
     }
@@ -246,7 +267,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         if (session.baseExecutor && (await session.baseExecutor.getTestCase()).testId === data.testCaseId) {
           executor = session.baseExecutor;
         } else {
-          const testCase = await this.testCaseService.getTestCaseById(data.testCaseId);
+          const testCase = await this.testCaseService.getTestCaseById(data.testCaseId, jwtPayload);
           if (!testCase) {
             this.sendMessage(client, {
               type: 'error',
@@ -281,7 +302,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           return;
         }
         try {
-          const result = await executor.executeTestCase(page, client);
+          const result = await executor.executeTestCase(jwtPayload, page, client);
           console.log(`Running step: ${JSON.stringify(result)}`);
 
           const pagesInfo = this.iseService.getSessionPages(session.sessionId);
@@ -337,7 +358,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         }
         for (const step of steps) {
           try {
-            const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {});
+            const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {}, jwtPayload);
             console.log(`Running step: ${JSON.stringify(step)}`);
             // ✅ If page was updated (new page opened or switched), update ISE service
             if (result.updatedPage && result.updatedPage !== page) {
@@ -367,7 +388,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
             return;
           }
         }
-        if(data.type === 'runAction'){
+        if (data.type === 'runAction') {
           this.sendMessage(client, {
             type: 'actionExecuted',
             message: `Action (${actionId}) executed successfully`,
@@ -380,7 +401,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (data.type === 'switchPage') {
         const success = this.iseService.switchToPage(session.sessionId, data.pageId);
         const pagesInfo = this.iseService.getSessionPages(session.sessionId);
-        
+
         this.sendMessage(client, {
           type: 'pageSwitched',
           success: success,
@@ -392,7 +413,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       // Handle other browser events for this specific session
-      const responseMessage = await this.iseService.handleBrowserEvent(session.sessionId, data);
+      const responseMessage = await this.iseService.handleBrowserEvent(session.sessionId, data, jwtPayload);
       if (responseMessage) {
         if (!responseMessage.pages) {
           const pagesInfo = this.iseService.getSessionPages(session.sessionId);

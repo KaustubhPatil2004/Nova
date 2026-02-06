@@ -8,6 +8,7 @@ import { InterpreterService } from './interpreter.service';
 import { ApiService } from 'src/modules/api/services/api.service';
 import { FileStorageService } from 'src/modules/file-storage/service/file-storage.service';
 import { GlobalPropertiesService } from 'src/modules/resources/service/global-properties.service';
+import { JwtPayload } from 'src/auth/jwt-payload.interface';
 
 @Injectable()
 export class TestExecutorService {
@@ -21,7 +22,7 @@ export class TestExecutorService {
         private readonly globalPropertiesService: GlobalPropertiesService,
     ) { }
 
-    async executeTestCase(testCase: testCaseInterface): Promise<any> {
+    async executeTestCase(testCase: testCaseInterface, jwtPayload: JwtPayload): Promise<any> {
         const executionStartedAt = new Date();
         let executionLog: TestExecutionLog;
         try {
@@ -39,7 +40,7 @@ export class TestExecutorService {
             );
             this.runningExecutions.set(testCase.testId, executor);
             // Execute the test case
-            const result = await executor.executeTestCase();
+            const result = await executor.executeTestCase(jwtPayload);
             const executionCompletedAt = new Date();
             console.log(`✅ Test case execution completed: ${testCase.testName}`);
             await executor.closeBrowser();

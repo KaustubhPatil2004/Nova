@@ -71,6 +71,13 @@ export class LocatorsSchema {
 
     @Prop()
     locators: locatorDetails[];
+
+    @Prop({ required: false })
+    team?: string;
+
+    @Prop({ required: false })
+    squad?: string;
+
 }
 
 export const LocatorSchema = SchemaFactory.createForClass(LocatorsSchema);

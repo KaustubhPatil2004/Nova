@@ -60,9 +60,10 @@ export class TestActionsController {
         description: 'Test action saved successfully'
     })
     @ApiResponse({ status: 409, description: 'Test action already exists' })
-    async saveTestAction(@Body() testActionSaveDto: TestActionSaveDto) {
+    async saveTestAction(@Body() testActionSaveDto: TestActionSaveDto, @Req() req:any) {
         try {
-            const result = await this.testActionsService.saveTestAction(testActionSaveDto);
+            const jwtPayload = req.user as JwtPayload;
+            const result = await this.testActionsService.saveTestAction(testActionSaveDto, jwtPayload);
             return result;
         } catch (error) {
             if (error.statusCode && error.statusCode === 409) {
@@ -151,8 +152,9 @@ export class TestActionsController {
             }
         }
     })
-    async getAllActions() {
-        const data = await this.testActionsService.getAllTestActions();
+    async getAllActions(@Req() req:any){
+        const jwtPayload = req.user as JwtPayload;
+        const data = await this.testActionsService.getAllTestActions(jwtPayload);
         return {
             success: true,
             message: "Test actions retrieved successfully",
@@ -182,8 +184,9 @@ export class TestActionsController {
         }
     })
     @ApiResponse({ status: 404, description: 'Test action not found' })
-    async getTestActionById(@Param("actionId") actionId: string) {
-        const action = await this.testActionsService.getTestActionById(actionId);
+    async getTestActionById(@Param("actionId") actionId: string, @Req() req:any) {
+        const jwtPayload = req.user as JwtPayload;
+        const action = await this.testActionsService.getTestActionById(actionId, jwtPayload);
         if (!action) {
             throw new NotFoundException(`Action with id "${actionId}" not found`);
         }
@@ -219,8 +222,9 @@ export class TestActionsController {
             }
         }
     })
-    async getActionsSummary(@Body() body: { actionIds: string[] }) {
-        const actions = await this.testActionsService.getActionsSummary(body.actionIds);
+    async getActionsSummary(@Body() body: { actionIds: string[] }, @Req() req:any) {
+        const jwtPayload = req.user as JwtPayload;
+        const actions = await this.testActionsService.getActionsSummary(body.actionIds, jwtPayload);
         return {
             success: true,
             message: "Actions summary retrieved successfully",
@@ -245,8 +249,9 @@ export class TestActionsController {
             }
         }
     })
-    async getAllActionsSummary() {
-        const actions = await this.testActionsService.getActionsSummary(null);
+    async getAllActionsSummary(@Req() req:any) {
+        const jwtPayload = req.user as JwtPayload;
+        const actions = await this.testActionsService.getActionsSummary(null, jwtPayload);
         return {
             success: true,
             message: "Actions summary retrieved successfully",
