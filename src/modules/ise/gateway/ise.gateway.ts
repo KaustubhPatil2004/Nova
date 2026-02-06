@@ -19,6 +19,7 @@ import { TestActionsService } from 'src/modules/test-actions/services/test-actio
 import { LocatorService } from 'src/modules/locators/services/locator.service';
 import { FileStorageService } from 'src/modules/file-storage/service/file-storage.service';
 import { GlobalPropertiesService } from 'src/modules/resources/service/global-properties.service';
+import { TestCaseService } from 'src/modules/test-case/service/test-case.service';
 
 @WebSocketGateway({
   cors: {
@@ -55,7 +56,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly testActionService: TestActionsService,
     private readonly testApiService: ApiService,
     private readonly fileStorageService: FileStorageService,
-    private readonly globalPropertiesService: GlobalPropertiesService
+    private readonly globalPropertiesService: GlobalPropertiesService,
+    private readonly testCaseService: TestCaseService,
   ) { }
 
   async handleConnection(client: WebSocket, ...args: any[]) {
@@ -192,12 +194,13 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() data: any,
     @ConnectedSocket() client: WebSocket,
   ) {
+    console.log('Handling browser event:', data);
     const session = this.clientSessions.get(client);
+    console.log('Received browser event:', data);
     if (!session) {
       console.warn('No session found for client');
       return;
     }
-
     try {
       if (data.type === 'takeScreenshot') {
         const page = this.iseService.getPageBySessionId(session.sessionId);
@@ -237,8 +240,70 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         }
         return;
       }
+      else if (data.type === "executeTestCase") {
+        let executor: BaseExecutor;
+        console.log("Executing test case via ISE Gateway:", data.testCaseId);
+        if (session.baseExecutor && (await session.baseExecutor.getTestCase()).testId === data.testCaseId) {
+          executor = session.baseExecutor;
+        } else {
+          const testCase = await this.testCaseService.getTestCaseById(data.testCaseId);
+          if (!testCase) {
+            this.sendMessage(client, {
+              type: 'error',
+              message: `Test case with id ${data.testCaseId} not found`,
+            });
+            return;
+          }
+          const testData: testCaseInterface = {
+            testId: data.testCaseId,
+            testName: testCase.testName || "Unnamed Test Case",
+            executionId: `exec-${data.testCaseId}-${Date.now()}`,
+            actions: testCase.actions || [],
+          }
+          executor = new BaseExecutor(
+            testData,
+            this.locatorService,
+            this.testActionService,
+            this.interpreterService,
+            this.testApiService,
+            this.fileStorageService,
+            this.globalPropertiesService
+          );
+          session.baseExecutor = executor;
+          session.localVariables = {};
+        }
+        const page = this.iseService.getPageBySessionId(session.sessionId);
+        if (!page) {
+          this.sendMessage(client, {
+            type: 'error',
+            message: 'No page found for the current session',
+          });
+          return;
+        }
+        try {
+          const result = await executor.executeTestCase(page, client);
+          console.log(`Running step: ${JSON.stringify(result)}`);
 
-      if (data.type === 'runStep') {
+          const pagesInfo = this.iseService.getSessionPages(session.sessionId);
+          this.sendMessage(client, {
+            type: 'testCaseExecuted',
+            message: `Test case (${data.testCaseId || "Unnamed Test Case"}) executed successfully`,
+            success: result.status === 'SUCCESS',
+            error: result.errorDetails || null,
+            pages: pagesInfo?.pageIds || [],
+            activePageId: pagesInfo?.activePageId || null
+          });
+        } catch (error) {
+          this.sendMessage(client, {
+            type: 'error',
+            message: `Failed to run step: ${error.message}`,
+          });
+          return;
+        }
+        return;
+      }
+
+      if (data.type === 'runStep' || data.type === 'runAction') {
         let executor: BaseExecutor
         if (session.baseExecutor) {
           executor = session.baseExecutor;
@@ -255,7 +320,12 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           session.baseExecutor = executor;
           session.localVariables = {};
         }
-        const step = data.step;
+        let steps;
+        if (data.type === 'runStep') {
+          steps = [data.step];
+        } else {
+          steps = await this.testActionService.getActionStepById(data.actionId);
+        }
         const actionId = data.actionId;
         const page = this.iseService.getPageBySessionId(session.sessionId);
         if (!page) {
@@ -265,35 +335,45 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           });
           return;
         }
-        try {
-          const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {});
-          console.log(`Running step: ${JSON.stringify(step)}`);
-          // ✅ If page was updated (new page opened or switched), update ISE service
-          if (result.updatedPage && result.updatedPage !== page) {
-            console.log(`📄 Page changed from ${page.url()} to ${result.updatedPage.url()}`);
+        for (const step of steps) {
+          try {
+            const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {});
+            console.log(`Running step: ${JSON.stringify(step)}`);
+            // ✅ If page was updated (new page opened or switched), update ISE service
+            if (result.updatedPage && result.updatedPage !== page) {
+              console.log(`📄 Page changed from ${page.url()} to ${result.updatedPage.url()}`);
 
-            // Update the ISE service to track the new active page
-            // You'll need to add this method to iseService
-            this.iseService.updateActivePageForSession(session.sessionId, result.updatedPage);
+              // Update the ISE service to track the new active page
+              // You'll need to add this method to iseService
+              this.iseService.updateActivePageForSession(session.sessionId, result.updatedPage);
+            }
+            const pagesInfo = this.iseService.getSessionPages(session.sessionId);
+            this.sendMessage(client, {
+              type: data.type === 'runStep' ? 'stepExecuted' : 'actionStepExecuted',
+              message: `Step (${step.stepOrder}) executed successfully`,
+              stepOrder: step.stepOrder,
+              success: result.success,
+              error: result.error || null,
+              pages: pagesInfo?.pageIds || [],
+              activePageId: pagesInfo?.activePageId || null,
+              currentPageName: result.currentPageName,
+              allPageNames: result.allPages,
+            });
+          } catch (error) {
+            this.sendMessage(client, {
+              type: 'error',
+              message: `Failed to run step: ${error.message}`,
+            });
+            return;
           }
-          const pagesInfo = this.iseService.getSessionPages(session.sessionId);
+        }
+        if(data.type === 'runAction'){
           this.sendMessage(client, {
-            type: 'stepExecuted',
-            message: `Step (${step.stepOrder}) executed successfully`,
-            stepOrder: step.stepOrder,
-            success: result.success,
-            error: result.error || null,
-            pages: pagesInfo?.pageIds || [],
-            activePageId: pagesInfo?.activePageId || null,
-            currentPageName: result.currentPageName,
-            allPageNames: result.allPages,
+            type: 'actionExecuted',
+            message: `Action (${actionId}) executed successfully`,
+            actionId: actionId,
+            success: true
           });
-        } catch (error) {
-          this.sendMessage(client, {
-            type: 'error',
-            message: `Failed to run step: ${error.message}`,
-          });
-          return;
         }
         return;
       }

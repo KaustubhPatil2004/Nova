@@ -13,6 +13,7 @@ import { TestActionsModule } from '../test-actions/test-actions.module';
 import { ApiModule } from '../api/api.module';
 import { FileStorageModule } from '../file-storage/file-storage.module';
 import { ResourcesModule } from '../resources/resources.module';
+import { TestCaseModule } from '../test-case/test-case.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { ResourcesModule } from '../resources/resources.module';
     ApiModule, 
     FileStorageModule,
     ResourcesModule,
+    TestCaseModule,
   ],
   controllers: [IseController],
   providers: [
