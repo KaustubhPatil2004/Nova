@@ -1,6 +1,21 @@
-import { IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString } from "class-validator";
+import { IsArray, IsNotEmpty, IsNumber, IsOptional, IsString, ValidateNested } from "class-validator";
 import { LoopConfig, StatementCondition, PlaywrightStep, StepParameter } from "../schema/playwright-step.schema";
 import { Type } from "class-transformer";
+
+export class StepParameterDto {
+    @IsString()
+    @IsNotEmpty()
+    name: string;
+
+    @IsString()
+    @IsNotEmpty()
+    type: string;
+
+    @IsString()
+    @IsOptional()
+    value?: string;
+}
+
 export class TestActionStepDto {
     @IsNumber()
     @IsNotEmpty()
@@ -12,9 +27,10 @@ export class TestActionStepDto {
     @IsNotEmpty()
     actionId?: string;
     @IsArray()
-    @Type(() => StepParameter)
+    @ValidateNested({ each: true })
+    @Type(() => StepParameterDto)
     @IsOptional()
-    parameters: StepParameter[];
+    parameters?: StepParameterDto[];
     @IsString()
     @IsOptional()
     timestamp: string;
@@ -29,8 +45,9 @@ export class TestActionStepDto {
     @Type(() => StatementCondition)
     @IsOptional()
     condition?: StatementCondition;
-    @Type(() => PlaywrightStep)
+   @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => TestActionStepDto)
     @IsOptional()
-    @IsArray()
-    body?: PlaywrightStep[];
+    body?: TestActionStepDto[];
 }
