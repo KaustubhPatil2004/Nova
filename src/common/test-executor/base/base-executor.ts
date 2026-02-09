@@ -58,7 +58,15 @@ export class BaseExecutor {
         private readonly globalPropertiesService: GlobalPropertiesService,
     ) { }
 
-    async executeTestCase(jwtPayload: JwtPayload): Promise<{ status: string, errorDetails?: ErrorDetails }> {
+    async getTestCase(): Promise<testCaseInterface> {
+        return this.testCase;
+    }
+
+    async getOutputVariables(): Promise<OutputVariables[]> {
+        return this.outputVariables;
+    }
+
+    async executeTestCase(jwtPayload: JwtPayload, existingPage?: Page, webSocketClient?: WebSocket): Promise<{ status: string, errorDetails?: ErrorDetails }> {
         const executorConfig: ExecutorConfig = {
             headless: false,
             slowMo: 50,
@@ -67,7 +75,7 @@ export class BaseExecutor {
             timeout: 60000
         };
         this.testCase.executionId = this.testCase.executionId || `tx-${this.testCase.testName}-exec-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-        const page: Page = await this.initializeBrowser(executorConfig, this.testCase.executionId);
+        const page: Page = existingPage || await this.initializeBrowser(executorConfig, this.testCase.executionId);
 
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
@@ -105,6 +113,14 @@ export class BaseExecutor {
                     actionName: action.actionName
                 };
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
+                if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
+                    webSocketClient.send(JSON.stringify({
+                        type: 'actionExecutionStarted',
+                        message: `Starting execution of action (${currentAction})`,
+                        actionId: currentAction,
+                        success: true
+                    }) );
+                }
                 for (const step of action.steps) {
                     try {
                         const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
@@ -133,9 +149,32 @@ export class BaseExecutor {
                     }
                     currentStep++;
                 }
+                if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
+                    webSocketClient.send(JSON.stringify({
+                        type: 'actionExecuted',
+                        message: `Action (${currentAction}) executed successfully`,
+                        actionId: currentAction,
+                        outputVariables:this.outputVariables,
+                        localVariables:localVariables,
+                        success: true
+                    }));
+                }
             }
         } catch (error) {
             console.error(`Error during test case execution:`, error);
+            if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
+                webSocketClient.send(JSON.stringify({
+                    type: 'testCaseExecuted',
+                    message: `Test case (${this.testCase.testId || "Unnamed Test Case"}) execution failed`,
+                    success: false,
+                    error: {
+                        errorMessage: error.message,
+                        failedAction: currentAction,
+                        failedStepNo: currentStep
+                    },
+                    actionId: currentAction
+                }));
+            }
             return {
                 status: 'FAILED',
                 errorDetails: {
@@ -170,7 +209,7 @@ export class BaseExecutor {
             );
         }
         // const localVariables: { [key: string]: string } = {};
-        const locators = await this.locatorService.findLocatorsByContext(actionContext, jwtPayload);
+        const locators = await this.locatorService.findLocatorsByContext(actionContext || testAction?.context || "", jwtPayload);
         this.isDebugMode = true;
         const executionContext: ExecutionContext = {
             page: page,
@@ -179,7 +218,7 @@ export class BaseExecutor {
             testCaseParameter: testCaseParameters,
             actionParameters: testAction ? testAction.parameters : [],
             localVariables: localVariables,
-            actionContext: actionContext,
+            actionContext: actionContext || testAction?.context || "",
             globalProperties: testAction ? await this.globalPropertiesService.getDecryptedGlobalProperties(testAction.squad) : [],
             actionId: testAction?.id || "",
             actionName: testAction?.actionName || "",
@@ -308,6 +347,11 @@ export class BaseExecutor {
                         // Handle the case where the element does not exist
                         break;
                     }
+                case 'MOU_005': // Click and wait for api response
+                    const response = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.clickAndWaitForApiResponse.bind(this.actionUtils), params.api);
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, JSON.stringify(response), executionContext.actionId, executionContext.actionName);
+                    localVariables![params.variableName] = JSON.stringify(response);
+                    break;
                 case 'KEY_001': // Press Key
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.pressKey.bind(this.actionUtils), params.key);
                     break;

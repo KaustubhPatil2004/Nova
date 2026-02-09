@@ -12,6 +12,7 @@ import { ContextService } from "src/modules/context/services/context.service";
 import { TestActionSummaryDto } from "../dtos/test-action-summary.dto";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
 import { TestActionOperationDto } from "../dtos/test-action-operation.dto";
+import { PlaywrightStep } from "../schema/playwright-step.schema";
 
 @Injectable()
 export class TestActionsService {
@@ -284,6 +285,14 @@ export class TestActionsService {
             success: true,
             message: 'Test action deleted successfully'
         };
+    }
+
+    async getActionStepById(actionId: string): Promise<PlaywrightStep[] | null> {
+        const action = await this.testActionModel.findById(actionId);
+        if (!action) {
+            throw { statusCode: 404, message: 'Test action not found' };
+        }
+        return action.steps;
     }
 
 }

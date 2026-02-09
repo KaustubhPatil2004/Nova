@@ -58,6 +58,18 @@
     "playwrightMethod": "page.click(<selector>)"
   },
   {
+    "actionType": "Mouse",
+    "action": "Click and Wait for API response",
+    "actionId": "MOU_005",
+    "description": "Simulate a mouse click on the chosen element and wait for the specified API response.",
+    "parameters": [
+      {"name":"locator","type":"string","required":true,"description":"The selector of the element to click."},
+      {"name":"api","type":"string","required":true,"description":"The API endpoint to wait for after clicking the element."},
+      {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the api response in."}
+    ],
+    "playwrightMethod": "page.click(<selector>)"
+  },
+  {
     "actionType": "Keyboard",
     "action": "Press Key",
     "actionId": "KEY_001",
