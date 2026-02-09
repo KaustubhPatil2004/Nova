@@ -264,9 +264,6 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       else if (data.type === "executeTestCase") {
         let executor: BaseExecutor;
         console.log("Executing test case via ISE Gateway:", data.testCaseId);
-        if (session.baseExecutor && (await session.baseExecutor.getTestCase()).testId === data.testCaseId) {
-          executor = session.baseExecutor;
-        } else {
           const testCase = await this.testCaseService.getTestCaseById(data.testCaseId, jwtPayload);
           if (!testCase) {
             this.sendMessage(client, {
@@ -292,7 +289,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           );
           session.baseExecutor = executor;
           session.localVariables = {};
-        }
+
         const page = this.iseService.getPageBySessionId(session.sessionId);
         if (!page) {
           this.sendMessage(client, {

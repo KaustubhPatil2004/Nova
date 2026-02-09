@@ -74,6 +74,113 @@ export class ActionUtils {
         }
     }
 
+    // Add this method to ActionUtils class:
+
+    async clickAndWaitForApiResponse(
+        page: Page,
+        selector: string,
+        type: string,
+        iframeDetails: IframeInfo,
+        fingerprint: ElementFingerprint,
+        apiEndPoint: string,
+        options: clickOptions = { force: false, timeout: 30000 }
+    ): Promise<any> {
+        // Wait for page to be ready
+        try {
+            await page.waitForLoadState('domcontentloaded', { timeout: 10000 });
+        } catch {
+            // Continue even if timeout
+        }
+
+        // Try to wait for network idle (dynamic content)
+        try {
+            await page.waitForLoadState('networkidle', { timeout: 5000 });
+        } catch {
+            // Network might not become idle, continue anyway
+        }
+
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector, fingerprint);
+
+        let isVisible = false;
+        try {
+            await loc.waitFor({ state: "visible", timeout: options.timeout });
+            isVisible = true;
+        } catch (error) {
+            // Element not visible, will try fallback strategies
+        }
+
+        try {
+            await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
+        } catch { }
+
+        try {
+            await loc.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await page.waitForTimeout(200);
+        } catch { }
+
+        // ✅ Start listening for API response BEFORE clicking
+        const responsePromise = page.waitForResponse(
+            response => response.url().includes(apiEndPoint),
+            { timeout: options.timeout }
+        );
+
+        // Perform the click
+        if (isVisible) {
+            await loc.click({ force: options.force, timeout: options.timeout });
+        } else {
+            // --- FALLBACK STRATEGIES for non-visible elements ---
+            console.log('[ActionUtils.clickAndWaitForApiResponse] Element not visible, trying fallback strategies');
+
+            // Strategy 1: Check if this is a LWC icon element and try clicking parent button
+            const isLwcIcon = await this.isLightningIconElement(loc);
+            if (isLwcIcon) {
+                console.log('[ActionUtils.clickAndWaitForApiResponse] Detected LWC icon element, attempting parent button click');
+                const clicked = await this.clickLwcParentButton(loc);
+                if (!clicked) {
+                    // Strategy 2: Force click as last resort
+                    try {
+                        console.log('[ActionUtils.clickAndWaitForApiResponse] Attempting force click');
+                        await loc.click({ force: true, timeout: options.timeout });
+                        console.log('[ActionUtils.clickAndWaitForApiResponse] Force click succeeded');
+                    } catch (forceError: any) {
+                        console.log('[ActionUtils.clickAndWaitForApiResponse] Force click failed:', forceError.message);
+                        throw new Error(`Element is not visible and all fallback click strategies failed. Selector: ${selector}. Last error: ${forceError.message}`);
+                    }
+                } else {
+                    console.log('[ActionUtils.clickAndWaitForApiResponse] Successfully clicked parent button');
+                }
+            } else {
+                // Strategy 2: Force click as last resort
+                try {
+                    console.log('[ActionUtils.clickAndWaitForApiResponse] Attempting force click');
+                    await loc.click({ force: true, timeout: options.timeout });
+                    console.log('[ActionUtils.clickAndWaitForApiResponse] Force click succeeded');
+                } catch (forceError: any) {
+                    console.log('[ActionUtils.clickAndWaitForApiResponse] Force click failed:', forceError.message);
+                    throw new Error(`Element is not visible and all fallback click strategies failed. Selector: ${selector}. Last error: ${forceError.message}`);
+                }
+            }
+        }
+
+        // ✅ Now await the API response that was triggered by the click
+        try {
+            const response = await responsePromise;
+            const responseObject = await response.json().catch(() => response.text());
+
+            return {
+                headers: response.headers(),
+                status: response.status(),
+                data: responseObject,
+                success: response.ok(),
+                statusText: response.statusText(),
+                error: undefined
+            };
+        } catch (error) {
+            throw new Error(`API response for endpoint ${apiEndPoint} not received within the timeout.`);
+        }
+    }
+
     /**
      * Check if the element is a Lightning Web Component icon element
      */

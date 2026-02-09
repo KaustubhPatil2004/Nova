@@ -150,6 +150,7 @@ export class BaseExecutor {
                         type: 'actionExecuted',
                         message: `Action (${currentAction}) executed successfully`,
                         actionId: currentAction,
+                        outputVariables:this.outputVariables,
                         success: true
                     }));
                 }
@@ -341,6 +342,11 @@ export class BaseExecutor {
                         // Handle the case where the element does not exist
                         break;
                     }
+                case 'MOU_005': // Click and wait for api response
+                    const response = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.clickAndWaitForApiResponse.bind(this.actionUtils), params.api);
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, JSON.stringify(response), executionContext.actionId, executionContext.actionName);
+                    localVariables![params.variableName] = JSON.stringify(response);
+                    break;
                 case 'KEY_001': // Press Key
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.pressKey.bind(this.actionUtils), params.key);
                     break;
