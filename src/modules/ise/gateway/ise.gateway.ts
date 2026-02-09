@@ -390,6 +390,8 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
             type: 'actionExecuted',
             message: `Action (${actionId}) executed successfully`,
             actionId: actionId,
+            outputVariables: await session.baseExecutor?.getOutputVariables() || [],
+            localVariables: session.localVariables || {},
             success: true
           });
         }

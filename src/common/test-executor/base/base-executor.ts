@@ -62,6 +62,10 @@ export class BaseExecutor {
         return this.testCase;
     }
 
+    async getOutputVariables(): Promise<OutputVariables[]> {
+        return this.outputVariables;
+    }
+
     async executeTestCase(jwtPayload: JwtPayload, existingPage?: Page, webSocketClient?: WebSocket): Promise<{ status: string, errorDetails?: ErrorDetails }> {
         const executorConfig: ExecutorConfig = {
             headless: false,
@@ -151,6 +155,7 @@ export class BaseExecutor {
                         message: `Action (${currentAction}) executed successfully`,
                         actionId: currentAction,
                         outputVariables:this.outputVariables,
+                        localVariables:localVariables,
                         success: true
                     }));
                 }
