@@ -119,65 +119,78 @@ export class ActionUtils {
             await page.waitForTimeout(200);
         } catch { }
 
-        // ✅ Start listening for API response BEFORE clicking
-        const responsePromise = page.waitForResponse(
-            response => response.url().includes(apiEndPoint),
-            { timeout: options.timeout }
-        );
+        // ✅ Use Promise.all to ensure listener is set up BEFORE click happens
+        // This prevents race conditions where API returns before listener is ready
 
-        // Perform the click
-        if (isVisible) {
-            await loc.click({ force: options.force, timeout: options.timeout });
-        } else {
-            // --- FALLBACK STRATEGIES for non-visible elements ---
-            console.log('[ActionUtils.clickAndWaitForApiResponse] Element not visible, trying fallback strategies');
+        let apiResponse: any;
 
-            // Strategy 1: Check if this is a LWC icon element and try clicking parent button
-            const isLwcIcon = await this.isLightningIconElement(loc);
-            if (isLwcIcon) {
-                console.log('[ActionUtils.clickAndWaitForApiResponse] Detected LWC icon element, attempting parent button click');
-                const clicked = await this.clickLwcParentButton(loc);
-                if (!clicked) {
-                    // Strategy 2: Force click as last resort
-                    try {
-                        console.log('[ActionUtils.clickAndWaitForApiResponse] Attempting force click');
-                        await loc.click({ force: true, timeout: options.timeout });
-                        console.log('[ActionUtils.clickAndWaitForApiResponse] Force click succeeded');
-                    } catch (forceError: any) {
-                        console.log('[ActionUtils.clickAndWaitForApiResponse] Force click failed:', forceError.message);
-                        throw new Error(`Element is not visible and all fallback click strategies failed. Selector: ${selector}. Last error: ${forceError.message}`);
-                    }
-                } else {
-                    console.log('[ActionUtils.clickAndWaitForApiResponse] Successfully clicked parent button');
-                }
+        try {
+            // Create the response promise FIRST
+            const responsePromise = page.waitForResponse(
+                resp => resp.url().includes(apiEndPoint),
+                { timeout: options.timeout }
+            );
+
+            // Then perform the click using Promise.all to run them "simultaneously"
+            // The key is that responsePromise is already listening before click executes
+            if (isVisible) {
+                const [response] = await Promise.all([
+                    responsePromise,
+                    loc.click({ force: options.force, timeout: options.timeout })
+                ]);
+                apiResponse = response;
             } else {
-                // Strategy 2: Force click as last resort
-                try {
-                    console.log('[ActionUtils.clickAndWaitForApiResponse] Attempting force click');
-                    await loc.click({ force: true, timeout: options.timeout });
-                    console.log('[ActionUtils.clickAndWaitForApiResponse] Force click succeeded');
-                } catch (forceError: any) {
-                    console.log('[ActionUtils.clickAndWaitForApiResponse] Force click failed:', forceError.message);
-                    throw new Error(`Element is not visible and all fallback click strategies failed. Selector: ${selector}. Last error: ${forceError.message}`);
+                // --- FALLBACK STRATEGIES for non-visible elements ---
+                console.log('[clickAndWaitForApiResponse] Element not visible, trying fallback strategies');
+
+                const isLwcIcon = await this.isLightningIconElement(loc);
+                if (isLwcIcon) {
+                    console.log('[clickAndWaitForApiResponse] Detected LWC icon element, attempting parent button click');
+                    const [response] = await Promise.all([
+                        responsePromise,
+                        this.clickLwcParentButton(loc).then(clicked => {
+                            if (!clicked) {
+                                return loc.click({ force: true, timeout: options.timeout });
+                            }
+                        })
+                    ]);
+                    apiResponse = response;
+                } else {
+                    console.log('[clickAndWaitForApiResponse] Attempting force click');
+                    const [response] = await Promise.all([
+                        responsePromise,
+                        loc.click({ force: true, timeout: options.timeout })
+                    ]);
+                    apiResponse = response;
                 }
             }
+        } catch (error: any) {
+            console.error('[clickAndWaitForApiResponse] Error:', error.message);
+            throw new Error(`Failed to click element "${selector}" and capture API response for "${apiEndPoint}": ${error.message}`);
         }
 
-        // ✅ Now await the API response that was triggered by the click
-        try {
-            const response = await responsePromise;
-            const responseObject = await response.json().catch(() => response.text());
+        // ✅ Validate that we got a response
+        if (!apiResponse) {
+            throw new Error(`API response for endpoint "${apiEndPoint}" was not received after clicking "${selector}"`);
+        }
 
-            return {
-                headers: response.headers(),
-                status: response.status(),
+        // Parse the response
+        try {
+            const responseObject = await apiResponse.json().catch(() => apiResponse.text());
+
+            const result = {
+                headers: apiResponse.headers(),
+                status: apiResponse.status(),
                 data: responseObject,
-                success: response.ok(),
-                statusText: response.statusText(),
+                success: apiResponse.ok(),
+                statusText: apiResponse.statusText(),
                 error: undefined
             };
-        } catch (error) {
-            throw new Error(`API response for endpoint ${apiEndPoint} not received within the timeout.`);
+
+            console.log(`[clickAndWaitForApiResponse] Successfully captured API response for "${apiEndPoint}":`, result.status);
+            return result;
+        } catch (parseError: any) {
+            throw new Error(`Failed to parse API response for "${apiEndPoint}": ${parseError.message}`);
         }
     }
 

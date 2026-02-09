@@ -218,7 +218,7 @@ export class BaseExecutor {
             testCaseParameter: testCaseParameters,
             actionParameters: testAction ? testAction.parameters : [],
             localVariables: localVariables,
-            actionContext: actionContext,
+            actionContext: actionContext || testAction?.context || "",
             globalProperties: testAction ? await this.globalPropertiesService.getDecryptedGlobalProperties(testAction.squad) : [],
             actionId: testAction?.id || "",
             actionName: testAction?.actionName || "",
