@@ -113,7 +113,7 @@ export class BaseExecutor {
                     actionName: action.actionName
                 };
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
-                if(webSocketClient){
+                if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
                     webSocketClient.send(JSON.stringify({
                         type: 'actionExecutionStarted',
                         message: `Starting execution of action (${currentAction})`,
@@ -149,7 +149,7 @@ export class BaseExecutor {
                     }
                     currentStep++;
                 }
-                if(webSocketClient){
+                if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
                     webSocketClient.send(JSON.stringify({
                         type: 'actionExecuted',
                         message: `Action (${currentAction}) executed successfully`,
@@ -162,7 +162,7 @@ export class BaseExecutor {
             }
         } catch (error) {
             console.error(`Error during test case execution:`, error);
-            if(webSocketClient){
+            if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
                 webSocketClient.send(JSON.stringify({
                     type: 'testCaseExecuted',
                     message: `Test case (${this.testCase.testId || "Unnamed Test Case"}) execution failed`,
