@@ -160,7 +160,7 @@ export class TestActionsService {
 
     async getAllTestActions(jwtPayload: JwtPayload): Promise<TestActionDocument[]> {
         return this.testActionModel
-            .find({ squad: jwtPayload.squad, team: jwtPayload.team })
+            .find({ team: jwtPayload.team })
             .select({
                 _id: 1,
                 context: 1,
@@ -178,7 +178,7 @@ export class TestActionsService {
     async getActionsSummary(actionIds: string[] | null, jwtPayload: JwtPayload): Promise<TestActionSummaryDto[]> {
         if (!actionIds || actionIds.length === 0) {
             return this.testActionModel
-                .find({ squad: jwtPayload.squad, team: jwtPayload.team })
+                .find({ team: jwtPayload.team })
                 .select({
                     _id: 1,
                     actionName: 1,
