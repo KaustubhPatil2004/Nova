@@ -182,4 +182,9 @@ export class TestCaseService {
         };
     }
 
+    async getTestCaseStatus(testCaseId: string, jwtPayload: JwtPayload): Promise<{ status: string }> {
+        const testCase = await this.getTestCaseById(testCaseId, jwtPayload);
+        return { status: testCase?.status || 'UNKNOWN' };
+    }
+
 }
