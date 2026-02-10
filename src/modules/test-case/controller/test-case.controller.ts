@@ -42,6 +42,29 @@ export class TestCaseController {
         return response;
     }
 
+    @Get("summary")
+    @ApiOperation({
+        summary: 'Get test case summary',
+        description: 'Retrieves a summary of test cases including counts by status'
+    })
+    @ApiResponse({
+        status: 200,
+        description: 'Successfully retrieved test case summary',
+        schema: {
+            example: {
+                total: 10,
+                activeExecutions: 6,
+                passed: 2,
+                failed: 1
+            }
+        }
+    })
+    async getTestCaseSummary(@Req() req:any): Promise<any> {
+        const jwtPayload = req.user as JwtPayload;
+        const summary = await this.testCaseService.getTestCaseSummary(jwtPayload);
+        return summary;
+    }
+
     @Post("create")
     @ApiOperation({ 
         summary: 'Create a new test case', 
