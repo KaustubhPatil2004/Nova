@@ -52,10 +52,10 @@ export class TestCaseController {
         description: 'Successfully retrieved test case summary',
         schema: {
             example: {
-                total: 10,
-                activeExecutions: 6,
-                passed: 2,
-                failed: 1
+                totalTestCases: 0,
+                inProgressTestCases: 0,
+                passedTestCases: 0,
+                failedTestCases: 0
             }
         }
     })
