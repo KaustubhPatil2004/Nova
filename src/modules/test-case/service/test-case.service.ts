@@ -21,7 +21,7 @@ export class TestCaseService {
     ) { }
 
     async createTestCase(testCaseData: TestCaseSchema, jwtPayload: JwtPayload): Promise<{ id: String }> {
-        const existingTestCase = await this.testCaseModel.findOne({ testName: testCaseData.testName, $or:[ {team: jwtPayload.team}, {team: { $exists: false } } ] });
+        const existingTestCase = await this.testCaseModel.findOne({ testName: testCaseData.testName, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] });
         if (existingTestCase) {
             throw {
                 success: false,
@@ -49,12 +49,12 @@ export class TestCaseService {
         return null;
     }
 
-    async getAllTestCases(jwtPayload : JwtPayload): Promise<TestCaseDocument[]> {
-        return await this.testCaseModel.find({ $or: [ {team: jwtPayload.team}, {team: { $exists: false } } ] }).exec();
+    async getAllTestCases(jwtPayload: JwtPayload): Promise<TestCaseDocument[]> {
+        return await this.testCaseModel.find({ $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).exec();
     }
-    async updateTestCaseById(testCaseId: string, updateData: Partial<TestCaseSchema>, jwtPayload:JwtPayload): Promise<TestCaseDocument | null> {
+    async updateTestCaseById(testCaseId: string, updateData: Partial<TestCaseSchema>, jwtPayload: JwtPayload): Promise<TestCaseDocument | null> {
         return await this.testCaseModel.findOneAndUpdate(
-            { _id: testCaseId, $or: [ {team: jwtPayload.team}, {team: { $exists: false } } ] },
+            { _id: testCaseId, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] },
             updateData,
             { new: true }
         ).exec();
@@ -73,7 +73,7 @@ export class TestCaseService {
     }
 
     async abortTestCaseExecution(testCaseId: string, jwtPayload: JwtPayload): Promise<boolean> {
-        if(await this.getTestCaseById(testCaseId, jwtPayload) == null){
+        if (await this.getTestCaseById(testCaseId, jwtPayload) == null) {
             throw {
                 success: false,
                 message: `Test case with ID "${testCaseId}" not found`,
@@ -89,9 +89,9 @@ export class TestCaseService {
 
     async updateTestCase(testId: string, updateData: UpdateTestCaseDto, jwtPayload: JwtPayload): Promise<TestCaseDocument | null> {
         const actionIds = updateData.actions.map(action => action.actionId);
-        for(const actionId of actionIds){
+        for (const actionId of actionIds) {
             const action = await this.testActionsService.getTestActionById(actionId, jwtPayload);
-            if(!action){
+            if (!action) {
                 throw {
                     success: false,
                     message: `Action with ID "${actionId}" not found`,
@@ -107,14 +107,14 @@ export class TestCaseService {
             modifiedAt: new Date()
         };
         return await this.testCaseModel.findOneAndUpdate(
-            { _id: testId, $or: [ {team: jwtPayload.team}, {team: { $exists: false } } ] },
+            { _id: testId, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] },
             updateFields,
             { new: true }
         ).exec();
     }
 
     async getExecutedTestCases(jwtPayload: JwtPayload): Promise<ExecutedTestCaseDto[]> {
-        const data = await this.testCaseModel.find({ lastRunAt: { $exists: true }, $or: [ {team: jwtPayload.team}, {team: { $exists: false } } ] }).sort({ lastRunAt: -1 }).exec();
+        const data = await this.testCaseModel.find({ lastRunAt: { $exists: true }, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).sort({ lastRunAt: -1 }).exec();
         const executedTestCases = data.map(testCase => ({
             testId: testCase._id.toString(),
             testCaseName: testCase.testName || "",
@@ -141,13 +141,45 @@ export class TestCaseService {
         // TODO: Implement when TestCaseModule is available
         // For now, return empty array (action not used)
         const testCases = await this.testCaseModel.find({
-        'actions.actionId': actionId
-    }).select('_id testName').exec();
+            'actions.actionId': actionId
+        }).select('_id testName').exec();
 
-    return testCases.map(tc => ({
-        id: tc._id.toString(),
-        name: tc.testName
-    }));    
-}
-    
+        return testCases.map(tc => ({
+            id: tc._id.toString(),
+            name: tc.testName
+        }));
+    }
+    async getTestCaseSummary(jwtPayload: JwtPayload) {
+        const teamFilter = { $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] };
+
+        const result = await this.testCaseModel.aggregate([
+            { $match: teamFilter },
+            {
+                $facet: {
+                    total: [{ $count: "count" }],
+                    inProgress: [
+                        { $match: { status: 'IN_PROGRESS' } },
+                        { $count: "count" }
+                    ],
+                    passed: [
+                        { $match: { lastRunStatus: 'PASSED' } },
+                        { $count: "count" }
+                    ],
+                    failed: [
+                        { $match: { lastRunStatus: 'FAILED' } },
+                        { $count: "count" }
+                    ]
+                }
+            }
+        ]);
+
+        const summary = result[0];
+        return {
+            totalTestCases: summary.total[0]?.count || 0,
+            inProgressTestCases: summary.inProgress[0]?.count || 0,
+            passedTestCases: summary.passed[0]?.count || 0,
+            failedTestCases: summary.failed[0]?.count || 0
+        };
+    }
+
 }
