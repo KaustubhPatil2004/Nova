@@ -12,6 +12,7 @@
     "start:dev": "cross-env NODE_ENV=dev nest start --watch",
     "start:debug": "cross-env NODE_ENV=dev nest start --debug --watch",
     "start:debug-prod": "cross-env NODE_ENV=prod nest start --debug --watch",
+    "start:prod-execute-test": "cross-env NODE_ENV=prod_test nest start",
     "start:prod": "node dist/src/main",
     "swagger": "ts-node swagger.ts",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",

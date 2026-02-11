@@ -496,18 +496,19 @@ export class BaseExecutor {
 
         // Launch browser
         const browser = await chromium.launch({
-            headless: process.env.NODE_ENV === 'production' ? true : (config.headless ?? false),
+            headless: (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'prod_test') ? true : (config.headless ?? false),
             ...(process.env.NODE_ENV === 'production' && { executablePath: '/usr/bin/chromium-browser' }),
             args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-web-security'],
-            timeout: config.timeout ?? 30000
+            timeout: config.timeout ?? 30000,
         });
 
         // Create context
+        const shouldRecordVideo = process.env.NODE_ENV === 'prod_test' || (process.env.NODE_ENV !== 'production' && config.recordVideo);
         const context = await browser.newContext({
             viewport: config.viewport || { width: 1280, height: 720 },
-            recordVideo: process.env.NODE_ENV === 'production' ? undefined : (config.recordVideo ? {
+            recordVideo: shouldRecordVideo ? {
                 dir: `test-results/${executionId}/videos/`
-            } : undefined),
+            } : undefined,
             ignoreHTTPSErrors: true,
             permissions: ['clipboard-read', 'clipboard-write']
         });

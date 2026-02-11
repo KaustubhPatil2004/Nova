@@ -84,7 +84,7 @@ jobs:
           export NODE_ENV
           export PORT
           
-          nohup npm run start:dev > backend.log 2>&1 &
+          nohup npm run start:prod-execute-test > backend.log 2>&1 &
           echo $! > backend.pid
           echo "Backend PID: $(cat backend.pid)"
           
@@ -110,7 +110,7 @@ jobs:
         env:
           MONGO_URI: $(MONGO_URI)
           JWT_SECRET: $(JWT_SECRET)
-          NODE_ENV: development
+          NODE_ENV: prod_test
           PORT: $(BACKEND_PORT)
 
       # Load auth token from secrets
@@ -218,6 +218,24 @@ jobs:
         env:
           AUTH_TOKEN: $(authToken)
           PORT: $(BACKEND_PORT)
+
+      # Publish backend.log as artifact
+      - task: PublishPipelineArtifact@1
+        displayName: 'Publish Backend Log'
+        condition: always()
+        inputs:
+          targetPath: 'backend.log'
+          artifact: 'backend-log'
+          publishLocation: 'pipeline'
+
+      # Publish video recordings as artifact
+      - task: PublishPipelineArtifact@1
+        displayName: 'Publish Video Recordings'
+        condition: always()
+        inputs:
+          targetPath: 'test-results'
+          artifact: 'test-results'
+          publishLocation: 'pipeline'
 
       # Cleanup
       - script: |
