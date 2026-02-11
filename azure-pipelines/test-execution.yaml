@@ -178,7 +178,7 @@ jobs:
             ATTEMPT=$((ATTEMPT + 1))
             
             RESPONSE=$(curl -s \
-              "http://localhost:$PORT/test-reports/execution-history/$TEST_CASE_ID" \
+              "http://localhost:$PORT/test-cases/status/$TEST_CASE_ID" \
               -H "Authorization: Bearer $AUTH_TOKEN")
             
             STATUS=$(echo "$RESPONSE" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
@@ -189,7 +189,7 @@ jobs:
               "ACTIVE")
                 echo ""
                 echo "========================================"
-                echo "✅ TEST Executed"
+                echo "✅ TEST EXECUTED"
                 echo "========================================"
                 exit 0
                 ;;
