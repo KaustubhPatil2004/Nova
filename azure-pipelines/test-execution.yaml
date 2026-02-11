@@ -89,6 +89,9 @@ stages:
           # Start backend in background with secrets as env variables
           - script: |
               echo "Starting backend server..."
+              export MONGO_URI="$(MONGO_URI)"
+              echo "TEST Variable: $(TEST_VARIABLE)"
+              echo MONGO_URI is set to: ${MONGO_URI}  # Don't print the actual URI
               
               # Debug: Verify MONGO_URI is set (don't print the value!)
               echo "${MONGO_URI:+MONGO_URI is set}"
@@ -128,6 +131,7 @@ stages:
               JWT_SECRET: $(JWT_SECRET)
               NODE_ENV: development
               PORT: $(BACKEND_PORT)
+              TEST_VARIABLE: $(TEST_VARIABLE)
               # Add other required env variables here
 
           # Use pre-generated auth token from secrets
