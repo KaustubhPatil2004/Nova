@@ -27,7 +27,7 @@ pool:
   name: 'automation build scaleset'
 
 variables:
-  - group: 'automation-nova'  # Variable group containing MONGO_URI, JWT_SECRET
+  - group: 'automation-nova'  # Variable group containing MONGO_URI, JWT_SECRET, PIPELINE_USER_EMAIL, PIPELINE_USER_PASSWORD
   - name: PLAYWRIGHT_VERSION
     value: '1.49.0'
   - name: NODE_VERSION
@@ -56,15 +56,6 @@ jobs:
           npx playwright install chromium
           npx playwright install-deps chromium
         displayName: 'Install Playwright browsers'
-
-      # Debug: Show agent IP (for MongoDB Atlas whitelist)
-      - script: |
-          echo "========================================"
-          echo "Agent Outbound IP Address:"
-          curl -s ifconfig.me || curl -s icanhazip.com || echo "Could not determine IP"
-          echo ""
-          echo "========================================"
-        displayName: 'Show Agent IP (for MongoDB whitelist)'
 
       # Start backend in background with secrets as env variables
       - script: |
@@ -113,20 +104,45 @@ jobs:
           NODE_ENV: prod_test
           PORT: $(BACKEND_PORT)
 
-      # Load auth token from secrets
+      # Login to get auth token
       - script: |
-          echo "Using pre-configured service account token..."
+          echo "Authenticating with login API..."
           
-          if [ -z "$PIPELINE_AUTH_TOKEN" ]; then
-            echo "❌ PIPELINE_AUTH_TOKEN not configured in Variable Group"
+          if [ -z "$PIPELINE_USER_EMAIL" ] || [ -z "$PIPELINE_USER_PASSWORD" ]; then
+            echo "❌ PIPELINE_USER_EMAIL or PIPELINE_USER_PASSWORD not configured in Variable Group"
             exit 1
           fi
           
-          echo "✅ Auth token loaded from secrets"
-          echo "##vso[task.setvariable variable=authToken;issecret=true]$PIPELINE_AUTH_TOKEN"
-        displayName: 'Load Auth Token'
+          RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -X POST "http://localhost:$PORT/users/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\": \"$PIPELINE_USER_EMAIL\", \"password\": \"$PIPELINE_USER_PASSWORD\"}")
+          
+          HTTP_STATUS=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          
+          if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
+            # Extract token from response
+            AUTH_TOKEN=$(echo "$BODY" | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
+            
+            if [ -z "$AUTH_TOKEN" ]; then
+              echo "❌ Failed to extract token from response"
+              echo "Response: $BODY"
+              exit 1
+            fi
+            
+            echo "✅ Successfully authenticated"
+            echo "##vso[task.setvariable variable=authToken;issecret=true]$AUTH_TOKEN"
+          else
+            echo "❌ Login failed with status: $HTTP_STATUS"
+            echo "Response: $BODY"
+            exit 1
+          fi
+        displayName: 'Login and Get Auth Token'
         env:
-          PIPELINE_AUTH_TOKEN: $(PIPELINE_AUTH_TOKEN)
+          PIPELINE_USER_EMAIL: $(PIPELINE_USER_EMAIL)
+          PIPELINE_USER_PASSWORD: $(PIPELINE_USER_PASSWORD)
+          PORT: $(BACKEND_PORT)
 
       # Trigger test execution
       - script: |
