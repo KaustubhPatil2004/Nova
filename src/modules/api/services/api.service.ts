@@ -4,16 +4,23 @@ import { InjectModel } from "@nestjs/mongoose";
 import { Model } from "mongoose";
 import { SaveApiDto } from "../dtos/SaveApi.dto";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
+import { AccessControlService } from "src/common/test-executor/service/access-control.service";
 
 @Injectable()
 export class ApiService {
     constructor(
-        @InjectModel(ApiModel.name) private readonly requestBodyModel: Model<ApiDocument>
+        @InjectModel(ApiModel.name) private readonly requestBodyModel: Model<ApiDocument>,
+        private readonly accessControlService: AccessControlService
     ){}
 
-    async addApi(requestBody: SaveApiDto, jwtPayload:JwtPayload): Promise<ApiModel> {
-        const existingApi = await this.requestBodyModel.findOne({ apiName: requestBody.apiName}).exec();
-        if(existingApi && ((existingApi.squad && existingApi.squad === jwtPayload.squad) || (existingApi.team && existingApi.team === jwtPayload.team))){
+    async addApi(requestBody: SaveApiDto, jwtPayload: JwtPayload): Promise<ApiModel> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const existingApi = await this.requestBodyModel.findOne({ 
+            apiName: requestBody.apiName,
+            ...teamFilter
+        }).exec();
+        
+        if(existingApi){
             throw {
                 success: false,
                 message: `API with name "${requestBody.apiName}" already exists`,
@@ -22,30 +29,23 @@ export class ApiService {
             };
         }
 
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
         const newApi = new this.requestBodyModel(requestBody);
         newApi.createdBy = jwtPayload.email;
         newApi.createdAt = new Date();
         newApi.modifiedBy = jwtPayload.email;
         newApi.modifiedAt = new Date();
-        newApi.squad = jwtPayload.squad;
-        newApi.team = jwtPayload.team;
+        newApi.squad = squad;
+        newApi.team = team;
         return await newApi.save();
     }
 
-    async getApisByContext(context: string,jwtPayload:JwtPayload): Promise<ApiModel[]> {
-        const apis = await this.requestBodyModel.find({ context : context }).exec();
-        apis.filter(api => {
-            if(api.squad && api.squad !== jwtPayload.squad){
-                return false;
-            }
-            if(api.team && api.team !== jwtPayload.team){
-                return false;
-            }
-            return true;
-        });
-        if(apis.length === 0){
-            throw new NotFoundException(`No APIs found in context "${context}"`);
-        }
+    async getApisByContext(context: string, jwtPayload: JwtPayload): Promise<ApiModel[]> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const apis = await this.requestBodyModel.find({ 
+            context: context,
+            ...teamFilter 
+        }).exec();
         return apis;
     }
 
@@ -54,12 +54,12 @@ export class ApiService {
         return apis[0];
     }
 
-    async updateApi(requestBody: SaveApiDto,jwtPayload:JwtPayload) {
+    async updateApi(requestBody: SaveApiDto, jwtPayload: JwtPayload) {
         const existingApi = await this.requestBodyModel.findOne({_id: requestBody._id, context: requestBody.context }).exec();
         if(!existingApi){
             throw new NotFoundException(`API with name "${requestBody.apiName}" not found in context "${requestBody.context}"`);
         }
-        if((existingApi.squad && existingApi.squad !== jwtPayload.squad) || (existingApi.team && existingApi.team !== jwtPayload.team)){
+        if(!this.accessControlService.hasTeamAccess(jwtPayload, existingApi.team)){
             throw new NotFoundException(`API with name "${requestBody.apiName}" not found in context "${requestBody.context}"`);
         }
         existingApi.apiName = requestBody.apiName;
@@ -79,7 +79,7 @@ export class ApiService {
         if(!existingApi){
             throw new NotFoundException(`API with name "${requestBody.apiName}" not found in context "${requestBody.context}"`);
         }
-        if((existingApi.squad && existingApi.squad !== jwtPayload.squad) || (existingApi.team && existingApi.team !== jwtPayload.team)){
+        if(!this.accessControlService.hasTeamAccess(jwtPayload, existingApi.team)){
             throw new NotFoundException(`API with name "${requestBody.apiName}" not found in context "${requestBody.context}"`);
         }
         await this.requestBodyModel.deleteOne({_id: requestBody._id, context: requestBody.context }).exec();

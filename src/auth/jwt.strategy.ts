@@ -2,30 +2,50 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { UsersService } from '../modules/users/services/users.service';
+import { JwtPayload, TeamSquad } from './jwt-payload.interface';
+import { UserRole } from 'src/modules/users/schema/users.schema';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private usersService: UsersService) {
-    super(
-        {
-            jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-            ignoreExpiration: false,
-            secretOrKey: process.env['JWT_SECRET'] || "",
-        }
-    );
+    super({
+      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      ignoreExpiration: false,
+      secretOrKey: process.env['JWT_SECRET'] || "",
+    });
   }
 
-  async validate(payload: any) {
+  async validate(payload: any): Promise<JwtPayload> {
     const user = await this.usersService.findUserByEmail(payload.email);
     if (!user) {
       throw new UnauthorizedException('Invalid token');
     }
-    return { 
-      userId: payload.userId, 
+
+    // Build teams array - support both old and new token formats
+    const teams: TeamSquad[] = payload.teams && payload.teams.length > 0
+      ? payload.teams
+      : payload.team && payload.squad
+        ? [{ team: payload.team, squad: payload.squad }]
+        : user.teams && user.teams.length > 0
+          ? user.teams
+          : user.team && user.squad
+            ? [{ team: user.team, squad: user.squad }]
+            : [];
+
+    // Determine active team/squad
+    const activeTeam = payload.activeTeam || user.activeTeam || (teams.length > 0 ? teams[0].team : '') || '';
+    const activeSquad = payload.activeSquad || user.activeSquad || (teams.length > 0 ? teams[0].squad : '') || '';
+    const role = payload.role || user.role || UserRole.USER;
+
+    return {
+      userId: payload.userId,
       email: payload.email,
-      username: payload.username,
-      team: payload.team,
-      squad: payload.squad
+      username: payload.username || user.username || '',
+      role: role,
+      teams: teams,
+      activeTeam: activeTeam,
+      activeSquad: activeSquad,
+      isAdmin: role === UserRole.ADMIN,
     };
   }
 }

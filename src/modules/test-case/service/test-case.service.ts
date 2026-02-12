@@ -9,6 +9,7 @@ import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 import { ExecutedTestCaseDto } from "../dtos/executed-test-case.dto";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
+import { AccessControlService } from "src/common/test-executor/service/access-control.service";
 
 
 @Injectable()
@@ -17,11 +18,16 @@ export class TestCaseService {
         @InjectModel(TestCaseSchema.name) private testCaseModel: Model<TestCaseDocument>,
         private readonly testExecutorService: TestExecutorService,
         private readonly testExecutionLogService: TestExecutionLogService,
-        private readonly testActionsService: TestActionsService
+        private readonly testActionsService: TestActionsService,
+        private readonly accessControlService: AccessControlService
     ) { }
 
     async createTestCase(testCaseData: TestCaseSchema, jwtPayload: JwtPayload): Promise<{ id: String }> {
-        const existingTestCase = await this.testCaseModel.findOne({ testName: testCaseData.testName, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] });
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const existingTestCase = await this.testCaseModel.findOne({ 
+            testName: testCaseData.testName, 
+            ...teamFilter 
+        });
         if (existingTestCase) {
             throw {
                 success: false,
@@ -30,12 +36,13 @@ export class TestCaseService {
                 statusCode: 409
             };
         }
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
         testCaseData.testId = `TC-${testCaseData.testName?.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
         testCaseData.status = "ACTIVE";
         testCaseData.createdBy = jwtPayload.email;
         testCaseData.modifiedBy = jwtPayload.email;
-        testCaseData.team = jwtPayload.team;
-        testCaseData.squad = jwtPayload.squad;
+        testCaseData.team = team;
+        testCaseData.squad = squad;
         const newTestCase = new this.testCaseModel(testCaseData);
         const response = await newTestCase.save();
         return { id: `${response._id}` };
@@ -43,18 +50,21 @@ export class TestCaseService {
 
     async getTestCaseById(id: string, jwtPayload: JwtPayload): Promise<TestCaseDocument | null> {
         const testCase = await this.testCaseModel.findById(id).exec();
-        if (testCase && (testCase.team === jwtPayload.team || !testCase.team)) {
+        if (testCase && this.accessControlService.hasTeamAccess(jwtPayload, testCase.team)) {
             return testCase;
         }
         return null;
     }
 
     async getAllTestCases(jwtPayload: JwtPayload): Promise<TestCaseDocument[]> {
-        return await this.testCaseModel.find({ $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).exec();
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        return await this.testCaseModel.find(teamFilter).exec();
     }
+
     async updateTestCaseById(testCaseId: string, updateData: Partial<TestCaseSchema>, jwtPayload: JwtPayload): Promise<TestCaseDocument | null> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         return await this.testCaseModel.findOneAndUpdate(
-            { _id: testCaseId, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] },
+            { _id: testCaseId, ...teamFilter },
             updateData,
             { new: true }
         ).exec();
@@ -106,15 +116,20 @@ export class TestCaseService {
             modifiedBy: jwtPayload.email,
             modifiedAt: new Date()
         };
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         return await this.testCaseModel.findOneAndUpdate(
-            { _id: testId, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] },
+            { _id: testId, ...teamFilter },
             updateFields,
             { new: true }
         ).exec();
     }
 
     async getExecutedTestCases(jwtPayload: JwtPayload): Promise<ExecutedTestCaseDto[]> {
-        const data = await this.testCaseModel.find({ lastRunAt: { $exists: true }, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).sort({ lastRunAt: -1 }).exec();
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const data = await this.testCaseModel.find({ 
+            lastRunAt: { $exists: true }, 
+            ...teamFilter 
+        }).sort({ lastRunAt: -1 }).exec();
         const executedTestCases = data.map(testCase => ({
             testId: testCase._id.toString(),
             testCaseName: testCase.testName || "",
@@ -126,7 +141,7 @@ export class TestCaseService {
 
     async getTestCaseActionsSteps(testId: string, jwtPayload: JwtPayload): Promise<TestActionDocument[]> {
         const testCase = await this.testCaseModel.findById(testId).exec();
-        if (!testCase || (testCase.team && testCase.team !== jwtPayload.team)) {
+        if (!testCase || !this.accessControlService.hasTeamAccess(jwtPayload, testCase.team)) {
             throw new Error(`Test case with ID ${testId} not found`);
         }
         const actionSteps: TestActionDocument[] = [];
@@ -150,7 +165,7 @@ export class TestCaseService {
         }));
     }
     async getTestCaseSummary(jwtPayload: JwtPayload) {
-        const teamFilter = { $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] };
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
 
         const result = await this.testCaseModel.aggregate([
             { $match: teamFilter },

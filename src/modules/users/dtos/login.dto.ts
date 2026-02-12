@@ -1,4 +1,5 @@
 import { IsEmail, IsString } from "class-validator";
+import { UserRole, TeamSquad } from "../schema/users.schema";
 
 export class LoginDto {
     @IsString()
@@ -17,7 +18,13 @@ export class LoginResponseDto {
         firstName?: string;
         lastName?: string;
         isActive: boolean;
+        // Legacy fields
         team?: string;
         squad?: string;
+        // New multi-team fields
+        teams?: TeamSquad[];
+        role?: UserRole;
+        activeTeam?: string;
+        activeSquad?: string;
     };
 }
