@@ -14,6 +14,7 @@ import { AuthModule } from './auth/auth.module';
 import { FileStorageModule } from './modules/file-storage/file-storage.module';
 import { ResourcesModule } from './modules/resources/resources.module';
 import { CommonModule } from './common/common.module';
+import { TestSuiteModule } from './modules/test-suite/test-suite.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { CommonModule } from './common/common.module';
     ApiModule,
     FileStorageModule,
     ResourcesModule,
+    TestSuiteModule,
   ],
 })
 export class AppModule {}
