@@ -114,7 +114,7 @@ jobs:
           fi
           
           RESPONSE=$(curl -s -w "\n%{http_code}" \
-            -X POST "http://localhost:$PORT/users/login" \
+            -X POST "http://localhost:$PORT/user/login" \
             -H "Content-Type: application/json" \
             -d "{\"email\": \"$PIPELINE_USER_EMAIL\", \"password\": \"$PIPELINE_USER_PASSWORD\"}")
           
