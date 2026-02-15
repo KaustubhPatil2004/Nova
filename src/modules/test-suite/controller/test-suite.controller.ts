@@ -99,6 +99,20 @@ export class TestSuiteController {
     };
   }
 
+  @Post(':suiteId/run')
+  @ApiOperation({ summary: 'Run a test suite' })
+  @ApiParam({ name: 'suiteId', description: 'Suite ID' })
+  @ApiResponse({ status: 200, description: 'Suite execution started' })
+  @ApiResponse({ status: 400, description: 'Suite is already running or has no test cases' })
+  async runSuite(@Param('suiteId') suiteId: string, @Req() req: any) {
+    const jwtPayload = req.user as JwtPayload;
+    const result = await this.testSuiteService.runSuite(suiteId, jwtPayload);
+    return {
+      success: true,
+      ...result,
+    };
+  }
+
   @Get(':suiteId/runs')
   @ApiOperation({ summary: 'Get execution history for a suite' })
   @ApiParam({ name: 'suiteId', description: 'Suite ID' })

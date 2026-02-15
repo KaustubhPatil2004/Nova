@@ -8,6 +8,7 @@ import { UpdateSuiteDto } from '../dtos/update-suite.dto';
 import { JwtPayload } from 'src/auth/jwt-payload.interface';
 import { AccessControlService } from 'src/common/test-executor/service/access-control.service';
 import { TestCaseService } from 'src/modules/test-case/service/test-case.service';
+import { AzurePipelineService } from 'src/common/test-executor/service/azure-pipeline.service';
 
 @Injectable()
 export class TestSuiteService {
@@ -16,6 +17,7 @@ export class TestSuiteService {
     @InjectModel(TestSuiteRun.name) private suiteRunModel: Model<TestSuiteRunDocument>,
     private readonly accessControlService: AccessControlService,
     private readonly testCaseService: TestCaseService,
+    private readonly azurePipelineService: AzurePipelineService,
   ) {}
 
   async createSuite(dto: CreateSuiteDto, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
@@ -147,10 +149,11 @@ export class TestSuiteService {
       suite.testCases.map(async (tc) => {
         const testCase = await this.testCaseService.getTestCaseById(tc.testCaseId, jwtPayload).catch(() => null);
         return {
-          testCaseId: tc.testCaseId,
+          testCaseId: testCase ? testCase._id.toString() : tc.testCaseId,
           testName: testCase?.testName || 'Unknown',
           order: tc.order,
           status: 'PENDING' as const,
+          actions: testCase ? testCase.actions : [],
         };
       })
     );
@@ -176,12 +179,40 @@ export class TestSuiteService {
     suite.status = 'RUNNING';
     await suite.save();
 
-    // TODO: Trigger Azure Pipeline here (will be added later)
-    // await this.azurePipelineService.triggerPipelineRun(suiteId, suite.testCases, 'MANUAL');
+    for(const tc of testCaseResults){
+        const testCaseForExecution = {
+                testId: tc.testCaseId,
+                testName: tc.testName,
+                executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
+                actions: tc.actions,
+        }
+        await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+    }
 
+    suite.status = 'ACTIVE';
+    await suite.save();
     return {
       runId,
       message: `Suite execution started with run ID: ${runId}`,
+    };
+  }
+
+  async runSuite(id: string, jwtPayload: JwtPayload): Promise<{ runId: string; message: string }> {
+    const suite = await this.getSuiteById(id, jwtPayload);
+
+    if (suite.status === 'RUNNING') {
+      throw new BadRequestException('Suite is already running');
+    }
+
+    if (suite.testCases.length === 0) {
+      throw new BadRequestException('Suite has no test cases to execute');
+    }
+
+    const azureResponse = await this.azurePipelineService.triggerPipeline(suite.suiteId);
+    console.log('Azure Pipeline Response:', azureResponse.pipelineId);
+    return {
+      runId: azureResponse.pipelineId,
+      message: `Execution started with run ID: ${azureResponse.pipelineId}`,
     };
   }
 
