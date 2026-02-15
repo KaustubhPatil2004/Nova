@@ -208,7 +208,7 @@ export class TestSuiteService {
       throw new BadRequestException('Suite has no test cases to execute');
     }
 
-    const azureResponse = await this.azurePipelineService.triggerPipeline(suite.suiteId);
+    const azureResponse = await this.azurePipelineService.triggerPipeline(id);
     console.log('Azure Pipeline Response:', azureResponse.pipelineId);
     return {
       runId: azureResponse.pipelineId,
