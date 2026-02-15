@@ -4,7 +4,7 @@ import axios from "axios";
 @Injectable()
 export class AzurePipelineService {
     async triggerPipeline(suiteId: string): Promise<{ pipelineId: string; message: string }> {
-        const pipelineId = `7285`;
+        const pipelineId = `7297`;
         const organization = "BFHL";
         const project = "eBH";
         const pat = process.env.AZURE_PAT!;
