@@ -5,7 +5,6 @@ import * as dotenv from 'dotenv';
 export function loadEnv(): void {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const envFilePath = path.resolve(process.cwd(), `.env.${nodeEnv}`);
-  console.log(`PAT ENV Varible: ${process.env.AZURE_PAT}`);
 
   // Check if env file exists
   if (fs.existsSync(envFilePath)) {

@@ -307,6 +307,8 @@ export class BaseExecutor {
             stringToConcat: getParam('stringToConcat'),
             option: getParam('option'),
             pageName: getParam('pageName'),
+            x: getParam('x'),
+            y: getParam('y'),
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
@@ -351,6 +353,9 @@ export class BaseExecutor {
                     const response = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.clickAndWaitForApiResponse.bind(this.actionUtils), params.api);
                     this.checkAndSetOutputVariable(isOutputParameter, params.variableName, JSON.stringify(response), executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = JSON.stringify(response);
+                    break;
+                case 'MOU_006': // Scroll to xy coordinates
+                    await this.actionUtils.scrollToCoordinates(page, parseInt(params.x), parseInt(params.y));
                     break;
                 case 'KEY_001': // Press Key
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.pressKey.bind(this.actionUtils), params.key);
