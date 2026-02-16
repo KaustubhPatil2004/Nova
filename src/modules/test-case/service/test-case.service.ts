@@ -70,7 +70,7 @@ export class TestCaseService {
         ).exec();
     }
 
-    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<void> {
+    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<{status: string}> {
         console.log(`🚀 Service: Initiating execution for test case: ${testCaseForExecution.testId}`);
         await this.updateTestCaseById(testCaseForExecution.testId, { status: 'IN_PROGRESS' }, jwtPayload);
         const response = await this.testExecutorService.executeTestCase(testCaseForExecution, jwtPayload);
@@ -80,6 +80,7 @@ export class TestCaseService {
         await this.updateTestCaseById(testCaseForExecution.testId, { status: 'ACTIVE', lastRunAt: new Date(), lastRunStatus: response.status }, jwtPayload);
         console.log(`🚀 Service: Test case updated post execution: ${testCaseForExecution.testId}`);
         this.testExecutorService.deleteTestCaseExecutionRecord(testCaseForExecution.testId);
+        return { status: response.status };
     }
 
     async abortTestCaseExecution(testCaseId: string, jwtPayload: JwtPayload): Promise<boolean> {

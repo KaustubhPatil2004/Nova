@@ -152,13 +152,13 @@ export class TestSuiteService {
           testCaseId: testCase ? testCase._id.toString() : tc.testCaseId,
           testName: testCase?.testName || 'Unknown',
           order: tc.order,
-          status: 'PENDING' as const,
+          status: 'PENDING' as 'PENDING' | 'IN_PROGRESS' | 'PASSED' | 'FAILED',
           actions: testCase ? testCase.actions : [],
         };
       })
     );
 
-    const run = new this.suiteRunModel({
+    let run = new this.suiteRunModel({
       runId,
       suiteId: id,
       suiteName: suite.name,
@@ -173,7 +173,7 @@ export class TestSuiteService {
       squad,
     });
 
-    await run.save();
+    run = await run.save();
 
     // Update suite status
     suite.status = 'RUNNING';
@@ -186,11 +186,22 @@ export class TestSuiteService {
                 executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
                 actions: tc.actions,
         }
-        await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+        const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+        tc.status = executionResult.status === 'SUCCESS' ? 'PASSED' : 'FAILED';
+        if(tc.status === 'FAILED'){
+            run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
+        } else {
+            run.passedCount = run.passedCount ? run.passedCount + 1 : 1;
+        }
     }
 
     suite.status = 'ACTIVE';
     await suite.save();
+    run.status = run.failedCount === 0 ? 'PASSED' : (run.passedCount === 0 ? 'FAILED' : 'PARTIAL');
+    run.completedAt = new Date();
+    run.testCaseResults = testCaseResults;
+    await run.save();
+    
     return {
       runId,
       message: `Suite execution started with run ID: ${runId}`,
