@@ -129,7 +129,7 @@ export class BaseExecutor {
                             return {
                                 status: 'FAILED',
                                 errorDetails: {
-                                    failedStepNo: step.stepOrder,
+                                    failedStepNo: result.error?.stepOrder || step.stepOrder,
                                     failedAction: currentAction,
                                     errorMessage: result.error?.message || 'Step execution failed',
                                     screenshotBase64: result.error?.screenshotBase64
@@ -149,7 +149,7 @@ export class BaseExecutor {
                     }
                     currentStep++;
                 }
-                if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
+                if (webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
                     webSocketClient.send(JSON.stringify({
                         type: 'actionExecuted',
                         message: `Action (${currentAction}) executed successfully`,
@@ -488,7 +488,16 @@ export class BaseExecutor {
             }
         } catch (error) {
             // console.error(`Error executing step "${step.action}":`, error);
-            error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
+            // error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
+            let screenshotBase64: string | undefined = undefined;
+            if (page && !page.isClosed()) {
+                try {
+                    screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
+                } catch (screenshotError) {
+                    // Screenshot failed, likely because page is closed
+                }
+            }
+            error.screenshotBase64 = screenshotBase64;
             if (!this.isDebugMode) {
                 await this.closeBrowser();
             }

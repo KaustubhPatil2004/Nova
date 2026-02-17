@@ -63,6 +63,10 @@ export class StatementResolverService {
                     statementType: nestedStep.statementType,
                     conditionResult: result.success ? true : false
                 };
+                if(result.success === false && result.error){
+                    result.error.stepOrder = result.error.stepOrder || nestedStep?.stepOrder;
+                    throw result.error || new Error(`Execution failed for step ${nestedStep?.stepOrder} inside IF statement at step ${step?.stepOrder}`);
+                }
             }
         }
         return conditionResult;
@@ -89,6 +93,10 @@ export class StatementResolverService {
                         statementType: nestedStep.statementType,
                         conditionResult: result.success ? true : false
                     };
+                    if(result.success === false && result.error){
+                        result.error.stepOrder = result.error.stepOrder || nestedStep?.stepOrder;
+                        throw result.error || new Error(`Execution failed for step ${nestedStep?.stepOrder} inside ELSE_IF statement at step ${step?.stepOrder}`);
+                    }
                 }
             }
             return conditionResult;
@@ -111,6 +119,10 @@ export class StatementResolverService {
                         statementType: nestedStep.statementType,
                         conditionResult: result.success ? true : false
                     };
+                    if(result.success === false && result.error){
+                        result.error.stepOrder = result.error.stepOrder || nestedStep?.stepOrder;
+                        throw result.error || new Error(`Execution failed for step ${nestedStep.stepOrder} inside ELSE_IF statement at step ${step.stepOrder}`);
+                    }
                 }
             }
             return true;
@@ -151,6 +163,10 @@ export class StatementResolverService {
                         statementType: nestedStep.statementType,
                         conditionResult: result.success ? true : false
                     };
+                    if(result.success === false && result.error){
+                        result.error.stepOrder = result.error?.stepOrder || nestedStep?.stepOrder;
+                        throw result.error || new Error(`Execution failed for step ${nestedStep?.stepOrder} inside ELSE_IF statement at step ${step?.stepOrder}`);
+                    }
                 }
             }
             context.testCaseParameter?.pop();
@@ -201,6 +217,10 @@ export class StatementResolverService {
                         statementType: nestedStep.statementType,
                         conditionResult: result.success ? true : false
                     };
+                    if(result.success === false && result.error){
+                        result.error.stepOrder = result.error?.stepOrder || nestedStep.stepOrder;
+                        throw result.error || new Error(`Execution failed for step ${nestedStep.stepOrder} inside ELSE_IF statement at step ${step.stepOrder}`);
+                    }
                 }
             }
             context.testCaseParameter?.pop();
@@ -232,6 +252,10 @@ export class StatementResolverService {
                         statementType: nestedStep.statementType,
                         conditionResult: result.success ? true : false
                     };
+                    if(result.success === false && result.error){
+                        result.error.stepOrder = result.error?.stepOrder || nestedStep.stepOrder;
+                        throw result.error || new Error(`Execution failed for step ${nestedStep.stepOrder} inside ELSE_IF statement at step ${step.stepOrder}`);
+                    }
                 }
             }
             condition =  await this.conditionEvaluatorService.evaluate(step.condition, context);

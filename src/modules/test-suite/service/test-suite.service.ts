@@ -154,6 +154,7 @@ export class TestSuiteService {
           order: tc.order,
           status: 'PENDING' as 'PENDING' | 'IN_PROGRESS' | 'PASSED' | 'FAILED',
           actions: testCase ? testCase.actions : [],
+          executionId: "",
         };
       })
     );
@@ -187,7 +188,9 @@ export class TestSuiteService {
                 actions: tc.actions,
         }
         const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
-        tc.status = executionResult.status === 'SUCCESS' ? 'PASSED' : 'FAILED';
+        console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
+        tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+        tc.executionId = testCaseForExecution.executionId;
         if(tc.status === 'FAILED'){
             run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
         } else {
@@ -201,7 +204,7 @@ export class TestSuiteService {
     run.completedAt = new Date();
     run.testCaseResults = testCaseResults;
     await run.save();
-    
+
     return {
       runId,
       message: `Suite execution started with run ID: ${runId}`,
