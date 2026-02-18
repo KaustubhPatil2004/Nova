@@ -170,8 +170,8 @@ export class TestSuiteService {
       totalTestCases: suite.testCases.length,
       passedCount: 0,
       failedCount: 0,
-      team,
-      squad,
+      team: suite.team,
+      squad: suite.squad,
     });
 
     run = await run.save();
@@ -203,6 +203,7 @@ export class TestSuiteService {
     run.status = run.failedCount === 0 ? 'PASSED' : (run.passedCount === 0 ? 'FAILED' : 'PARTIAL');
     run.completedAt = new Date();
     run.testCaseResults = testCaseResults;
+    run.buildId = process.env.BUILD_BUILDID || 'LOCAL_EXECUTION';
     await run.save();
 
     return {
@@ -238,7 +239,7 @@ export class TestSuiteService {
 
     return this.suiteRunModel
       .find({ suiteId })
-      .sort({ startedAt: -1 })
+      .sort({ startedAt: 1 })
       .limit(limit)
       .exec();
   }

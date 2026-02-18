@@ -41,6 +41,9 @@ export class TestSuiteRun {
   suiteId: string;
 
   @Prop({ type: String })
+  buildId: string;
+
+  @Prop({ type: String })
   suiteName: string;
 
   @Prop({ type: Number })

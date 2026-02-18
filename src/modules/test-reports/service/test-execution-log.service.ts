@@ -19,7 +19,7 @@ export class TestExecutionLogService {
     async getExeuctionHistoryByTestCaseId(testCaseId: string): Promise<TestExecutionHistoryDto[]> {
         const logs = await this.testExecutionLogModel
             .find({ testCaseId })
-            .select('testName status executionStartedAt executionCompletedAt executedBy browser trigger') // Only required fields
+            .select('testName status executionStartedAt executionCompletedAt executedBy browser trigger executionId') // Only required fields
             .sort({ executionStartedAt: -1 }) // Latest first
             .lean();
 
@@ -32,6 +32,7 @@ export class TestExecutionLogService {
             executedBy: log.executedBy,
             browser: log.browser,
             trigger: log.trigger,
+            executionId: log.executionId,
         }));
     }
 

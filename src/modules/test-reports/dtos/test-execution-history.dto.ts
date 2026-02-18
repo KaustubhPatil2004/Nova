@@ -17,4 +17,6 @@ export class TestExecutionHistoryDto {
     browser?: string;
     @IsString()
     trigger?: 'MANUAL' | 'SCHEDULED' | 'CI/CD';
+    @IsString()
+    executionId?: string;
  }
