@@ -27,7 +27,11 @@ jobs:
   - job: ExecuteTestSuite
     displayName: 'Setup, Run Backend & Execute Test Suite'
     timeoutInMinutes: ${{ parameters.timeoutMinutes }}
+    workspace:
+      clean: all
     steps:
+      - checkout: self
+        clean: true
       - task: UseNode@1
         displayName: 'Use Node.js $(NODE_VERSION)'
         inputs:
