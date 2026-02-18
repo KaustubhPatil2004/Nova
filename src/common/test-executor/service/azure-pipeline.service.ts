@@ -8,7 +8,6 @@ export class AzurePipelineService {
         const organization = "BFHL";
         const project = "eBH";
         const pat = process.env.AZURE_PAT!;
-        console.log("PAT", pat);
         const auth = Buffer.from(`:${pat}`).toString("base64");
         try {
             const response = await axios.post(

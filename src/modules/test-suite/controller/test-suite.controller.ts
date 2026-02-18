@@ -128,6 +128,7 @@ export class TestSuiteController {
     return {
       success: true,
       data: runs,
+      buildUrl: "https://dev.azure.com/BFHL/eBH/_build/results?buildId=",
     };
   }
 
