@@ -6,6 +6,7 @@ import { TestSuiteController } from './controller/test-suite.controller';
 import { TestSuiteService } from './service/test-suite.service';
 import { TestCaseModule } from '../test-case/test-case.module';
 import { CommonModule } from 'src/common/common.module';
+import { MailModule } from '../mail/mail.module';
 
 @Module({
   imports: [
@@ -14,7 +15,8 @@ import { CommonModule } from 'src/common/common.module';
       { name: TestSuiteRun.name, schema: TestSuiteRunSchema },
     ]),
     TestCaseModule,
-    CommonModule, 
+    CommonModule,
+    MailModule, 
   ],
   controllers: [TestSuiteController],
   providers: [TestSuiteService],

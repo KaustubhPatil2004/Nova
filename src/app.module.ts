@@ -15,6 +15,7 @@ import { FileStorageModule } from './modules/file-storage/file-storage.module';
 import { ResourcesModule } from './modules/resources/resources.module';
 import { CommonModule } from './common/common.module';
 import { TestSuiteModule } from './modules/test-suite/test-suite.module';
+import { MailModule } from './modules/mail/mail.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { TestSuiteModule } from './modules/test-suite/test-suite.module';
     FileStorageModule,
     ResourcesModule,
     TestSuiteModule,
+    MailModule,
   ],
 })
 export class AppModule {}

@@ -9,6 +9,8 @@ import { JwtPayload } from 'src/auth/jwt-payload.interface';
 import { AccessControlService } from 'src/common/test-executor/service/access-control.service';
 import { TestCaseService } from 'src/modules/test-case/service/test-case.service';
 import { AzurePipelineService } from 'src/common/test-executor/service/azure-pipeline.service';
+import { MailService } from 'src/modules/mail/service/mail.service';
+import { TemplateDataDto } from 'src/modules/mail/dtos/template-data.dto';
 
 @Injectable()
 export class TestSuiteService {
@@ -18,6 +20,7 @@ export class TestSuiteService {
     private readonly accessControlService: AccessControlService,
     private readonly testCaseService: TestCaseService,
     private readonly azurePipelineService: AzurePipelineService,
+    private readonly mailService: MailService,
   ) { }
 
   async createSuite(dto: CreateSuiteDto, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
@@ -206,7 +209,24 @@ export class TestSuiteService {
     run.testCaseResults = testCaseResults;
     run.buildId = process.env.BUILD_BUILDID || 'LOCAL_EXECUTION';
     await run.save();
-
+    const mailData: TemplateDataDto = {
+      suiteName: suite.name,
+      buildId: run.buildId,
+      status: run.status,
+      passed: run.passedCount || 0,
+      failed: run.failedCount || 0,
+      toRecipients: suite.recipients?.join(',') || '',
+      triggerType: run.trigger,
+      team: suite.team || '',
+      squad: suite.squad || '',
+      detailedReportUrl: `https://nova.healthrx.co.in/suite-execution/${suite._id}?runId=${run.runId}`,
+      testCases: run.testCaseResults.map(tc => ({
+        name: tc.testName,
+        status: tc.status,
+        reportUrl: `https://nova.healthrx.co.in/test-reports/${tc.testCaseId}?executionId=${tc.executionId}`,
+      })),
+    }
+    await this.mailService.sendSuiteReport(mailData);
     return {
       runId,
       message: `Suite execution started with run ID: ${runId}`,
