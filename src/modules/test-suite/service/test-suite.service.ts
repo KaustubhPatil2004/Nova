@@ -18,7 +18,7 @@ export class TestSuiteService {
     private readonly accessControlService: AccessControlService,
     private readonly testCaseService: TestCaseService,
     private readonly azurePipelineService: AzurePipelineService,
-  ) {}
+  ) { }
 
   async createSuite(dto: CreateSuiteDto, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
     const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
@@ -50,6 +50,7 @@ export class TestSuiteService {
       team,
       squad,
       createdBy: jwtPayload.email,
+      recipients: jwtPayload.email ? [jwtPayload.email] : [],
     });
 
     return suite.save();
@@ -180,22 +181,22 @@ export class TestSuiteService {
     suite.status = 'RUNNING';
     await suite.save();
 
-    for(const tc of testCaseResults){
-        const testCaseForExecution = {
-                testId: tc.testCaseId,
-                testName: tc.testName,
-                executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
-                actions: tc.actions,
-        }
-        const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
-        console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
-        tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
-        tc.executionId = testCaseForExecution.executionId;
-        if(tc.status === 'FAILED'){
-            run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
-        } else {
-            run.passedCount = run.passedCount ? run.passedCount + 1 : 1;
-        }
+    for (const tc of testCaseResults) {
+      const testCaseForExecution = {
+        testId: tc.testCaseId,
+        testName: tc.testName,
+        executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
+        actions: tc.actions,
+      }
+      const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+      console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
+      tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+      tc.executionId = testCaseForExecution.executionId;
+      if (tc.status === 'FAILED') {
+        run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
+      } else {
+        run.passedCount = run.passedCount ? run.passedCount + 1 : 1;
+      }
     }
 
     suite.status = 'ACTIVE';
@@ -319,8 +320,8 @@ export class TestSuiteService {
     for (const testCaseId of testCaseIds) {
       try {
         const testCase = await this.testCaseService.getTestCaseById(testCaseId, jwtPayload);
-        if(!testCase){
-            throw new NotFoundException(`Test case with ID "${testCaseId}" not found or inaccessible`);
+        if (!testCase) {
+          throw new NotFoundException(`Test case with ID "${testCaseId}" not found or inaccessible`);
         }
       } catch {
         throw new BadRequestException(`Test case "${testCaseId}" not found or inaccessible`);
@@ -337,5 +338,35 @@ export class TestSuiteService {
       .replace(/[^A-Z0-9]/g, '-')
       .substring(0, 20);
     return `TS-${sanitized}-${Date.now()}`;
+  }
+
+  private validateEmail(email: string): boolean {
+    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return re.test(email);
+  }
+
+  /*
+  * Add recipients to suite run results (for notifications)
+  */
+  async addRecipients(suiteId: string, emails: string[], jwtPayload: JwtPayload) {
+    const suite = await this.getSuiteById(suiteId, jwtPayload);
+    const validEmails = emails.filter(email => this.validateEmail(email));
+    if (validEmails.length === 0) {
+      throw new BadRequestException('No valid email addresses provided');
+    }
+    suite.recipients = Array.from(new Set([...(suite.recipients || []), ...validEmails]));
+    await suite.save();
+  }
+
+
+  async removeRecipients(suiteId: string, emails: string[], jwtPayload: JwtPayload) {
+    const suite = await this.getSuiteById(suiteId, jwtPayload);
+    const validEmails = emails.filter(email => this.validateEmail(email));
+    if (validEmails.length === 0) {
+      throw new BadRequestException('No valid email addresses provided');
+    }
+    suite.recipients = (suite.recipients || []).filter(email => !validEmails.includes(email));
+    await suite.save();
+
   }
 }

@@ -150,4 +150,32 @@ export class TestSuiteController {
       data: run,
     };
   }
+
+  @Post(':suiteId/recipients')
+  @ApiOperation({ summary: 'Add email recipients for suite execution results' })
+  @ApiParam({ name: 'suiteId', description: 'Suite ID' })
+  @ApiResponse({ status: 200, description: 'Recipients added successfully' })
+  @ApiResponse({ status: 404, description: 'Suite not found' })
+  async addRecipients(@Param('suiteId') suiteId: string,@Body() body: { emails: string[] },@Req() req: any,) {
+    const jwtPayload = req.user as JwtPayload;
+    await this.testSuiteService.addRecipients(suiteId, body.emails, jwtPayload);
+    return {
+      success: true,
+      message: 'Recipients added successfully',
+    };
+  }
+
+  @Delete(':suiteId/recipients')
+  @ApiOperation({ summary: 'Remove email recipients for suite execution results' })
+  @ApiParam({ name: 'suiteId', description: 'Suite ID' })
+  @ApiResponse({ status: 200, description: 'Recipients removed successfully' })
+  @ApiResponse({ status: 404, description: 'Suite not found' })
+  async removeRecipients(@Param('suiteId') suiteId: string,@Body() body: { emails: string[] },@Req() req: any,) {
+    const jwtPayload = req.user as JwtPayload;
+    await this.testSuiteService.removeRecipients(suiteId, body.emails, jwtPayload);
+    return {
+      success: true,
+      message: 'Recipients removed successfully',
+    };
+  }
 }

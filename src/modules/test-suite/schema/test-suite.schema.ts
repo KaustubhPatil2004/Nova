@@ -68,6 +68,9 @@ export class TestSuite {
 
   @Prop({ type: String })
   modifiedBy?: string;
+
+  @Prop({ type:[String]})
+  recipients?: string[];
 }
 
 export const TestSuiteSchema = SchemaFactory.createForClass(TestSuite);
