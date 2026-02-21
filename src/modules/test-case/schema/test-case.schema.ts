@@ -1,4 +1,5 @@
 import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose"
+import { Document } from "mongoose";
 import { TestActionParameter, TestActionSchema } from "src/modules/test-actions/schema/test-actions.schema";
 
 @Schema({_id: false})
