@@ -194,7 +194,7 @@ export class TestCaseService {
             };
         }
 
-        const existingTestCase = await this.testCaseModel.findOne({ testName: newTestName });
+        const existingTestCase = await this.testCaseModel.findOne({ testName: newTestName, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] });
         if (existingTestCase) {
             throw {
                 success: false,
@@ -212,8 +212,9 @@ export class TestCaseService {
         delete clonedTestCase.lastRunAt;
         delete clonedTestCase.lastRunStatus;
 
-        clonedTestCase.testName = newTestName;
-        clonedTestCase.testId = `TC-${newTestName.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
+        const effectiveName = newTestName?.trim() || `${sourceTestCase.testName} - Copy`;
+        clonedTestCase.testName = effectiveName;
+        clonedTestCase.testId = `TC-${effectiveName.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
         clonedTestCase.status = 'ACTIVE';
         clonedTestCase.createdBy = jwtPayload.email;
         clonedTestCase.modifiedBy = jwtPayload.email;
