@@ -116,7 +116,7 @@ export class TestCaseService {
     async getExecutedTestCases(jwtPayload: JwtPayload): Promise<ExecutedTestCaseDto[]> {
         const data = await this.testCaseModel.find({ lastRunAt: { $exists: true }, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).sort({ lastRunAt: -1 }).exec();
         const executedTestCases = data.map(testCase => ({
-            testId: testCase._id.toString(),
+            testId: (testCase._id as any).toString(),
             testCaseName: testCase.testName || "",
             lastExecutionDate: testCase.lastRunAt ? testCase.lastRunAt.toISOString() : "",
             lastExecutionStatus: testCase.lastRunStatus || ""
@@ -145,7 +145,7 @@ export class TestCaseService {
         }).select('_id testName').exec();
 
         return testCases.map(tc => ({
-            id: tc._id.toString(),
+            id: (tc._id as any).toString(),
             name: tc.testName
         }));
     }
@@ -182,4 +182,99 @@ export class TestCaseService {
         };
     }
 
+    async cloneTestCase(sourceId: string, newTestName: string,jwtPayload:JwtPayload): Promise<{ _id: string }> {
+        const sourceTestCase = await this.getTestCaseById(sourceId,jwtPayload);
+
+        if (!sourceTestCase) {
+            throw {
+                success: false,
+                message: `Test case with id "${sourceId}" not found`,
+                error: 'Not Found',
+                statusCode: 404
+            };
+        }
+
+        const existingTestCase = await this.testCaseModel.findOne({ testName: newTestName, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] });
+        if (existingTestCase) {
+            throw {
+                success: false,
+                message: `Test case with name "${newTestName}" already exists`,
+                error: 'Conflict',
+                statusCode: 409
+            };
+        }
+
+        const clonedTestCase: any = sourceTestCase.toObject();
+        delete clonedTestCase._id;
+        delete clonedTestCase.__v;
+        delete clonedTestCase.createdAt;
+        delete clonedTestCase.modifiedAt;
+        delete clonedTestCase.lastRunAt;
+        delete clonedTestCase.lastRunStatus;
+
+        const effectiveName = newTestName?.trim() || `${sourceTestCase.testName} - Copy`;
+        clonedTestCase.testName = effectiveName;
+        clonedTestCase.testId = `TC-${effectiveName.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
+        clonedTestCase.status = 'ACTIVE';
+        clonedTestCase.createdBy = jwtPayload.email;
+        clonedTestCase.modifiedBy = jwtPayload.email;
+        clonedTestCase.squad = jwtPayload.squad;
+
+        const newTestCase = new this.testCaseModel(clonedTestCase);
+        const savedTestCase = await newTestCase.save();
+
+        return { _id: (savedTestCase._id as any).toString() };
+    }
+
+    async deleteTestCase(testCaseId: string,jwtPayload: JwtPayload): Promise<void> {
+        const testCase = await this.getTestCaseById(testCaseId,jwtPayload);
+
+        if (!testCase) {
+            throw {
+                success: false,
+                message: `Test case with id "${testCaseId}" not found`,
+                error: 'Not Found',
+                statusCode: 404
+            };
+        }
+
+        await testCase.deleteOne();
+    }
+
+    // async checkTestCaseUsage(testCaseId: string): Promise<{ id: string; name: string; type: string }[]> {
+    //     const testCase = await this.testCaseModel.findById(testCaseId);
+
+    //     if (!testCase) {
+    //         throw {
+    //             success: false,
+    //             message: `Test case with id "${testCaseId}" not found`,
+    //             error: 'Not Found',
+    //             statusCode: 404
+    //         };
+    //     }
+
+    //     const usageList: { id: string; name: string; type: string }[] = [];
+
+    //     // Check in Test Suites
+    //     if (this.testSuiteModel) {
+    //         const testSuites = await this.testSuiteModel.find({
+    //             'testCases.testCaseId': testCaseId,
+    //             isActive: true
+    //         }).select('_id suiteName').exec();
+
+    //         usageList.push(...testSuites.map(suite => ({
+    //             id: suite._id.toString(),
+    //             name: suite.suiteName,
+    //             type: 'Test Suite'
+    //         })));
+    //     }
+
+    //     // Check in Test Plans (if you have that module)
+    //     // Similar logic for test plans
+
+    //     // Check in Scheduled Executions (if you have that module)
+    //     // Similar logic for scheduled executions
+
+    //     return usageList;
+    // }
 }
