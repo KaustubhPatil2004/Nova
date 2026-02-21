@@ -70,6 +70,17 @@
     "playwrightMethod": "page.click(<selector>)"
   },
   {
+    "actionType": "Mouse",
+    "action": "Scroll to xy coordinates",
+    "actionId": "MOU_006",
+    "description": "Scroll the page to the specified x and y coordinates.",
+    "parameters": [
+      {"name":"x","type":"number","required":true,"description":"The x-coordinate to scroll to."},
+      {"name":"y","type":"number","required":true,"description":"The y-coordinate to scroll to."}
+    ],
+    "playwrightMethod": "page.click(<selector>)"
+  },
+  {
     "actionType": "Keyboard",
     "action": "Press Key",
     "actionId": "KEY_001",

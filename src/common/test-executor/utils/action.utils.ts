@@ -959,4 +959,10 @@ export class ActionUtils {
         await newPage.waitForLoadState('domcontentloaded', { timeout: 10000 });
         return newPage;
     }
+
+    async scrollToCoordinates(page: Page, x: number, y: number) {
+        await page.evaluate(([scrollX, scrollY]) => {
+            window.scrollTo(scrollX, scrollY);
+        }, [x, y]);
+    }
 }

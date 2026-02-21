@@ -47,6 +47,7 @@ stages:
               values: |
                 image.tag=$(Build.BuildId)
                 APP.NODE_ENV=production
+                APP.AZURE_PAT=$(AZURE_PAT)
               waitForSync: true
               timeout: 1000
               skipIfVersionMatches: false

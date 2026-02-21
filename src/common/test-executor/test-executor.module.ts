@@ -11,6 +11,7 @@ import { ApiModule } from 'src/modules/api/api.module';
 import { FileStorageModule } from 'src/modules/file-storage/file-storage.module';
 import { EncryptionService } from './service/encryption.service';
 import { ResourcesModule } from 'src/modules/resources/resources.module';
+import { AccessControlService } from './service/access-control.service';
 
 @Module({
     imports: [
@@ -26,6 +27,7 @@ import { ResourcesModule } from 'src/modules/resources/resources.module';
         StatementResolverService,
         ConditionEvaluatorService,
         EncryptionService,
+        AccessControlService,
         ActionUtils,
         AssertionUtils,
     ],
@@ -34,7 +36,8 @@ import { ResourcesModule } from 'src/modules/resources/resources.module';
         InterpreterService,
         StatementResolverService,
         ConditionEvaluatorService,
-        EncryptionService
+        EncryptionService,
+        AccessControlService
     ]
 })
 export class TestExecutorModule { }

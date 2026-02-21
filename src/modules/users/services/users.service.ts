@@ -1,13 +1,13 @@
 // src/modules/users/users.service.ts
-import { Injectable, Inject, UnauthorizedException } from '@nestjs/common';
-import { DataSource, Repository } from 'typeorm';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { CreateUserDto } from '../dtos/create-user.dto';
 import { InjectModel } from '@nestjs/mongoose';
-import { UserDocument, UserSchema, User } from '../schema/users.schema';
+import { UserDocument, User, UserRole, TeamSquad } from '../schema/users.schema';
 import { Model } from 'mongoose';
 import * as argon2 from 'argon2';
 import { LoginResponseDto } from '../dtos/login.dto';
+import { JwtPayload } from 'src/auth/jwt-payload.interface';
 
 @Injectable()
 export class UsersService {
@@ -32,16 +32,33 @@ export class UsersService {
       };
     }
     const hashedPassword = await argon2.hash(dto.password);
+    
+    // Build teams array from input
+    const teams: TeamSquad[] = dto.teams && dto.teams.length > 0 
+      ? dto.teams.map(t => ({ 
+          team: t.team?.trim().toUpperCase(), 
+          squad: t.squad?.trim().toUpperCase() 
+        }))
+      : dto.team && dto.squad 
+        ? [{ team: dto.team.trim().toUpperCase(), squad: dto.squad.trim().toUpperCase() }]
+        : [];
+    
     const newUser = new this.userRepository({
       ...dto,
       password: hashedPassword,
+      // Legacy fields for backward compatibility
       team: dto.team?.trim().toUpperCase(),
-      squad: dto.squad?.trim().toUpperCase()
+      squad: dto.squad?.trim().toUpperCase(),
+      // New multi-team fields
+      teams: teams,
+      role: dto.role || UserRole.USER,
+      activeTeam: teams.length > 0 ? teams[0].team : dto.team?.trim().toUpperCase(),
+      activeSquad: teams.length > 0 ? teams[0].squad : dto.squad?.trim().toUpperCase(),
     });
     return newUser.save();
   }
 
-  async findUserByEmail(email: string) {
+  async findUserByEmail(email: string): Promise<UserDocument | null> {
     return this.userRepository.findOne({ email: { $regex: `^${email}$`, $options: 'i' } });
   }
 
@@ -55,19 +72,43 @@ export class UsersService {
     if (!isVerified) {
       throw new UnauthorizedException("Invalid credentials");
     }
-    const jwtPayload = {
-      userId: user._id,
+
+    // Build teams array - migrate from legacy if needed
+    const teams: TeamSquad[] = user.teams && user.teams.length > 0 
+      ? user.teams 
+      : user.team && user.squad 
+        ? [{ team: user.team, squad: user.squad }]
+        : [];
+
+    // Determine active team/squad
+    const activeTeam = user.activeTeam || (teams.length > 0 ? teams[0].team : user.team) || '';
+    const activeSquad = user.activeSquad || (teams.length > 0 ? teams[0].squad : user.squad) || '';
+
+    const userObj = user.toObject();
+    const jwtPayload: JwtPayload = {
+      userId: String(userObj._id),
       email: user.email,
-      username: user.username,
-      team: user.team,
-      squad: user.squad
+      username: user.username || '',
+      role: user.role || UserRole.USER,
+      teams: teams,
+      activeTeam: activeTeam,
+      activeSquad: activeSquad,
+      isAdmin: user.role === UserRole.ADMIN,
     };
+
     const { password: _, _id: __, createdAt: ___, __v: ____, ...userWithoutPassword } = user.toObject();
     const jwtToken = await this.jwtService.signAsync(jwtPayload);
+
     return {
       isSuccessful: true,
       token: jwtToken,
-      user: userWithoutPassword
+      user: {
+        ...userWithoutPassword,
+        teams: teams,
+        role: user.role || UserRole.USER,
+        activeTeam: activeTeam,
+        activeSquad: activeSquad,
+      }
     };
   }
 
@@ -78,5 +119,71 @@ export class UsersService {
     } catch (error) {
       return false;
     }
+  }
+
+  async switchTeam(userId: string, teamName: string, squadName: string): Promise<{ token: string }> {
+    const user = await this.userRepository.findById(userId) as UserDocument | null;
+    if (!user) {
+      throw new UnauthorizedException("User not found");
+    }
+
+    // Check if user has access to this team
+    const hasAccess = user.role === UserRole.ADMIN || 
+      user.teams?.some(t => t.team === teamName && t.squad === squadName);
+    
+    if (!hasAccess) {
+      throw new UnauthorizedException("You don't have access to this team/squad");
+    }
+
+    // Update active team/squad in database
+    user.activeTeam = teamName;
+    user.activeSquad = squadName;
+    await user.save();
+
+    // Generate new token with updated active team
+    const teams: TeamSquad[] = user.teams && user.teams.length > 0 
+      ? user.teams 
+      : user.team && user.squad 
+        ? [{ team: user.team, squad: user.squad }]
+        : [];
+
+    const userObjSwitch = user.toObject();
+    const jwtPayload: JwtPayload = {
+      userId: String(userObjSwitch._id),
+      email: user.email,
+      username: user.username || '',
+      role: user.role || UserRole.USER,
+      teams: teams,
+      activeTeam: teamName,
+      activeSquad: squadName,
+      isAdmin: user.role === UserRole.ADMIN,
+    };
+
+    const jwtToken = await this.jwtService.signAsync(jwtPayload);
+    return { token: jwtToken };
+  }
+
+  async addTeamToUser(userId: string, team: string, squad: string): Promise<UserDocument | null> {
+    return this.userRepository.findByIdAndUpdate(
+      userId,
+      { $addToSet: { teams: { team: team.trim().toUpperCase(), squad: squad.trim().toUpperCase() } } },
+      { new: true }
+    );
+  }
+
+  async removeTeamFromUser(userId: string, team: string, squad: string): Promise<UserDocument | null> {
+    return this.userRepository.findByIdAndUpdate(
+      userId,
+      { $pull: { teams: { team: team.trim().toUpperCase(), squad: squad.trim().toUpperCase() } } },
+      { new: true }
+    );
+  }
+
+  async setUserRole(userId: string, role: UserRole): Promise<UserDocument | null> {
+    return this.userRepository.findByIdAndUpdate(
+      userId,
+      { role: role },
+      { new: true }
+    );
   }
 }

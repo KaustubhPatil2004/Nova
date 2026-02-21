@@ -4,7 +4,6 @@ import * as dotenv from 'dotenv';
 import { loadEnv } from 'src/config/env.configuration';
 // dotenv.config();
 loadEnv();
-
 @Global()
 @Module({
   imports: [

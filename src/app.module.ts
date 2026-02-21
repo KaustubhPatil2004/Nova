@@ -13,9 +13,13 @@ import { ApiModule } from './modules/api/api.module';
 import { AuthModule } from './auth/auth.module';
 import { FileStorageModule } from './modules/file-storage/file-storage.module';
 import { ResourcesModule } from './modules/resources/resources.module';
+import { CommonModule } from './common/common.module';
+import { TestSuiteModule } from './modules/test-suite/test-suite.module';
+import { MailModule } from './modules/mail/mail.module';
 
 @Module({
   imports: [
+    CommonModule,  // Global module for AccessControlService
     AuthModule,
     MongoModule,
     UsersModule,
@@ -30,6 +34,8 @@ import { ResourcesModule } from './modules/resources/resources.module';
     ApiModule,
     FileStorageModule,
     ResourcesModule,
+    TestSuiteModule,
+    MailModule,
   ],
 })
 export class AppModule {}

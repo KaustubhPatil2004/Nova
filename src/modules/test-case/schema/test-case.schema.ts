@@ -40,5 +40,5 @@ export class TestCaseSchema {
     @Prop({type:String})
     squad?: string;
 }
-export type TestCaseDocument = TestCaseSchema & Document;
+export type TestCaseDocument = TestCaseSchema & Document & { _id: any };
 export const TestCaseModel = SchemaFactory.createForClass(TestCaseSchema);

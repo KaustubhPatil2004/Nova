@@ -129,7 +129,7 @@ export class BaseExecutor {
                             return {
                                 status: 'FAILED',
                                 errorDetails: {
-                                    failedStepNo: step.stepOrder,
+                                    failedStepNo: result.error?.stepOrder || step.stepOrder,
                                     failedAction: currentAction,
                                     errorMessage: result.error?.message || 'Step execution failed',
                                     screenshotBase64: result.error?.screenshotBase64
@@ -149,7 +149,7 @@ export class BaseExecutor {
                     }
                     currentStep++;
                 }
-                if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
+                if (webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
                     webSocketClient.send(JSON.stringify({
                         type: 'actionExecuted',
                         message: `Action (${currentAction}) executed successfully`,
@@ -307,6 +307,8 @@ export class BaseExecutor {
             stringToConcat: getParam('stringToConcat'),
             option: getParam('option'),
             pageName: getParam('pageName'),
+            x: getParam('x'),
+            y: getParam('y'),
         };
 
         params.value = await APIUtils.parseApiResponse(params.value, executionContext);
@@ -351,6 +353,9 @@ export class BaseExecutor {
                     const response = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.clickAndWaitForApiResponse.bind(this.actionUtils), params.api);
                     this.checkAndSetOutputVariable(isOutputParameter, params.variableName, JSON.stringify(response), executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = JSON.stringify(response);
+                    break;
+                case 'MOU_006': // Scroll to xy coordinates
+                    await this.actionUtils.scrollToCoordinates(page, parseInt(params.x), parseInt(params.y));
                     break;
                 case 'KEY_001': // Press Key
                     await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.pressKey.bind(this.actionUtils), params.key);
@@ -483,7 +488,16 @@ export class BaseExecutor {
             }
         } catch (error) {
             // console.error(`Error executing step "${step.action}":`, error);
-            error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
+            // error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
+            let screenshotBase64: string | undefined = undefined;
+            if (page && !page.isClosed()) {
+                try {
+                    screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
+                } catch (screenshotError) {
+                    // Screenshot failed, likely because page is closed
+                }
+            }
+            error.screenshotBase64 = screenshotBase64;
             if (!this.isDebugMode) {
                 await this.closeBrowser();
             }
@@ -496,18 +510,19 @@ export class BaseExecutor {
 
         // Launch browser
         const browser = await chromium.launch({
-            headless: process.env.NODE_ENV === 'production' ? true : (config.headless ?? false),
+            headless: (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'prod_test') ? true : (config.headless ?? false),
             ...(process.env.NODE_ENV === 'production' && { executablePath: '/usr/bin/chromium-browser' }),
             args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-web-security'],
-            timeout: config.timeout ?? 30000
+            timeout: config.timeout ?? 30000,
         });
 
         // Create context
+        const shouldRecordVideo = process.env.NODE_ENV === 'prod_test' || (process.env.NODE_ENV !== 'production' && config.recordVideo);
         const context = await browser.newContext({
             viewport: config.viewport || { width: 1280, height: 720 },
-            recordVideo: process.env.NODE_ENV === 'production' ? undefined : (config.recordVideo ? {
+            recordVideo: shouldRecordVideo ? {
                 dir: `test-results/${executionId}/videos/`
-            } : undefined),
+            } : undefined,
             ignoreHTTPSErrors: true,
             permissions: ['clipboard-read', 'clipboard-write']
         });

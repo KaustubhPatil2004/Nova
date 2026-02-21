@@ -1,0 +1,392 @@
+import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { TestSuite, TestSuiteDocument } from '../schema/test-suite.schema';
+import { TestSuiteRun, TestSuiteRunDocument } from '../schema/test-suite-run.schema';
+import { CreateSuiteDto } from '../dtos/create-suite.dto';
+import { UpdateSuiteDto } from '../dtos/update-suite.dto';
+import { JwtPayload } from 'src/auth/jwt-payload.interface';
+import { AccessControlService } from 'src/common/test-executor/service/access-control.service';
+import { TestCaseService } from 'src/modules/test-case/service/test-case.service';
+import { AzurePipelineService } from 'src/common/test-executor/service/azure-pipeline.service';
+import { MailService } from 'src/modules/mail/service/mail.service';
+import { TemplateDataDto } from 'src/modules/mail/dtos/template-data.dto';
+
+@Injectable()
+export class TestSuiteService {
+  constructor(
+    @InjectModel(TestSuite.name) private suiteModel: Model<TestSuiteDocument>,
+    @InjectModel(TestSuiteRun.name) private suiteRunModel: Model<TestSuiteRunDocument>,
+    private readonly accessControlService: AccessControlService,
+    private readonly testCaseService: TestCaseService,
+    private readonly azurePipelineService: AzurePipelineService,
+    private readonly mailService: MailService,
+  ) { }
+
+  async createSuite(dto: CreateSuiteDto, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
+    const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
+    const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+
+    const existing = await this.suiteModel.findOne({
+      name: dto.name,
+      ...teamFilter,
+    });
+
+    if (existing) {
+      throw new ConflictException(`Suite with name "${dto.name}" already exists`);
+    }
+
+    // Validate test cases exist
+    await this.validateTestCases(dto.testCases.map(tc => tc.testCaseId), jwtPayload);
+
+    // Generate suite ID
+    const suiteId = this.generateSuiteId(dto.name);
+
+    const suite = new this.suiteModel({
+      suiteId,
+      name: dto.name,
+      description: dto.description,
+      testCases: dto.testCases,
+      executionOrder: dto.executionOrder || 'SEQUENTIAL',
+      schedule: dto.schedule || { enabled: false },
+      status: 'ACTIVE',
+      team,
+      squad,
+      createdBy: jwtPayload.email,
+      recipients: jwtPayload.email ? [jwtPayload.email] : [],
+    });
+
+    return suite.save();
+  }
+
+  /**
+   * Get all suites (team-filtered)
+   */
+  async getAllSuites(jwtPayload: JwtPayload): Promise<TestSuiteDocument[]> {
+    const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+    return this.suiteModel
+      .find(teamFilter)
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  /**
+   * Get suite by ID
+   */
+  async getSuiteById(id: string, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
+    const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+    const suite = await this.suiteModel.findOne({ _id: id, ...teamFilter }).exec();
+
+    if (!suite) {
+      throw new NotFoundException(`Suite with ID "${id}" not found`);
+    }
+
+    return suite;
+  }
+
+  /**
+   * Update a suite
+   */
+  async updateSuite(id: string, dto: UpdateSuiteDto, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
+    const suite = await this.getSuiteById(id, jwtPayload);
+
+    // Validate test cases if provided
+    if (dto.testCases) {
+      await this.validateTestCases(dto.testCases.map(tc => tc.testCaseId), jwtPayload);
+    }
+
+    // Check for name conflict if name is being updated
+    if (dto.name && dto.name !== suite.name) {
+      const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+      const existing = await this.suiteModel.findOne({
+        name: dto.name,
+        suiteId: { $ne: suite.suiteId },
+        ...teamFilter,
+      });
+
+      if (existing) {
+        throw new ConflictException(`Suite with name "${dto.name}" already exists`);
+      }
+    }
+
+    Object.assign(suite, {
+      ...dto,
+      modifiedBy: jwtPayload.email,
+    });
+
+    return suite.save();
+  }
+
+  /**
+   * Delete a suite
+   */
+  async deleteSuite(id: string, jwtPayload: JwtPayload): Promise<void> {
+    const suite = await this.getSuiteById(id, jwtPayload);
+
+    if (suite.status === 'RUNNING') {
+      throw new BadRequestException('Cannot delete a suite that is currently running');
+    }
+
+    await this.suiteModel.deleteOne({ _id: id }).exec();
+  }
+
+  /**
+   * Execute a suite (manual trigger)
+   */
+  async executeSuite(id: string, jwtPayload: JwtPayload): Promise<{ runId: string; message: string }> {
+    const suite = await this.getSuiteById(id, jwtPayload);
+
+    if (suite.status === 'RUNNING') {
+      throw new BadRequestException('Suite is already running');
+    }
+
+    if (suite.testCases.length === 0) {
+      throw new BadRequestException('Suite has no test cases to execute');
+    }
+
+    // Create run record
+    const runId = `SR-${id}-${Date.now()}`;
+    const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
+
+    // Fetch test case names
+    const testCaseResults = await Promise.all(
+      suite.testCases.map(async (tc) => {
+        const testCase = await this.testCaseService.getTestCaseById(tc.testCaseId, jwtPayload).catch(() => null);
+        return {
+          testCaseId: testCase ? testCase._id.toString() : tc.testCaseId,
+          testName: testCase?.testName || 'Unknown',
+          order: tc.order,
+          status: 'PENDING' as 'PENDING' | 'IN_PROGRESS' | 'PASSED' | 'FAILED',
+          actions: testCase ? testCase.actions : [],
+          executionId: "",
+        };
+      })
+    );
+
+    let run = new this.suiteRunModel({
+      runId,
+      suiteId: id,
+      suiteName: suite.name,
+      status: 'QUEUED',
+      trigger: 'MANUAL',
+      triggeredBy: jwtPayload.email,
+      testCaseResults,
+      totalTestCases: suite.testCases.length,
+      passedCount: 0,
+      failedCount: 0,
+      team: suite.team,
+      squad: suite.squad,
+    });
+
+    run = await run.save();
+
+    // Update suite status
+    suite.status = 'RUNNING';
+    await suite.save();
+
+    for (const tc of testCaseResults) {
+      const testCaseForExecution = {
+        testId: tc.testCaseId,
+        testName: tc.testName,
+        executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
+        actions: tc.actions,
+      }
+      const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+      console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
+      tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+      tc.executionId = testCaseForExecution.executionId;
+      if (tc.status === 'FAILED') {
+        run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
+      } else {
+        run.passedCount = run.passedCount ? run.passedCount + 1 : 1;
+      }
+    }
+
+    suite.status = 'ACTIVE';
+    await suite.save();
+    run.status = run.failedCount === 0 ? 'PASSED' : (run.passedCount === 0 ? 'FAILED' : 'PARTIAL');
+    run.completedAt = new Date();
+    run.testCaseResults = testCaseResults;
+    run.buildId = process.env.BUILD_BUILDID || 'LOCAL_EXECUTION';
+    await run.save();
+    const mailData: TemplateDataDto = {
+      suiteName: suite.name,
+      buildId: run.buildId,
+      status: run.status,
+      passed: run.passedCount || 0,
+      failed: run.failedCount || 0,
+      toRecipients: suite.recipients?.join(',') || '',
+      triggerType: run.trigger,
+      team: suite.team || '',
+      squad: suite.squad || '',
+      detailedReportUrl: `https://nova.healthrx.co.in/suite-execution/${suite._id}?runId=${run.runId}`,
+      testCases: run.testCaseResults.map(tc => ({
+        name: tc.testName,
+        status: tc.status,
+        reportUrl: `https://nova.healthrx.co.in/test-reports/${tc.testCaseId}?executionId=${tc.executionId}`,
+      })),
+    }
+    await this.mailService.sendSuiteReport(mailData);
+    return {
+      runId,
+      message: `Suite execution started with run ID: ${runId}`,
+    };
+  }
+
+  async runSuite(id: string, jwtPayload: JwtPayload): Promise<{ runId: string; message: string }> {
+    const suite = await this.getSuiteById(id, jwtPayload);
+
+    if (suite.status === 'RUNNING') {
+      throw new BadRequestException('Suite is already running');
+    }
+
+    if (suite.testCases.length === 0) {
+      throw new BadRequestException('Suite has no test cases to execute');
+    }
+
+    const azureResponse = await this.azurePipelineService.triggerPipeline(id);
+    console.log('Azure Pipeline Response:', azureResponse.pipelineId);
+    return {
+      runId: azureResponse.pipelineId,
+      message: `Execution started with run ID: ${azureResponse.pipelineId}`,
+    };
+  }
+
+  /**
+   * Get run history for a suite
+   */
+  async getSuiteRuns(suiteId: string, jwtPayload: JwtPayload, limit = 20): Promise<TestSuiteRunDocument[]> {
+    await this.getSuiteById(suiteId, jwtPayload); // Verify access
+
+    return this.suiteRunModel
+      .find({ suiteId })
+      .sort({ startedAt: 1 })
+      .limit(limit)
+      .exec();
+  }
+
+  /**
+   * Get specific run details
+   */
+  async getRunById(suiteId: string, runId: string, jwtPayload: JwtPayload): Promise<TestSuiteRunDocument> {
+    await this.getSuiteById(suiteId, jwtPayload); // Verify access
+
+    const run = await this.suiteRunModel.findOne({ runId, suiteId }).exec();
+
+    if (!run) {
+      throw new NotFoundException(`Run with ID "${runId}" not found`);
+    }
+
+    return run;
+  }
+
+  /**
+   * Update run status (called by pipeline webhook or polling)
+   */
+  async updateRunStatus(
+    runId: string,
+    status: string,
+    testCaseResults?: { testCaseId: string; status: string; executionId?: string; errorMessage?: string }[],
+  ): Promise<TestSuiteRunDocument> {
+    const run = await this.suiteRunModel.findOne({ runId }).exec();
+
+    if (!run) {
+      throw new NotFoundException(`Run with ID "${runId}" not found`);
+    }
+
+    run.status = status;
+
+    if (testCaseResults) {
+      for (const result of testCaseResults) {
+        const tcResult = run.testCaseResults.find(tc => tc.testCaseId === result.testCaseId);
+        if (tcResult) {
+          tcResult.status = result.status;
+          tcResult.executionId = result.executionId;
+          tcResult.errorMessage = result.errorMessage;
+          if (result.status !== 'PENDING' && result.status !== 'RUNNING' && !tcResult.completedAt) {
+            tcResult.completedAt = new Date();
+          }
+        }
+      }
+
+      // Calculate counts
+      run.passedCount = run.testCaseResults.filter(tc => tc.status === 'PASSED').length;
+      run.failedCount = run.testCaseResults.filter(tc => tc.status === 'FAILED').length;
+    }
+
+    if (['PASSED', 'FAILED', 'PARTIAL', 'CANCELLED'].includes(status)) {
+      run.completedAt = new Date();
+
+      // Update suite status back to ACTIVE
+      await this.suiteModel.updateOne(
+        { suiteId: run.suiteId },
+        {
+          $set: {
+            status: 'ACTIVE',
+            lastRunAt: new Date(),
+            lastRunStatus: status,
+          },
+        },
+      );
+    }
+
+    return run.save();
+  }
+
+  /**
+   * Validate test cases exist and user has access
+   */
+  private async validateTestCases(testCaseIds: string[], jwtPayload: JwtPayload): Promise<void> {
+    for (const testCaseId of testCaseIds) {
+      try {
+        const testCase = await this.testCaseService.getTestCaseById(testCaseId, jwtPayload);
+        if (!testCase) {
+          throw new NotFoundException(`Test case with ID "${testCaseId}" not found or inaccessible`);
+        }
+      } catch {
+        throw new BadRequestException(`Test case "${testCaseId}" not found or inaccessible`);
+      }
+    }
+  }
+
+  /**
+   * Generate suite ID
+   */
+  private generateSuiteId(name: string): string {
+    const sanitized = name
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '-')
+      .substring(0, 20);
+    return `TS-${sanitized}-${Date.now()}`;
+  }
+
+  private validateEmail(email: string): boolean {
+    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return re.test(email);
+  }
+
+  /*
+  * Add recipients to suite run results (for notifications)
+  */
+  async addRecipients(suiteId: string, emails: string[], jwtPayload: JwtPayload) {
+    const suite = await this.getSuiteById(suiteId, jwtPayload);
+    const validEmails = emails.filter(email => this.validateEmail(email));
+    if (validEmails.length === 0) {
+      throw new BadRequestException('No valid email addresses provided');
+    }
+    suite.recipients = Array.from(new Set([...(suite.recipients || []), ...validEmails]));
+    await suite.save();
+  }
+
+
+  async removeRecipients(suiteId: string, emails: string[], jwtPayload: JwtPayload) {
+    const suite = await this.getSuiteById(suiteId, jwtPayload);
+    const validEmails = emails.filter(email => this.validateEmail(email));
+    if (validEmails.length === 0) {
+      throw new BadRequestException('No valid email addresses provided');
+    }
+    suite.recipients = (suite.recipients || []).filter(email => !validEmails.includes(email));
+    await suite.save();
+
+  }
+}

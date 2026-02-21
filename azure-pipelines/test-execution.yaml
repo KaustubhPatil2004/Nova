@@ -1,0 +1,265 @@
+trigger: none
+pr: none
+
+# schedules:
+#   - cron: "0 2 * * *"
+#     displayName: "Daily Test Execution Run"
+#     branches:
+#       include:
+#         - main
+#     always: true
+
+parameters:
+  - name: testCaseId
+    displayName: 'Test Case ID'
+    type: string
+    default: ''
+  - name: pollIntervalSeconds
+    displayName: 'Poll Interval (seconds)'
+    type: number
+    default: 10
+  - name: timeoutMinutes
+    displayName: 'Timeout (minutes)'
+    type: number
+    default: 30
+
+pool:
+  name: 'automation build scaleset'
+
+variables:
+  - group: 'automation-nova'  # Variable group containing MONGO_URI, JWT_SECRET, PIPELINE_USER_EMAIL, PIPELINE_USER_PASSWORD
+  - name: PLAYWRIGHT_VERSION
+    value: '1.49.0'
+  - name: NODE_VERSION
+    value: '22.x'
+  - name: BACKEND_PORT
+    value: '3000'
+
+jobs:
+  - job: ExecuteTestCase
+    displayName: 'Setup, Run Backend & Execute Test'
+    timeoutInMinutes: ${{ parameters.timeoutMinutes }}
+    steps:
+      - task: UseNode@1
+        displayName: 'Use Node.js $(NODE_VERSION)'
+        inputs:
+          version: '$(NODE_VERSION)'
+
+      - script: |
+          echo "========================================"
+          echo "Installing dependencies..."
+          echo "========================================"
+          npm ci
+        displayName: 'Install npm dependencies'
+
+      - script: |
+          npx playwright install chromium
+          npx playwright install-deps chromium
+        displayName: 'Install Playwright browsers'
+
+      # Start backend in background with secrets as env variables
+      - script: |
+          echo "Starting backend server..."
+          
+          # Debug: Verify MONGO_URI is set (don't print the value!)
+          if [ -z "$MONGO_URI" ]; then
+            echo "❌ MONGO_URI is not set!"
+            exit 1
+          else
+            echo "✅ MONGO_URI is configured"
+          fi
+          
+          # Export variables for child process
+          export MONGO_URI
+          export JWT_SECRET
+          export NODE_ENV
+          export PORT
+          
+          nohup npm run start:prod-execute-test > backend.log 2>&1 &
+          echo $! > backend.pid
+          echo "Backend PID: $(cat backend.pid)"
+          
+          # Wait for backend to be ready
+          echo "Waiting for backend to start..."
+          for i in {1..60}; do
+            if curl -s http://localhost:$PORT/health > /dev/null 2>&1; then
+              echo "✅ Backend is ready!"
+              break
+            fi
+            echo "Attempt $i/60 - Backend not ready yet..."
+            sleep 2
+          done
+          
+          # Final check
+          if ! curl -s http://localhost:$PORT/health > /dev/null 2>&1; then
+            echo "❌ Backend failed to start"
+            echo "Last 50 lines of backend.log:"
+            tail -50 backend.log
+            exit 1
+          fi
+        displayName: 'Start Backend Server'
+        env:
+          MONGO_URI: $(MONGO_URI)
+          JWT_SECRET: $(JWT_SECRET)
+          NODE_ENV: prod_test
+          PORT: $(BACKEND_PORT)
+
+      # Login to get auth token
+      - script: |
+          echo "Authenticating with login API..."
+          
+          if [ -z "$PIPELINE_USER_EMAIL" ] || [ -z "$PIPELINE_USER_PASSWORD" ]; then
+            echo "❌ PIPELINE_USER_EMAIL or PIPELINE_USER_PASSWORD not configured in Variable Group"
+            exit 1
+          fi
+          
+          RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -X POST "http://localhost:$PORT/user/login" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\": \"$PIPELINE_USER_EMAIL\", \"password\": \"$PIPELINE_USER_PASSWORD\"}")
+          
+          HTTP_STATUS=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          
+          if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
+            # Extract token from response
+            AUTH_TOKEN=$(echo "$BODY" | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
+            
+            if [ -z "$AUTH_TOKEN" ]; then
+              echo "❌ Failed to extract token from response"
+              echo "Response: $BODY"
+              exit 1
+            fi
+            
+            echo "✅ Successfully authenticated"
+            echo "##vso[task.setvariable variable=authToken;issecret=true]$AUTH_TOKEN"
+          else
+            echo "❌ Login failed with status: $HTTP_STATUS"
+            echo "Response: $BODY"
+            exit 1
+          fi
+        displayName: 'Login and Get Auth Token'
+        env:
+          PIPELINE_USER_EMAIL: $(PIPELINE_USER_EMAIL)
+          PIPELINE_USER_PASSWORD: $(PIPELINE_USER_PASSWORD)
+          PORT: $(BACKEND_PORT)
+
+      # Trigger test execution
+      - script: |
+          TEST_CASE_ID="${{ parameters.testCaseId }}"
+          
+          if [ -z "$TEST_CASE_ID" ]; then
+            echo "❌ No testCaseId provided"
+            exit 1
+          fi
+          
+          echo "========================================"
+          echo "Triggering Test Case: $TEST_CASE_ID"
+          echo "========================================"
+          
+          RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -X POST "http://localhost:$PORT/test-cases/$TEST_CASE_ID/execute" \
+            -H "Authorization: Bearer $AUTH_TOKEN" \
+            -H "Content-Type: application/json")
+          
+          HTTP_STATUS=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          
+          echo "HTTP Status: $HTTP_STATUS"
+          echo "Response: $BODY"
+          
+          if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
+            echo "✅ Execution started"
+          else
+            echo "❌ Failed to trigger execution"
+            exit 1
+          fi
+        displayName: 'Trigger Test Execution'
+        env:
+          AUTH_TOKEN: $(authToken)
+          PORT: $(BACKEND_PORT)
+
+      # Poll for completion using testCaseId
+      - script: |
+          TEST_CASE_ID="${{ parameters.testCaseId }}"
+          POLL_INTERVAL=${{ parameters.pollIntervalSeconds }}
+          MAX_ATTEMPTS=180
+          ATTEMPT=0
+          
+          echo "========================================"
+          echo "Polling for completion: Test Case $TEST_CASE_ID"
+          echo "========================================"
+          
+          while [ $ATTEMPT -lt $MAX_ATTEMPTS ]; do
+            ATTEMPT=$((ATTEMPT + 1))
+            
+            RESPONSE=$(curl -s \
+              "http://localhost:$PORT/test-cases/status/$TEST_CASE_ID" \
+              -H "Authorization: Bearer $AUTH_TOKEN")
+            
+            STATUS=$(echo "$RESPONSE" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
+            
+            echo "$(date '+%H:%M:%S') - Attempt $ATTEMPT/$MAX_ATTEMPTS - Status: $STATUS"
+            
+            case "$STATUS" in
+              "ACTIVE")
+                echo ""
+                echo "========================================"
+                echo "✅ TEST EXECUTED"
+                echo "========================================"
+                exit 0
+                ;;
+              "FAILED")
+                echo ""
+                echo "========================================"
+                echo "❌ TEST FAILED"
+                echo "========================================"
+                ERROR_DETAILS=$(echo "$RESPONSE" | head -1)
+                echo "Details: $ERROR_DETAILS"
+                exit 1
+                ;;
+              "IN_PROGRESS"|"")
+                sleep $POLL_INTERVAL
+                ;;
+              *)
+                echo "Unknown status: $STATUS"
+                sleep $POLL_INTERVAL
+                ;;
+            esac
+          done
+          
+          echo "❌ Timeout: Execution did not complete within expected time"
+          exit 1
+        displayName: 'Wait for Execution Completion'
+        env:
+          AUTH_TOKEN: $(authToken)
+          PORT: $(BACKEND_PORT)
+
+      # Publish backend.log as artifact
+      - task: PublishPipelineArtifact@1
+        displayName: 'Publish Backend Log'
+        condition: always()
+        inputs:
+          targetPath: 'backend.log'
+          artifact: 'backend-log'
+          publishLocation: 'pipeline'
+
+      # Publish video recordings as artifact
+      - task: PublishPipelineArtifact@1
+        displayName: 'Publish Video Recordings'
+        condition: always()
+        inputs:
+          targetPath: 'test-results'
+          artifact: 'test-results'
+          publishLocation: 'pipeline'
+
+      # Cleanup
+      - script: |
+          echo "Stopping backend server..."
+          if [ -f backend.pid ]; then
+            kill $(cat backend.pid) 2>/dev/null || true
+            rm backend.pid
+          fi
+          echo "✅ Cleanup complete"
+        displayName: 'Cleanup'
+        condition: always()

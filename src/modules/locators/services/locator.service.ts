@@ -1,26 +1,37 @@
+import { Injectable } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model } from "mongoose";
 import { LocatorsSchema, LocatorDocument, locatorDetails, LocatorFingerPrint } from "../schema/locators.schema";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
+import { AccessControlService } from "src/common/test-executor/service/access-control.service";
 
-
+@Injectable()
 export class LocatorService {
-    constructor(@InjectModel(LocatorsSchema.name) private locatorModel: Model<LocatorDocument>) { }
+    constructor(
+        @InjectModel(LocatorsSchema.name) private locatorModel: Model<LocatorDocument>,
+        private readonly accessControlService: AccessControlService
+    ) { }
 
     async addNewLocator(context: string, locatorDetails: locatorDetails, jwtPayload: JwtPayload): Promise<LocatorDocument | null> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         let existingLocator = await this.locatorModel.findOne({
             context,
-            $or: [
-                { team: jwtPayload.team },
-                { team: { $exists: false } }
-            ]
+            ...teamFilter
         }).exec();
+        
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
+        
         if (!existingLocator) {
-            existingLocator = new this.locatorModel({ context: context, locators: [locatorDetails], team: jwtPayload.team, squad: jwtPayload.squad });
+            existingLocator = new this.locatorModel({ 
+                context: context, 
+                locators: [locatorDetails], 
+                team: team, 
+                squad: squad 
+            });
         } else {
             if (!existingLocator.team) {
-                existingLocator.team = jwtPayload.team;
-                existingLocator.squad = jwtPayload.squad;
+                existingLocator.team = team;
+                existingLocator.squad = squad;
             }
             const existingLocatorIndex = existingLocator.locators.findIndex(loc => loc.locatorName === locatorDetails.locatorName);
             if (existingLocatorIndex !== -1) {
@@ -32,21 +43,19 @@ export class LocatorService {
         return existingLocator.save();
     }
 
-    async findAllLocators(jwtPayload:JwtPayload): Promise<LocatorDocument[]> {
-        return this.locatorModel.find({
-            $or:[
-                { team: jwtPayload.team },
-                { team: { $exists: false } }
-            ]
-        }).exec();
+    async findAllLocators(jwtPayload: JwtPayload): Promise<LocatorDocument[]> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        return this.locatorModel.find(teamFilter).exec();
     }
 
     async findLocatorsByContext(context: string, jwtPayload: JwtPayload): Promise<LocatorDocument | null> {
-        return this.locatorModel.findOne({ context, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).exec();
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        return this.locatorModel.findOne({ context, ...teamFilter }).exec();
     }
 
     async findLocatorsByContextAndName(context: string, locatorName: string, jwtPayload: JwtPayload): Promise<locatorDetails | null> {
-        const doc = await this.locatorModel.findOne({ context, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).lean().exec();
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const doc = await this.locatorModel.findOne({ context, ...teamFilter }).lean().exec();
         if (!doc || !doc.locators) return null;
         return doc.locators.find(loc => loc.locatorName === locatorName) || null;
     }
@@ -54,13 +63,11 @@ export class LocatorService {
     async updateLocatorsByContext(context: string, locators: locatorDetails, jwtPayload: JwtPayload): Promise<LocatorDocument | null> {
         console.log('Updating locators for context:', context, 'with locators:', locators);
 
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         const result = await this.locatorModel.updateOne(
             {
                 context: context,
-                $or: [
-                    { team: jwtPayload.team },
-                    { team: { $exists: false } }
-                ],
+                ...teamFilter,
                 'locators.locatorName': locators.locatorName
             },
             {
@@ -82,12 +89,13 @@ export class LocatorService {
         }
 
         // Return the updated document
-        return this.locatorModel.findOne({ context, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).exec();
+        return this.locatorModel.findOne({ context, ...teamFilter }).exec();
     }
 
     async deleteLocatorsByContext(context: string, locatorName: string, jwtPayload: JwtPayload) {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         const result = await this.locatorModel.updateOne(
-            { context: context, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] },
+            { context: context, ...teamFilter },
             { $pull: { locators: { locatorName: locatorName } } }
         ).exec();
         return result;
@@ -102,7 +110,8 @@ export class LocatorService {
             return null;
         }
 
-        const doc = await this.locatorModel.findOne({ context, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).lean().exec();
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const doc = await this.locatorModel.findOne({ context, ...teamFilter }).lean().exec();
         if (!doc || !doc.locators) return null;
 
         for (const locator of doc.locators) {

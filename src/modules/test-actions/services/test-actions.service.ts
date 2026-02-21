@@ -13,13 +13,14 @@ import { TestActionSummaryDto } from "../dtos/test-action-summary.dto";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
 import { TestActionOperationDto } from "../dtos/test-action-operation.dto";
 import { PlaywrightStep } from "../schema/playwright-step.schema";
+import { AccessControlService } from "src/common/test-executor/service/access-control.service";
 
 @Injectable()
 export class TestActionsService {
     constructor(
         @InjectModel(TestActionSchema.name) private testActionModel: Model<TestActionDocument>,
-        
-        private readonly contextService: ContextService
+        private readonly contextService: ContextService,
+        private readonly accessControlService: AccessControlService
     ) { }
 
     async getAllPlaywrightActions(): Promise<PlaywrightActionDto[]> {
@@ -55,12 +56,10 @@ export class TestActionsService {
 
 
     async saveTestAction(testActionSaveDto: TestActionSaveDto, jwtPayload: JwtPayload): Promise<any> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         const existingAction = await this.testActionModel.findOne({
             actionName: testActionSaveDto.actionName,
-            $or: [
-                { team: jwtPayload.team },
-                { team: { $exists: false } }
-            ]
+            ...teamFilter
         });
         if (existingAction) {
             throw {
@@ -70,35 +69,32 @@ export class TestActionsService {
                 statusCode: 409
             };
         }
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
         const newTestAction = new this.testActionModel(testActionSaveDto);
         newTestAction.isActive = true;
         newTestAction.createdBy = jwtPayload.email;
         newTestAction.modifiedBy = jwtPayload.email;
-        newTestAction.squad = jwtPayload.squad;
-        newTestAction.team = jwtPayload.team;
+        newTestAction.squad = squad;
+        newTestAction.team = team;
         return await newTestAction.save();
     }
 
     async getTestActionById(actionId: string, jwtPayload?: JwtPayload): Promise<TestActionDocument | null> {
         if (jwtPayload) {
+            const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
             return this.testActionModel.findOne({
                 _id: actionId,
-                $or: [
-                    { team: jwtPayload.team },
-                    { team: { $exists: false } }
-                ]
+                ...teamFilter
             }).exec();
         }
         return this.testActionModel.findOne({ _id: actionId }).exec();
     }
 
     async createTestAction(testActionCreateDto: TestActionCreateDto, jwtPayload: JwtPayload): Promise<{ id: string }> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         const existingAction = await this.testActionModel.findOne({
             actionName: testActionCreateDto.actionName,
-            $or: [
-                { team: jwtPayload.team },
-                { team: { $exists: false } }
-            ]
+            ...teamFilter
         });
         if (existingAction) {
             throw {
@@ -117,12 +113,13 @@ export class TestActionsService {
                 statusCode: 404
             };
         }
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
         const newTestAction = new this.testActionModel(testActionCreateDto);
         newTestAction.isActive = true;
         newTestAction.createdBy = jwtPayload.email;
         newTestAction.modifiedBy = jwtPayload.email;
-        newTestAction.squad = jwtPayload.squad;
-        newTestAction.team = jwtPayload.team;
+        newTestAction.squad = squad;
+        newTestAction.team = team;
         const savedAction = await newTestAction.save();
         return { id: `${savedAction._id}` };
     }
@@ -137,12 +134,10 @@ export class TestActionsService {
                 statusCode: 404
             };
         }
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         const existingAction = await this.testActionModel.findOne({
             actionName: updateData.actionName,
-            $or: [
-                { team: jwtPayload.team },
-                { team: { $exists: false } }
-            ]
+            ...teamFilter
         });
         if (existingAction && existingAction._id.toString() !== actionId) {
             throw {
@@ -159,8 +154,9 @@ export class TestActionsService {
     }
 
     async getAllTestActions(jwtPayload: JwtPayload): Promise<TestActionDocument[]> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         return this.testActionModel
-            .find({ team: jwtPayload.team })
+            .find(teamFilter)
             .select({
                 _id: 1,
                 context: 1,
@@ -176,9 +172,10 @@ export class TestActionsService {
     }
 
     async getActionsSummary(actionIds: string[] | null, jwtPayload: JwtPayload): Promise<TestActionSummaryDto[]> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         if (!actionIds || actionIds.length === 0) {
             return this.testActionModel
-                .find({ team: jwtPayload.team })
+                .find(teamFilter)
                 .select({
                     _id: 1,
                     actionName: 1,
@@ -189,10 +186,7 @@ export class TestActionsService {
         return this.testActionModel
             .find({
                 _id: { $in: actionIds },
-                $or: [
-                    { team: jwtPayload.team },
-                    { team: { $exists: false } }
-                ]
+                ...teamFilter
             })
             .select({
                 _id: 1,
@@ -207,7 +201,7 @@ export class TestActionsService {
     ) {
         const sourceAction = await this.testActionModel.findById(dto.id);
 
-        if (!sourceAction || (sourceAction.team && sourceAction.team !== jwtPayload.team)) {
+        if (!sourceAction || !this.accessControlService.hasTeamAccess(jwtPayload, sourceAction.team)) {
             throw {
                 success: false,
                 message: 'Source action not found',
@@ -216,12 +210,14 @@ export class TestActionsService {
             };
         }
 
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
+
         // Prevent duplicate name in same context
         const duplicate = await this.testActionModel.findOne({
             actionName: dto.actionName,
             context: sourceAction.context,
             isActive: true,
-            team: jwtPayload.team
+            team: team
         });
 
         if (duplicate) {
@@ -253,8 +249,8 @@ export class TestActionsService {
             modifiedAt: new Date(),
             createdBy: jwtPayload.email,
             modifiedBy: jwtPayload.email,
-            squad: jwtPayload.squad,
-            team: jwtPayload.team,
+            squad: squad,
+            team: team,
         });
 
         await newTestAction.save();
@@ -271,10 +267,10 @@ export class TestActionsService {
 
 
     async deleteTestAction(actionId: string, jwtPayload: JwtPayload) {
-        // const action = await this.testActionModel.findById(actionId);
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         const action = await this.testActionModel.findOne({
             _id: actionId,
-            team: jwtPayload.team
+            ...teamFilter
         });
 
         if (!action) {

@@ -62,6 +62,43 @@ export class TestCaseController {
         return summary;
     }
 
+    @Get("status/:testCaseId")
+    @ApiOperation({
+        summary: 'Get test case status',
+        description: 'Retrieves the current status of a specific test case'
+    })
+    @ApiParam({
+        name: 'testCaseId',
+        description: 'ID of the test case to retrieve status for',
+        example: '507f1f77bcf86cd799439011'
+    })
+    @ApiResponse({
+        status: 200,
+        description: 'Successfully retrieved test case status',
+        schema: {
+            example: {
+                testCaseId: '507f1f77bcf86cd799439011',
+                status: 'ACTIVE'
+            }
+        }
+    })
+    @ApiResponse({ status: 404, description: 'Test case not found' })
+    async getTestCaseStatus(@Param('testCaseId') testCaseId: string, @Req() req:any): Promise<any> {
+        const jwtPayload = req.user as JwtPayload;
+        const status = await this.testCaseService.getTestCaseStatus(testCaseId, jwtPayload);
+        if (status) {
+            return {
+                testCaseId,
+                status:status.status
+            };
+        } else {
+            throw new NotFoundException({
+                success: false,
+                message: 'Test case not found for id ' + testCaseId
+            });
+        }
+    }
+
     @Post("create")
     @ApiOperation({
         summary: 'Create a new test case',
