@@ -387,9 +387,10 @@ export class TestCaseController {
     })
     @ApiResponse({ status: 404, description: 'Source test case not found' })
     @ApiResponse({ status: 409, description: 'Test case with new name already exists' })
-    async cloneTestCase(@Body() cloneData: { id: string; testCaseName: string }): Promise<any> {
+    async cloneTestCase(@Body() cloneData: { id: string; testCaseName: string },@Req() req:any): Promise<any> {
         try {
-            const result = await this.testCaseService.cloneTestCase(cloneData.id, cloneData.testCaseName);
+            const jwtPayload : JwtPayload = req.user as JwtPayload
+            const result = await this.testCaseService.cloneTestCase(cloneData.id, cloneData.testCaseName,jwtPayload);
             return {
                 success: true,
                 message: 'Test case cloned successfully',
@@ -429,9 +430,11 @@ export class TestCaseController {
         }
     })
     @ApiResponse({ status: 404, description: 'Test case not found' })
-    async deleteTestCase(@Body() deleteData: { id: string }): Promise<any> {
+    async deleteTestCase(@Body() deleteData: { id: string },@Req() req:any): Promise<any> {
         try {
-            await this.testCaseService.deleteTestCase(deleteData.id);
+            const jwtPayload : JwtPayload = req.user as JwtPayload
+            await this.testCaseService.deleteTestCase(deleteData.id,jwtPayload);
+            
             return {
                 success: true,
                 message: 'Test case deleted successfully'

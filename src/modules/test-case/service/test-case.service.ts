@@ -116,7 +116,7 @@ export class TestCaseService {
     async getExecutedTestCases(jwtPayload: JwtPayload): Promise<ExecutedTestCaseDto[]> {
         const data = await this.testCaseModel.find({ lastRunAt: { $exists: true }, $or: [{ team: jwtPayload.team }, { team: { $exists: false } }] }).sort({ lastRunAt: -1 }).exec();
         const executedTestCases = data.map(testCase => ({
-            testId: testCase._id.toString(),
+            testId: (testCase._id as any).toString(),
             testCaseName: testCase.testName || "",
             lastExecutionDate: testCase.lastRunAt ? testCase.lastRunAt.toISOString() : "",
             lastExecutionStatus: testCase.lastRunStatus || ""
@@ -145,7 +145,7 @@ export class TestCaseService {
         }).select('_id testName').exec();
 
         return testCases.map(tc => ({
-            id: tc._id.toString(),
+            id: (tc._id as any).toString(),
             name: tc.testName
         }));
     }
@@ -182,8 +182,8 @@ export class TestCaseService {
         };
     }
 
-    async cloneTestCase(sourceId: string, newTestName: string): Promise<{ _id: string }> {
-        const sourceTestCase = await this.testCaseModel.findById(sourceId);
+    async cloneTestCase(sourceId: string, newTestName: string,jwtPayload:JwtPayload): Promise<{ _id: string }> {
+        const sourceTestCase = await this.getTestCaseById(sourceId,jwtPayload);
 
         if (!sourceTestCase) {
             throw {
@@ -204,7 +204,7 @@ export class TestCaseService {
             };
         }
 
-        const clonedTestCase = sourceTestCase.toObject() as Partial<typeof sourceTestCase>;
+        const clonedTestCase: any = sourceTestCase.toObject();
         delete clonedTestCase._id;
         delete clonedTestCase.__v;
         delete clonedTestCase.createdAt;
@@ -215,17 +215,18 @@ export class TestCaseService {
         clonedTestCase.testName = newTestName;
         clonedTestCase.testId = `TC-${newTestName.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
         clonedTestCase.status = 'ACTIVE';
-        clonedTestCase.createdBy = "tanmay";
-        clonedTestCase.modifiedBy = "tanmay";
+        clonedTestCase.createdBy = jwtPayload.email;
+        clonedTestCase.modifiedBy = jwtPayload.email;
+        clonedTestCase.squad = jwtPayload.squad;
 
         const newTestCase = new this.testCaseModel(clonedTestCase);
         const savedTestCase = await newTestCase.save();
 
-        return { _id: savedTestCase._id.toString() };
+        return { _id: (savedTestCase._id as any).toString() };
     }
 
-    async deleteTestCase(testCaseId: string): Promise<void> {
-        const testCase = await this.testCaseModel.findById(testCaseId);
+    async deleteTestCase(testCaseId: string,jwtPayload: JwtPayload): Promise<void> {
+        const testCase = await this.getTestCaseById(testCaseId,jwtPayload);
 
         if (!testCase) {
             throw {
