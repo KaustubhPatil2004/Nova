@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { TestSuite, TestSuiteDocument } from '../schema/test-suite.schema';
 import { TestSuiteRun, TestSuiteRunDocument } from '../schema/test-suite-run.schema';
-import { CreateSuiteDto } from '../dtos/create-suite.dto';
+import { CreateSuiteDto, SuiteScheduleDto } from '../dtos/create-suite.dto';
 import { UpdateSuiteDto } from '../dtos/update-suite.dto';
 import { JwtPayload } from 'src/auth/jwt-payload.interface';
 import { AccessControlService } from 'src/common/test-executor/service/access-control.service';
@@ -11,12 +11,14 @@ import { TestCaseService } from 'src/modules/test-case/service/test-case.service
 import { AzurePipelineService } from 'src/common/test-executor/service/azure-pipeline.service';
 import { MailService } from 'src/modules/mail/service/mail.service';
 import { TemplateDataDto } from 'src/modules/mail/dtos/template-data.dto';
+import { CronUpdateQueue } from 'src/modules/suite-scheduler/schema/cron-update-queue.schema';
 
 @Injectable()
 export class TestSuiteService {
   constructor(
     @InjectModel(TestSuite.name) private suiteModel: Model<TestSuiteDocument>,
     @InjectModel(TestSuiteRun.name) private suiteRunModel: Model<TestSuiteRunDocument>,
+    @InjectModel(CronUpdateQueue.name) private cronUpdateQueueModel: Model<CronUpdateQueue>,
     private readonly accessControlService: AccessControlService,
     private readonly testCaseService: TestCaseService,
     private readonly azurePipelineService: AzurePipelineService,
@@ -71,10 +73,20 @@ export class TestSuiteService {
   }
 
   /**
+   * Get all suites (team-filtered)
+   */
+  async getAllSuitesForCron(): Promise<TestSuiteDocument[]> {
+    return this.suiteModel
+      .find()
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  /**
    * Get suite by ID
    */
-  async getSuiteById(id: string, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
-    const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+  async getSuiteById(id: string, jwtPayload: JwtPayload, isForCron: boolean = false): Promise<TestSuiteDocument> {
+    const teamFilter = isForCron ? {} : this.accessControlService.getTeamFilter(jwtPayload);
     const suite = await this.suiteModel.findOne({ _id: id, ...teamFilter }).exec();
 
     if (!suite) {
@@ -133,7 +145,7 @@ export class TestSuiteService {
   /**
    * Execute a suite (manual trigger)
    */
-  async executeSuite(id: string, jwtPayload: JwtPayload): Promise<{ runId: string; message: string }> {
+  async executeSuite(id: string, jwtPayload: JwtPayload, triggerType: 'MANUAL' | 'CRON' = 'MANUAL'): Promise<{ runId: string; message: string }> {
     const suite = await this.getSuiteById(id, jwtPayload);
 
     if (suite.status === 'RUNNING') {
@@ -168,7 +180,7 @@ export class TestSuiteService {
       suiteId: id,
       suiteName: suite.name,
       status: 'QUEUED',
-      trigger: 'MANUAL',
+      trigger: triggerType,
       triggeredBy: jwtPayload.email,
       testCaseResults,
       totalTestCases: suite.testCases.length,
@@ -233,8 +245,8 @@ export class TestSuiteService {
     };
   }
 
-  async runSuite(id: string, jwtPayload: JwtPayload): Promise<{ runId: string; message: string }> {
-    const suite = await this.getSuiteById(id, jwtPayload);
+  async runSuite(id: string, jwtPayload: JwtPayload, triggerType: 'MANUAL' | 'CRON' = 'MANUAL'): Promise<{ runId: string; message: string }> {
+    const suite = await this.getSuiteById(id, jwtPayload, triggerType === 'CRON');
 
     if (suite.status === 'RUNNING') {
       throw new BadRequestException('Suite is already running');
@@ -244,7 +256,7 @@ export class TestSuiteService {
       throw new BadRequestException('Suite has no test cases to execute');
     }
 
-    const azureResponse = await this.azurePipelineService.triggerPipeline(id);
+    const azureResponse = await this.azurePipelineService.triggerPipeline(id, triggerType);
     console.log('Azure Pipeline Response:', azureResponse.pipelineId);
     return {
       runId: azureResponse.pipelineId,
@@ -388,5 +400,24 @@ export class TestSuiteService {
     suite.recipients = (suite.recipients || []).filter(email => !validEmails.includes(email));
     await suite.save();
 
+  }
+
+  async setCronSchedule(suiteId: string, scheduleDto: SuiteScheduleDto, jwtPayload: JwtPayload) {
+    const suite = await this.getSuiteById(suiteId, jwtPayload);
+    suite.schedule = {
+      enabled: scheduleDto.enabled,
+      cronExpression: scheduleDto.cronExpression,
+      timezone: scheduleDto.timezone,
+    };
+    await suite.save();
+    await this.cronUpdateQueueModel.create({
+      updateServiceName: 'TestSuiteService',
+      updatedRecordId: suiteId,
+      cronDetails: {
+        enabled: scheduleDto.enabled,
+        cronExpression: scheduleDto.cronExpression,
+        timezone: scheduleDto.timezone,
+      },
+    });
   }
 }

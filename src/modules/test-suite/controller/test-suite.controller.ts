@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { TestSuiteService } from '../service/test-suite.service';
-import { CreateSuiteDto } from '../dtos/create-suite.dto';
+import { CreateSuiteDto, SuiteScheduleDto } from '../dtos/create-suite.dto';
 import { UpdateSuiteDto } from '../dtos/update-suite.dto';
 import { JwtPayload } from 'src/auth/jwt-payload.interface';
 
@@ -90,9 +90,9 @@ export class TestSuiteController {
   @ApiParam({ name: 'suiteId', description: 'Suite ID' })
   @ApiResponse({ status: 200, description: 'Suite execution started' })
   @ApiResponse({ status: 400, description: 'Suite is already running or has no test cases' })
-  async executeSuite(@Param('suiteId') suiteId: string, @Req() req: any) {
+  async executeSuite(@Param('suiteId') suiteId: string, @Query('triggerType') triggerType: 'MANUAL' | 'CRON' = 'MANUAL', @Req() req: any) {
     const jwtPayload = req.user as JwtPayload;
-    const result = await this.testSuiteService.executeSuite(suiteId, jwtPayload);
+    const result = await this.testSuiteService.executeSuite(suiteId, jwtPayload, triggerType);
     return {
       success: true,
       ...result,
@@ -176,6 +176,20 @@ export class TestSuiteController {
     return {
       success: true,
       message: 'Recipients removed successfully',
+    };
+  }
+
+  @Put(':suiteId/cron')
+  @ApiOperation({ summary: 'Set up a cron schedule for the test suite' })
+  @ApiParam({ name: 'suiteId', description: 'Suite ID' })
+  @ApiResponse({ status: 200, description: 'Cron schedule set successfully' })
+  @ApiResponse({ status: 404, description: 'Suite not found' })
+  async setCronSchedule(@Param('suiteId') suiteId: string,@Body() body: SuiteScheduleDto,@Req() req: any,) {
+    const jwtPayload = req.user as JwtPayload;
+    await this.testSuiteService.setCronSchedule(suiteId, body, jwtPayload);
+    return {
+      success: true,  
+      message: 'Cron schedule set successfully',
     };
   }
 }
