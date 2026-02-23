@@ -196,21 +196,53 @@ export class TestSuiteService {
     suite.status = 'RUNNING';
     await suite.save();
 
-    for (const tc of testCaseResults) {
-      const testCaseForExecution = {
-        testId: tc.testCaseId,
-        testName: tc.testName,
-        executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
-        actions: tc.actions,
+    if (suite.executionOrder === 'PARALLEL') {
+      // Execute test cases in parallel
+      const threshold = 8; // Max parallel executions
+      const executionTasks = testCaseResults.map(tc=> async () => {
+        const testCaseForExecution = {
+          testId: tc.testCaseId,
+          testName: tc.testName,
+          executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
+          actions: tc.actions,
+        }
+        const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+        console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
+        tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+        tc.executionId = testCaseForExecution.executionId;
+        return tc;
+      });
+
+      // Control concurrency
+      const parallelBatches: (() => Promise<any>)[][] = [];
+      for (let i = 0; i < executionTasks.length; i += threshold) {
+        parallelBatches.push(executionTasks.slice(i, i + threshold));
       }
-      const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
-      console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
-      tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
-      tc.executionId = testCaseForExecution.executionId;
-      if (tc.status === 'FAILED') {
-        run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
-      } else {
-        run.passedCount = run.passedCount ? run.passedCount + 1 : 1;
+
+      for (const batch of parallelBatches) {
+        await Promise.all(batch.map(task => task()));
+      }
+      run.failedCount = testCaseResults.filter(r => r.status === 'FAILED').length;
+      run.passedCount = testCaseResults.filter(r => r.status === 'PASSED').length;
+    } 
+    else {
+      // Execute test cases sequentially
+      for (const tc of testCaseResults) {
+        const testCaseForExecution = {
+          testId: tc.testCaseId,
+          testName: tc.testName,
+          executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
+          actions: tc.actions,
+        }
+        const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+        console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
+        tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+        tc.executionId = testCaseForExecution.executionId;
+        if (tc.status === 'FAILED') {
+          run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
+        } else {
+          run.passedCount = run.passedCount ? run.passedCount + 1 : 1;
+        }
       }
     }
 
