@@ -16,7 +16,7 @@ export class AzurePipelineService {
                     resources: {
                         repositories: {
                             self: {
-                                refName: "refs/heads/feature/cron_setup"
+                                refName: "refs/heads/feature/cron-setup"
                             }
                         }
                     },
