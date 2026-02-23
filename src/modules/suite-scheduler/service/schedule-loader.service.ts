@@ -33,7 +33,7 @@ export class ScheduleLoaderService implements OnModuleInit {
     }
 
     async tryAndAcquireLeadership(): Promise<void> {
-        console.log('Attempting to acquire leadership for cron jobs...');
+        console.log(`Attempting to acquire leadership for cron jobs... (${this.cronLeaderId})`);
         const now = new Date();
         const leaseExpiresAt = new Date(now.getTime() + this.LEASE_DURATION);
         try {

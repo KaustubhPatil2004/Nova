@@ -410,14 +410,28 @@ export class TestSuiteService {
       timezone: scheduleDto.timezone,
     };
     await suite.save();
-    await this.cronUpdateQueueModel.create({
-      updateServiceName: 'TestSuiteService',
-      updatedRecordId: suiteId,
-      cronDetails: {
-        enabled: scheduleDto.enabled,
-        cronExpression: scheduleDto.cronExpression,
-        timezone: scheduleDto.timezone,
+    await this.cronUpdateQueueModel.findOneAndUpdate(
+      {
+        updateServiceName: 'TestSuiteService',
+        updatedRecordId: suiteId,
       },
-    });
+      {
+        $set: {
+          cronDetails: {
+            enabled: scheduleDto.enabled,
+            cronExpression: scheduleDto.cronExpression,
+            timezone: scheduleDto.timezone,
+          },
+          updatedAt: new Date(),
+        },
+        $setOnInsert: {
+          createdAt: new Date(),
+        }
+      },
+      {
+        upsert: true,
+        new: true,
+      }
+    );
   }
 }
