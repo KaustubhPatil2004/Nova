@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { TestSuite, TestSuiteDocument } from '../schema/test-suite.schema';
 import { TestSuiteRun, TestSuiteRunDocument } from '../schema/test-suite-run.schema';
-import { CreateSuiteDto } from '../dtos/create-suite.dto';
+import { CreateSuiteDto, SuiteScheduleDto } from '../dtos/create-suite.dto';
 import { UpdateSuiteDto } from '../dtos/update-suite.dto';
 import { JwtPayload } from 'src/auth/jwt-payload.interface';
 import { AccessControlService } from 'src/common/test-executor/service/access-control.service';
@@ -11,12 +11,14 @@ import { TestCaseService } from 'src/modules/test-case/service/test-case.service
 import { AzurePipelineService } from 'src/common/test-executor/service/azure-pipeline.service';
 import { MailService } from 'src/modules/mail/service/mail.service';
 import { TemplateDataDto } from 'src/modules/mail/dtos/template-data.dto';
+import { CronUpdateQueue } from 'src/modules/suite-scheduler/schema/cron-update-queue.schema';
 
 @Injectable()
 export class TestSuiteService {
   constructor(
     @InjectModel(TestSuite.name) private suiteModel: Model<TestSuiteDocument>,
     @InjectModel(TestSuiteRun.name) private suiteRunModel: Model<TestSuiteRunDocument>,
+    @InjectModel(CronUpdateQueue.name) private cronUpdateQueueModel: Model<CronUpdateQueue>,
     private readonly accessControlService: AccessControlService,
     private readonly testCaseService: TestCaseService,
     private readonly azurePipelineService: AzurePipelineService,
@@ -71,10 +73,20 @@ export class TestSuiteService {
   }
 
   /**
+   * Get all suites (team-filtered)
+   */
+  async getAllSuitesForCron(): Promise<TestSuiteDocument[]> {
+    return this.suiteModel
+      .find()
+      .sort({ createdAt: -1 })
+      .exec();
+  }
+
+  /**
    * Get suite by ID
    */
-  async getSuiteById(id: string, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
-    const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+  async getSuiteById(id: string, jwtPayload: JwtPayload, isForCron: boolean = false): Promise<TestSuiteDocument> {
+    const teamFilter = isForCron ? {} : this.accessControlService.getTeamFilter(jwtPayload);
     const suite = await this.suiteModel.findOne({ _id: id, ...teamFilter }).exec();
 
     if (!suite) {
@@ -133,7 +145,7 @@ export class TestSuiteService {
   /**
    * Execute a suite (manual trigger)
    */
-  async executeSuite(id: string, jwtPayload: JwtPayload): Promise<{ runId: string; message: string }> {
+  async executeSuite(id: string, jwtPayload: JwtPayload, triggerType: 'MANUAL' | 'CRON' = 'MANUAL'): Promise<{ runId: string; message: string }> {
     const suite = await this.getSuiteById(id, jwtPayload);
 
     if (suite.status === 'RUNNING') {
@@ -168,7 +180,7 @@ export class TestSuiteService {
       suiteId: id,
       suiteName: suite.name,
       status: 'QUEUED',
-      trigger: 'MANUAL',
+      trigger: triggerType,
       triggeredBy: jwtPayload.email,
       testCaseResults,
       totalTestCases: suite.testCases.length,
@@ -184,21 +196,53 @@ export class TestSuiteService {
     suite.status = 'RUNNING';
     await suite.save();
 
-    for (const tc of testCaseResults) {
-      const testCaseForExecution = {
-        testId: tc.testCaseId,
-        testName: tc.testName,
-        executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
-        actions: tc.actions,
+    if (suite.executionOrder === 'PARALLEL') {
+      // Execute test cases in parallel
+      const threshold = 8; // Max parallel executions
+      const executionTasks = testCaseResults.map(tc=> async () => {
+        const testCaseForExecution = {
+          testId: tc.testCaseId,
+          testName: tc.testName,
+          executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
+          actions: tc.actions,
+        }
+        const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+        console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
+        tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+        tc.executionId = testCaseForExecution.executionId;
+        return tc;
+      });
+
+      // Control concurrency
+      const parallelBatches: (() => Promise<any>)[][] = [];
+      for (let i = 0; i < executionTasks.length; i += threshold) {
+        parallelBatches.push(executionTasks.slice(i, i + threshold));
       }
-      const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
-      console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
-      tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
-      tc.executionId = testCaseForExecution.executionId;
-      if (tc.status === 'FAILED') {
-        run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
-      } else {
-        run.passedCount = run.passedCount ? run.passedCount + 1 : 1;
+
+      for (const batch of parallelBatches) {
+        await Promise.all(batch.map(task => task()));
+      }
+      run.failedCount = testCaseResults.filter(r => r.status === 'FAILED').length;
+      run.passedCount = testCaseResults.filter(r => r.status === 'PASSED').length;
+    } 
+    else {
+      // Execute test cases sequentially
+      for (const tc of testCaseResults) {
+        const testCaseForExecution = {
+          testId: tc.testCaseId,
+          testName: tc.testName,
+          executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
+          actions: tc.actions,
+        }
+        const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+        console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
+        tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+        tc.executionId = testCaseForExecution.executionId;
+        if (tc.status === 'FAILED') {
+          run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
+        } else {
+          run.passedCount = run.passedCount ? run.passedCount + 1 : 1;
+        }
       }
     }
 
@@ -233,8 +277,8 @@ export class TestSuiteService {
     };
   }
 
-  async runSuite(id: string, jwtPayload: JwtPayload): Promise<{ runId: string; message: string }> {
-    const suite = await this.getSuiteById(id, jwtPayload);
+  async runSuite(id: string, jwtPayload: JwtPayload, triggerType: 'MANUAL' | 'CRON' = 'MANUAL'): Promise<{ runId: string; message: string }> {
+    const suite = await this.getSuiteById(id, jwtPayload, triggerType === 'CRON');
 
     if (suite.status === 'RUNNING') {
       throw new BadRequestException('Suite is already running');
@@ -244,7 +288,7 @@ export class TestSuiteService {
       throw new BadRequestException('Suite has no test cases to execute');
     }
 
-    const azureResponse = await this.azurePipelineService.triggerPipeline(id);
+    const azureResponse = await this.azurePipelineService.triggerPipeline(id, triggerType);
     console.log('Azure Pipeline Response:', azureResponse.pipelineId);
     return {
       runId: azureResponse.pipelineId,
@@ -388,5 +432,38 @@ export class TestSuiteService {
     suite.recipients = (suite.recipients || []).filter(email => !validEmails.includes(email));
     await suite.save();
 
+  }
+
+  async setCronSchedule(suiteId: string, scheduleDto: SuiteScheduleDto, jwtPayload: JwtPayload) {
+    const suite = await this.getSuiteById(suiteId, jwtPayload);
+    suite.schedule = {
+      enabled: scheduleDto.enabled,
+      cronExpression: scheduleDto.cronExpression,
+      timezone: scheduleDto.timezone,
+    };
+    await suite.save();
+    await this.cronUpdateQueueModel.findOneAndUpdate(
+      {
+        updateServiceName: 'TestSuiteService',
+        updatedRecordId: suiteId,
+      },
+      {
+        $set: {
+          cronDetails: {
+            enabled: scheduleDto.enabled,
+            cronExpression: scheduleDto.cronExpression,
+            timezone: scheduleDto.timezone,
+          },
+          updatedAt: new Date(),
+        },
+        $setOnInsert: {
+          createdAt: new Date(),
+        }
+      },
+      {
+        upsert: true,
+        new: true,
+      }
+    );
   }
 }

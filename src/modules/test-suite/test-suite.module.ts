@@ -7,12 +7,14 @@ import { TestSuiteService } from './service/test-suite.service';
 import { TestCaseModule } from '../test-case/test-case.module';
 import { CommonModule } from 'src/common/common.module';
 import { MailModule } from '../mail/mail.module';
+import { CronUpdateQueue, CronUpdateQueueModel } from '../suite-scheduler/schema/cron-update-queue.schema';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: TestSuite.name, schema: TestSuiteSchema },
       { name: TestSuiteRun.name, schema: TestSuiteRunSchema },
+      { name: CronUpdateQueue.name, schema: CronUpdateQueueModel },
     ]),
     TestCaseModule,
     CommonModule,

@@ -55,7 +55,7 @@ export class TestSuiteRun {
   @Prop({ type: String, enum: ['QUEUED', 'IN_PROGRESS', 'PASSED', 'FAILED', 'PARTIAL', 'CANCELLED'], default: 'QUEUED' })
   status: string;
 
-  @Prop({ type: String, enum: ['MANUAL', 'SCHEDULED', 'CI_CD'], default: 'MANUAL' })
+  @Prop({ type: String, enum: ['MANUAL', 'SCHEDULED', 'CI_CD', 'CRON'], default: 'MANUAL' })
   trigger: string;
 
   @Prop({ type: String })

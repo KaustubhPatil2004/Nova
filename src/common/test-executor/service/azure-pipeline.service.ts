@@ -3,7 +3,7 @@ import axios from "axios";
 
 @Injectable()
 export class AzurePipelineService {
-    async triggerPipeline(suiteId: string): Promise<{ pipelineId: string; message: string }> {
+    async triggerPipeline(suiteId: string, triggerType: 'MANUAL' | 'CRON'): Promise<{ pipelineId: string; message: string }> {
         const pipelineId = `7297`;
         const organization = "BFHL";
         const project = "eBH";
@@ -16,13 +16,14 @@ export class AzurePipelineService {
                     resources: {
                         repositories: {
                             self: {
-                                refName: "refs/heads/feature/test_suites"
+                                refName: "refs/heads/main"
                             }
                         }
                     },
                     templateParameters: {
                         testSuiteId: suiteId,
-                        timeoutMinutes: 120
+                        timeoutMinutes: 120,
+                        triggerType: triggerType
                     }
                 },
                 {

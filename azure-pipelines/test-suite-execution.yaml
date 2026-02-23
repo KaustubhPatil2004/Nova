@@ -10,6 +10,13 @@ parameters:
     displayName: 'Timeout (minutes)'
     type: number
     default: 120
+  - name: triggerType
+    displayName: 'Trigger Type'
+    type: string
+    default: 'MANUAL'
+    values:
+      - MANUAL
+      - CRON
 
 pool:
   name: 'automation build scaleset'
@@ -150,7 +157,7 @@ jobs:
           echo "========================================"
           
           RESPONSE=$(curl -s -w "\n%{http_code}" \
-            -X POST "http://localhost:$PORT/test-suites/$TEST_SUITE_ID/execute" \
+            -X POST "http://localhost:$PORT/test-suites/$TEST_SUITE_ID/execute?triggerType=${{ parameters.triggerType }}" \
             -H "Authorization: Bearer $AUTH_TOKEN" \
             -H "Content-Type: application/json")
           

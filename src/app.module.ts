@@ -16,9 +16,13 @@ import { ResourcesModule } from './modules/resources/resources.module';
 import { CommonModule } from './common/common.module';
 import { TestSuiteModule } from './modules/test-suite/test-suite.module';
 import { MailModule } from './modules/mail/mail.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { SuiteSchedulerModule } from './modules/suite-scheduler/suite-scheduler.module';
+
 
 @Module({
   imports: [
+    ScheduleModule.forRoot(),
     CommonModule,  // Global module for AccessControlService
     AuthModule,
     MongoModule,
@@ -36,6 +40,7 @@ import { MailModule } from './modules/mail/mail.module';
     ResourcesModule,
     TestSuiteModule,
     MailModule,
+    SuiteSchedulerModule,
   ],
 })
 export class AppModule {}
