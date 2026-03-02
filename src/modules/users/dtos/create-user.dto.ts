@@ -22,11 +22,14 @@ export class CreateUserDto {
   @Transform(({ value }) => value?.trim())
   readonly username: string;
 
+  @IsOptional()
   @IsString()
   @Transform(({ value }) => value?.trim())
-  readonly password: string;
-
   readonly firstName?: string;
+
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => value?.trim())
   readonly lastName?: string;
 
   // Legacy fields - kept for backward compatibility

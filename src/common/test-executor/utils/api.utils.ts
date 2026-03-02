@@ -5,9 +5,23 @@ import { ExecutionContext } from "../interfaces/executor.interface";
 
 export class APIUtils {
     static async getApiResponse(apiData: ApiModel, executionContext): Promise<APIResponse<any>> {
-        const url = apiData.url;
+        let url = apiData.url;
         const method = apiData.method;
         let headers: Record<string, string> = {};
+
+        if(url.includes("{{$") && url.includes("}}")) {
+            const splitValues = url.split("}}");
+            let finalValue = "";
+            for (const splitValue of splitValues) {
+                let tempValue = splitValue;
+                if (splitValue.includes("{{$")) {
+                    tempValue = splitValue.split("{{$")[1];
+                    finalValue = CommonUtils.getParameterValue({ value: tempValue.replace("}}", ""), name: tempValue.replace("}}", ""), type: "PARAMETER" }, executionContext);
+                    url = url.replace(`{{$${tempValue}}}`, finalValue);
+                }
+            }
+        }
+
         for (const header of apiData.headers) {
             console.log('Processing header:', header);
             if (header.value.isParameter || header.value.value.includes("->") || header.value.value.startsWith("{{$")) {
@@ -129,7 +143,7 @@ export class APIUtils {
                 headers,
             };
 
-            if (body) {
+            if (body && (method !== 'GET' && method !== 'HEAD')) {
                 if (body instanceof FormData) {
                     // For FormData, don't stringify
                     options.body = body;

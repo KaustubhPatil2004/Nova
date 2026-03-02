@@ -17,3 +17,9 @@ export interface TemplateDataDto {
   squad: string;
   detailedReportUrl: string;
 }
+
+export interface genericTemplateData {
+  subject: string;
+  toRecipients: string;
+  data:any;
+}

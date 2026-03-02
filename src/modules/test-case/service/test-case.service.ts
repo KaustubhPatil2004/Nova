@@ -24,9 +24,9 @@ export class TestCaseService {
 
     async createTestCase(testCaseData: TestCaseSchema, jwtPayload: JwtPayload): Promise<{ id: String }> {
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
-        const existingTestCase = await this.testCaseModel.findOne({ 
-            testName: testCaseData.testName, 
-            ...teamFilter 
+        const existingTestCase = await this.testCaseModel.findOne({
+            testName: testCaseData.testName,
+            ...teamFilter
         });
         if (existingTestCase) {
             throw {
@@ -70,7 +70,7 @@ export class TestCaseService {
         ).exec();
     }
 
-    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<{status: string}> {
+    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<{ status: string }> {
         console.log(`🚀 Service: Initiating execution for test case: ${testCaseForExecution.testId}`);
         await this.updateTestCaseById(testCaseForExecution.testId, { status: 'IN_PROGRESS' }, jwtPayload);
         const response = await this.testExecutorService.executeTestCase(testCaseForExecution, jwtPayload);
@@ -127,9 +127,9 @@ export class TestCaseService {
 
     async getExecutedTestCases(jwtPayload: JwtPayload): Promise<ExecutedTestCaseDto[]> {
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
-        const data = await this.testCaseModel.find({ 
-            lastRunAt: { $exists: true }, 
-            ...teamFilter 
+        const data = await this.testCaseModel.find({
+            lastRunAt: { $exists: true },
+            ...teamFilter
         }).sort({ lastRunAt: -1 }).exec();
         const executedTestCases = data.map(testCase => ({
             testId: (testCase._id as any).toString(),
@@ -159,7 +159,7 @@ export class TestCaseService {
         const testCases = await this.testCaseModel.find({
             'actions.actionId': actionId
         }).select('_id testName').exec();
-
+        
         return testCases.map(tc => ({
             id: (tc._id as any).toString(),
             name: tc.testName
@@ -170,32 +170,53 @@ export class TestCaseService {
 
         const result = await this.testCaseModel.aggregate([
             { $match: teamFilter },
+
             {
-                $facet: {
-                    total: [{ $count: "count" }],
-                    inProgress: [
-                        { $match: { status: 'IN_PROGRESS' } },
-                        { $count: "count" }
-                    ],
-                    passed: [
-                        { $match: { lastRunStatus: 'PASSED' } },
-                        { $count: "count" }
-                    ],
-                    failed: [
-                        { $match: { lastRunStatus: 'FAILED' } },
-                        { $count: "count" }
-                    ]
+                $group: {
+                    _id: {
+                        team: "$team",
+                        squad: "$squad"
+                    },
+
+                    totalTestCases: { $sum: 1 },
+
+                    inProgressTestCases: {
+                        $sum: {
+                            $cond: [{ $eq: ["$status", "IN_PROGRESS"] }, 1, 0]
+                        }
+                    },
+
+                    passedTestCases: {
+                        $sum: {
+                            $cond: [{ $eq: ["$lastRunStatus", "PASSED"] }, 1, 0]
+                        }
+                    },
+
+                    failedTestCases: {
+                        $sum: {
+                            $cond: [{ $eq: ["$lastRunStatus", "FAILED"] }, 1, 0]
+                        }
+                    }
                 }
-            }
+            },
+
+            {
+                $project: {
+                    _id: 0,
+                    team: "$_id.team",
+                    squad: "$_id.squad",
+                    totalTestCases: 1,
+                    inProgressTestCases: 1,
+                    passedTestCases: 1,
+                    failedTestCases: 1
+                }
+            },
+
+            { $sort: { team: 1, squad: 1 } }
         ]);
 
-        const summary = result[0];
-        return {
-            totalTestCases: summary.total[0]?.count || 0,
-            inProgressTestCases: summary.inProgress[0]?.count || 0,
-            passedTestCases: summary.passed[0]?.count || 0,
-            failedTestCases: summary.failed[0]?.count || 0
-        };
+        // const summary = result[0];
+        return result;
     }
 
     async getTestCaseStatus(testCaseId: string, jwtPayload: JwtPayload): Promise<{ status: string }> {
@@ -203,8 +224,8 @@ export class TestCaseService {
         return { status: testCase?.status || 'UNKNOWN' };
     }
 
-    async cloneTestCase(sourceId: string, newTestName: string,jwtPayload:JwtPayload): Promise<{ _id: string }> {
-        const sourceTestCase = await this.getTestCaseById(sourceId,jwtPayload);
+    async cloneTestCase(sourceId: string, newTestName: string, jwtPayload: JwtPayload): Promise<{ _id: string }> {
+        const sourceTestCase = await this.getTestCaseById(sourceId, jwtPayload);
 
         if (!sourceTestCase) {
             throw {
@@ -247,8 +268,8 @@ export class TestCaseService {
         return { _id: (savedTestCase._id as any).toString() };
     }
 
-    async deleteTestCase(testCaseId: string,jwtPayload: JwtPayload): Promise<void> {
-        const testCase = await this.getTestCaseById(testCaseId,jwtPayload);
+    async deleteTestCase(testCaseId: string, jwtPayload: JwtPayload): Promise<void> {
+        const testCase = await this.getTestCaseById(testCaseId, jwtPayload);
 
         if (!testCase) {
             throw {

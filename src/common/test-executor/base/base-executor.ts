@@ -427,7 +427,7 @@ export class BaseExecutor {
                     localVariables![params.variableName] = JSON.stringify(waitApiResponse);
                     break;
 
-                case 'API_001':
+                case 'API_001': // API Call and Store Response
                     const apiData = await this.testApiService.getApiByApiNameAndContext(params.apiName, actionContext || "");
                     const apiResponse = await APIUtils.getApiResponse(apiData, executionContext);
                     this.checkAndSetOutputVariable(isOutputParameter, params.variableName, JSON.stringify(apiResponse), executionContext.actionId, executionContext.actionName);

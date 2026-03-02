@@ -9,6 +9,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from './entities/users.entity';
 import { UserSchema } from './schema/users.schema';
 import { JwtModule } from '@nestjs/jwt';
+import { MailModule } from '../mail/mail.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { JwtModule } from '@nestjs/jwt';
         expiresIn: '24h',
       },
     }),
+    MailModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

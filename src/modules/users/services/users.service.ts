@@ -8,6 +8,9 @@ import { Model } from 'mongoose';
 import * as argon2 from 'argon2';
 import { LoginResponseDto } from '../dtos/login.dto';
 import { JwtPayload } from 'src/auth/jwt-payload.interface';
+import { UserSummaryDto } from '../dtos/user-summary.dto';
+import { MailService } from 'src/modules/mail/service/mail.service';
+import { genericTemplateData } from 'src/modules/mail/dtos/template-data.dto';
 
 @Injectable()
 export class UsersService {
@@ -15,11 +18,20 @@ export class UsersService {
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     private jwtService: JwtService,
+    private mailService: MailService
   ) {
     this.userRepository = userModel;
   }
 
-  async createUser(dto: CreateUserDto) {
+  generatePassword(email: string): string {
+    const randomString = Math.random().toString(36).slice(-3);
+    return `${email.split('@')[0]}@${randomString}`;
+  }
+
+  async createUser(dto: CreateUserDto, jwtPayload: JwtPayload) {
+    if (jwtPayload.role !== UserRole.ADMIN) {
+      throw new UnauthorizedException("Only admins can create new users");
+    }
     const existingUser = await this.userRepository.findOne({
       email: { $regex: new RegExp(`^${dto.email}$`, 'i') }
     });
@@ -31,18 +43,19 @@ export class UsersService {
         statusCode: 409
       };
     }
-    const hashedPassword = await argon2.hash(dto.password);
-    
+    const password = this.generatePassword(dto.email);
+    const hashedPassword = await argon2.hash(password);
+
     // Build teams array from input
-    const teams: TeamSquad[] = dto.teams && dto.teams.length > 0 
-      ? dto.teams.map(t => ({ 
-          team: t.team?.trim().toUpperCase(), 
-          squad: t.squad?.trim().toUpperCase() 
-        }))
-      : dto.team && dto.squad 
+    const teams: TeamSquad[] = dto.teams && dto.teams.length > 0
+      ? dto.teams.map(t => ({
+        team: t.team?.trim().toUpperCase(),
+        squad: t.squad?.trim().toUpperCase()
+      }))
+      : dto.team && dto.squad
         ? [{ team: dto.team.trim().toUpperCase(), squad: dto.squad.trim().toUpperCase() }]
         : [];
-    
+
     const newUser = new this.userRepository({
       ...dto,
       password: hashedPassword,
@@ -55,7 +68,26 @@ export class UsersService {
       activeTeam: teams.length > 0 ? teams[0].team : dto.team?.trim().toUpperCase(),
       activeSquad: teams.length > 0 ? teams[0].squad : dto.squad?.trim().toUpperCase(),
     });
-    return newUser.save();
+    const newUser1 = await newUser.save();
+    const mailData: genericTemplateData = {
+      subject: "Welcome to NOVA",
+      data: {
+        userName: newUser.username,
+        email: newUser.email,
+        password: password,
+        team: newUser.teams[0].team || newUser.team,
+        squad: newUser.teams[0].squad || newUser.squad,
+        adminEmail: jwtPayload.email
+      },
+      toRecipients: newUser.email
+    };
+    try {
+      await this.mailService.sendMail(mailData, "ADD_USER");
+    } catch (error) {
+      newUser1.deleteOne(); // Rollback user creation if email fails
+      throw error; // Rethrow the error to be handled by the controller
+    }
+    return newUser1._id;
   }
 
   async findUserByEmail(email: string): Promise<UserDocument | null> {
@@ -74,9 +106,9 @@ export class UsersService {
     }
 
     // Build teams array - migrate from legacy if needed
-    const teams: TeamSquad[] = user.teams && user.teams.length > 0 
-      ? user.teams 
-      : user.team && user.squad 
+    const teams: TeamSquad[] = user.teams && user.teams.length > 0
+      ? user.teams
+      : user.team && user.squad
         ? [{ team: user.team, squad: user.squad }]
         : [];
 
@@ -128,9 +160,9 @@ export class UsersService {
     }
 
     // Check if user has access to this team
-    const hasAccess = user.role === UserRole.ADMIN || 
+    const hasAccess = user.role === UserRole.ADMIN ||
       user.teams?.some(t => t.team === teamName && t.squad === squadName);
-    
+
     if (!hasAccess) {
       throw new UnauthorizedException("You don't have access to this team/squad");
     }
@@ -141,9 +173,9 @@ export class UsersService {
     await user.save();
 
     // Generate new token with updated active team
-    const teams: TeamSquad[] = user.teams && user.teams.length > 0 
-      ? user.teams 
-      : user.team && user.squad 
+    const teams: TeamSquad[] = user.teams && user.teams.length > 0
+      ? user.teams
+      : user.team && user.squad
         ? [{ team: user.team, squad: user.squad }]
         : [];
 
@@ -185,5 +217,60 @@ export class UsersService {
       { role: role },
       { new: true }
     );
+  }
+
+  async getUserSummary(jwtPayload: JwtPayload): Promise<UserSummaryDto[]> {
+    if (jwtPayload.role !== UserRole.ADMIN) {
+      throw new UnauthorizedException("Only admins can access user summary");
+    }
+    const result = await this.userRepository.find({ role: UserRole.USER }).select('_id email username firstName lastName isActive teams').lean();
+
+    return result.map(item => ({
+      id: item._id.toString(),
+      email: item.email || "",
+      username: item.username || "",
+      firstName: item.firstName || "",
+      lastName: item.lastName || "",
+      isActive: item.isActive,
+      teams: item.teams || []
+    }));
+  }
+
+  async addTeamSquad(id: string, team: string, squad: string, jwtPayload: JwtPayload) {
+    if (jwtPayload.role !== UserRole.ADMIN) {
+      throw new UnauthorizedException("Only admins can add team/squad to users");
+    }
+    const user = await this.userRepository.findById(id);
+    if (!user) {
+      throw new UnauthorizedException("User not found");
+    }
+    const existingTeams = user.teams || [];
+    existingTeams.push({ team: team.trim().toUpperCase(), squad: squad.trim().toUpperCase() });
+    user.teams = existingTeams;
+    return user.save();
+  }
+
+  async removeTeamSquad(id: string, team: string, squad: string, jwtPayload: JwtPayload) {
+    if (jwtPayload.role !== UserRole.ADMIN) {
+      throw new UnauthorizedException("Only admins can remove team/squad from users");
+    }
+    const user = await this.userRepository.findById(id);
+    if (!user) {
+      throw new UnauthorizedException("User not found");
+    }
+    const existingTeams = user.teams || [];
+    user.teams = existingTeams.filter(t => !(t.team === team.trim().toUpperCase() && t.squad === squad.trim().toUpperCase()));
+    return user.save();
+  }
+
+  async deleteUser(id: string, jwtPayload: JwtPayload) {
+    if (jwtPayload.role !== UserRole.ADMIN) {
+      throw new UnauthorizedException("Only admins can delete users");
+    }
+    // const user = await this.userRepository.findById(id);
+    // if(!user) {
+    //   throw new UnauthorizedException("User not found");
+    // }
+    return this.userRepository.findByIdAndDelete(id);
   }
 }
