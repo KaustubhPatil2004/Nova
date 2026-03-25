@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Page } from 'playwright';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 
 export interface FileUploadData {
   fileName: string;
@@ -16,12 +17,17 @@ export interface FileUploadPath {
 
 @Injectable()
 export class FileUploadService {
-  private readonly tempDir = './temp';
+  private tempDir = './temp';
 
   constructor() {
     // Ensure temp directory exists
-    if (!fs.existsSync(this.tempDir)) {
-      fs.mkdirSync(this.tempDir, { recursive: true });
+    try {
+      if (!fs.existsSync(this.tempDir)) {
+        fs.mkdirSync(this.tempDir, { recursive: true });
+      }
+    } catch (error) {
+      this.tempDir = os.tmpdir();
+      console.warn(`Failed to create temp directory using ${this.tempDir}, OS temp directory instead.`);
     }
   }
 
