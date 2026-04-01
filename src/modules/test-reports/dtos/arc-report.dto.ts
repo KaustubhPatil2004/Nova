@@ -3,6 +3,7 @@ import { Type } from "class-transformer";
 
 export class ReportingArcBody {
     @IsDate()
+    @Type(() => Date)
     test_date: Date;
 
     @IsString()
