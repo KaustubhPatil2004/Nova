@@ -12,6 +12,8 @@ import { AzurePipelineService } from 'src/common/test-executor/service/azure-pip
 import { MailService } from 'src/modules/mail/service/mail.service';
 import { TemplateDataDto } from 'src/modules/mail/dtos/template-data.dto';
 import { CronUpdateQueue } from 'src/modules/suite-scheduler/schema/cron-update-queue.schema';
+import { TestReportService } from 'src/modules/test-reports/service/test-report.service';
+import { ReportingArcBody } from 'src/modules/test-reports/dtos/arc-report.dto';
 
 @Injectable()
 export class TestSuiteService {
@@ -23,6 +25,7 @@ export class TestSuiteService {
     private readonly testCaseService: TestCaseService,
     private readonly azurePipelineService: AzurePipelineService,
     private readonly mailService: MailService,
+    private readonly testReportService: TestReportService,
   ) { }
 
   async createSuite(dto: CreateSuiteDto, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
@@ -199,7 +202,7 @@ export class TestSuiteService {
     if (suite.executionOrder === 'PARALLEL') {
       // Execute test cases in parallel
       const threshold = 8; // Max parallel executions
-      const executionTasks = testCaseResults.map(tc=> async () => {
+      const executionTasks = testCaseResults.map(tc => async () => {
         const testCaseForExecution = {
           testId: tc.testCaseId,
           testName: tc.testName,
@@ -224,7 +227,7 @@ export class TestSuiteService {
       }
       run.failedCount = testCaseResults.filter(r => r.status === 'FAILED').length;
       run.passedCount = testCaseResults.filter(r => r.status === 'PASSED').length;
-    } 
+    }
     else {
       // Execute test cases sequentially
       for (const tc of testCaseResults) {
@@ -270,7 +273,27 @@ export class TestSuiteService {
         reportUrl: `https://nova.healthrx.co.in/test-reports/${tc.testCaseId}?executionId=${tc.executionId}`,
       })),
     }
+    let company = 'BFHL';
+    if(suite.team?.toLocaleLowerCase().includes('vidal')||suite.squad?.toLocaleLowerCase().includes('vidal')){
+        company='Vidal';
+    }
+    const isSfdc = suite.team?.toLocaleLowerCase().includes('sfdc');
+    const reportingArcBody: ReportingArcBody = {
+      test_date: new Date(),
+      environment: "UAT",
+      team_name: isSfdc? "SFDC":suite.team||"",
+      squad_name: isSfdc?"SFDC-"+suite.name : suite.squad||"No_squad_found",
+      suite_name: suite.name,
+      total_tc: suite.testCases.length,
+      total_pass_tc: run.passedCount || 0,
+      total_failed_tc: run.failedCount || 0,
+      skipped_tc: suite.testCases.length - ((run.passedCount||0) + (run.failedCount||0)),
+      azure_link: `https://dev.azure.com/BFHL/eBH/_build/results?buildId=${run.buildId}`,
+      source: "web",
+      company: company
+    }
     await this.mailService.sendSuiteReport(mailData);
+    await this.testReportService.reportingArcFunc(reportingArcBody);
     return {
       runId,
       message: `Suite execution started with run ID: ${runId}`,

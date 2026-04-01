@@ -8,6 +8,7 @@ import { TestCaseModule } from '../test-case/test-case.module';
 import { CommonModule } from 'src/common/common.module';
 import { MailModule } from '../mail/mail.module';
 import { CronUpdateQueue, CronUpdateQueueModel } from '../suite-scheduler/schema/cron-update-queue.schema';
+import { TestReportModule } from '../test-reports/test-report.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { CronUpdateQueue, CronUpdateQueueModel } from '../suite-scheduler/schema
     TestCaseModule,
     CommonModule,
     MailModule, 
+    TestReportModule,
   ],
   controllers: [TestSuiteController],
   providers: [TestSuiteService],
