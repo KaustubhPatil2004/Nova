@@ -278,8 +278,9 @@ export class TestSuiteService {
         company='Vidal';
     }
     const isSfdc = suite.team?.toLocaleLowerCase().includes('sfdc');
+    const testDate = new Date(Date.now() + 6 * 60 * 60 * 1000);
     const reportingArcBody: ReportingArcBody = {
-      test_date: new Date(),
+      test_date: testDate,
       environment: "UAT",
       team_name: isSfdc? "SFDC":suite.team||"",
       squad_name: isSfdc?"SFDC-"+suite.name : suite.squad||"No_squad_found",
