@@ -302,6 +302,9 @@ export class BaseExecutor {
             delimiter: getParam('delimiter'),
             format: getParam('format'),
             days: getParam('days'),
+            hours: getParam('hours'),
+            minutes: getParam('minutes'),
+            seconds: getParam('seconds'),
             valueToAdd: getParam('valueToAdd'),
             fileName: getParam('fileName'),
             stringToConcat: getParam('stringToConcat'),
@@ -458,6 +461,16 @@ export class BaseExecutor {
                     const concatResult = JSFunctionUtils.concatStrings(params.stringToConcat, executionContext);
                     this.checkAndSetOutputVariable(isOutputParameter, params.variableName, concatResult, executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = concatResult;
+                    break;
+                case 'JSF_005': // Execute JSF to get time after adding hours, minutes and seconds
+                    const timeResult = JSFunctionUtils.getTimeAfterAddingHours(params.format, parseInt(params.hours || '0'), parseInt(params.minutes || '0'), parseInt(params.seconds || '0'));
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, timeResult, executionContext.actionId, executionContext.actionName);
+                    localVariables![params.variableName] = timeResult;
+                    break;
+                case 'JSF_006': // Generate UUID and store in variable
+                    const uuid = JSFunctionUtils.generateUUID();
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, uuid, executionContext.actionId, executionContext.actionName);
+                    localVariables![params.variableName] = uuid;
                     break;
                 case 'PAGE_001': // Click and Store New Page
                     const newPage = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.clickAndOpenPage.bind(this.actionUtils), this.contexts);
