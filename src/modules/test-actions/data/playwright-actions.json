@@ -5,7 +5,12 @@
     "actionId": "NAV_001",
     "description": "Navigate the browser to a specific URL.",
     "parameters": [
-      { "name": "url", "type": "string", "required": true, "description": "The web address to visit." }
+      {
+        "name": "url",
+        "type": "string",
+        "required": true,
+        "description": "The web address to visit."
+      }
     ],
     "playwrightMethod": "page.goto(url)"
   },
@@ -23,7 +28,12 @@
     "actionId": "MOU_001",
     "description": "Simulate a mouse click on the chosen element.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to click."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to click."
+      }
     ],
     "playwrightMethod": "page.click(<selector>)"
   },
@@ -33,7 +43,12 @@
     "actionId": "MOU_002",
     "description": "Perform a double-click on the chosen element.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to double-click."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to double-click."
+      }
     ],
     "playwrightMethod": "page.dblclick(<selector>)"
   },
@@ -43,7 +58,12 @@
     "actionId": "MOU_003",
     "description": "Move the mouse over the chosen element without clicking.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to hover over."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to hover over."
+      }
     ],
     "playwrightMethod": "page.hover(<selector>)"
   },
@@ -53,7 +73,12 @@
     "actionId": "MOU_004",
     "description": "Simulate a mouse click on the chosen element if it exists.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to click."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to click."
+      }
     ],
     "playwrightMethod": "page.click(<selector>)"
   },
@@ -63,9 +88,24 @@
     "actionId": "MOU_005",
     "description": "Simulate a mouse click on the chosen element and wait for the specified API response.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to click."},
-      {"name":"api","type":"string","required":true,"description":"The API endpoint to wait for after clicking the element."},
-      {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the api response in."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to click."
+      },
+      {
+        "name": "api",
+        "type": "string",
+        "required": true,
+        "description": "The API endpoint to wait for after clicking the element."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the api response in."
+      }
     ],
     "playwrightMethod": "page.click(<selector>)"
   },
@@ -75,8 +115,18 @@
     "actionId": "MOU_006",
     "description": "Scroll the page to the specified x and y coordinates.",
     "parameters": [
-      {"name":"x","type":"number","required":true,"description":"The x-coordinate to scroll to."},
-      {"name":"y","type":"number","required":true,"description":"The y-coordinate to scroll to."}
+      {
+        "name": "x",
+        "type": "number",
+        "required": true,
+        "description": "The x-coordinate to scroll to."
+      },
+      {
+        "name": "y",
+        "type": "number",
+        "required": true,
+        "description": "The y-coordinate to scroll to."
+      }
     ],
     "playwrightMethod": "page.click(<selector>)"
   },
@@ -86,8 +136,18 @@
     "actionId": "KEY_001",
     "description": "Press a specific keyboard key.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to click."},
-      { "name": "key", "type": "string", "required": true, "description": "The key to press, e.g., 'Enter' or 'ArrowDown'." }
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to click."
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "required": true,
+        "description": "The key to press, e.g., 'Enter' or 'ArrowDown'."
+      }
     ],
     "playwrightMethod": "page.keyboard.press(key)"
   },
@@ -97,8 +157,18 @@
     "actionId": "FOR_001",
     "description": "Fill a text input with the given value.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the input field to fill."},
-      { "name": "value", "type": "string", "required": true, "description": "The value to enter." }
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the input field to fill."
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "required": true,
+        "description": "The value to enter."
+      }
     ],
     "playwrightMethod": "page.fill(<selector>, value)"
   },
@@ -108,8 +178,18 @@
     "actionId": "FOR_002",
     "description": "Select an option from a dropdown menu.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the dropdown element."},
-      { "name": "value", "type": "string", "required": true, "description": "The value or label to select." }
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the dropdown element."
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "required": true,
+        "description": "The value or label to select."
+      }
     ],
     "playwrightMethod": "page.selectOption(<selector>, value)"
   },
@@ -119,7 +199,12 @@
     "actionId": "FOR_003",
     "description": "Check a checkbox element.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the checkbox element."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the checkbox element."
+      }
     ],
     "playwrightMethod": "page.check(<selector>)"
   },
@@ -129,7 +214,12 @@
     "actionId": "FOR_004",
     "description": "Uncheck a checkbox element if it is selected.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the checkbox element."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the checkbox element."
+      }
     ],
     "playwrightMethod": "page.uncheck(<selector>)"
   },
@@ -139,8 +229,18 @@
     "actionId": "FOR_005",
     "description": "Get the text content of an element.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to get text from."},
-      {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the text in."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to get text from."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the text in."
+      }
     ],
     "playwrightMethod": "page.locator(<selector>).innerText()"
   },
@@ -150,8 +250,18 @@
     "actionId": "FOR_007",
     "description": "Select an option from a Combobox/dropdown menu.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to get text from."},
-      {"name":"option","type":"string","required":true,"description":"The option to select from the combobox."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to get text from."
+      },
+      {
+        "name": "option",
+        "type": "string",
+        "required": true,
+        "description": "The option to select from the combobox."
+      }
     ],
     "playwrightMethod": "page.locator(<selector>).innerText()"
   },
@@ -161,9 +271,24 @@
     "actionId": "FOR_006",
     "description": "Upload a file to the specified input field.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to get text from."},
-      {"name":"fileName","type":"string","required":true,"description":"The name of the file to be uploaded from the predefined upload files."},
-      {"name":"timeout","type":"string","required":true,"description":"Maximum time to wait for the file to be uploaded.(Default is 5000 ms)"}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to get text from."
+      },
+      {
+        "name": "fileName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the file to be uploaded from the predefined upload files."
+      },
+      {
+        "name": "timeout",
+        "type": "string",
+        "required": true,
+        "description": "Maximum time to wait for the file to be uploaded.(Default is 5000 ms)"
+      }
     ],
     "playwrightMethod": "page.locator(<selector>).innerText()"
   },
@@ -173,7 +298,12 @@
     "actionId": "ASSERT_001",
     "description": "Check if the chosen element is visible on the page.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to verify."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to verify."
+      }
     ],
     "playwrightMethod": "expect(page.locator(<selector>)).toBeVisible()"
   },
@@ -183,8 +313,18 @@
     "actionId": "ASSERT_002",
     "description": "Assert that the chosen element contains specific text.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to verify."},
-      { "name": "text", "type": "string", "required": true, "description": "Expected text content." }
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to verify."
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "required": true,
+        "description": "Expected text content."
+      }
     ],
     "playwrightMethod": "expect(page.locator(<selector>)).toHaveText(text)"
   },
@@ -194,7 +334,12 @@
     "actionId": "ASSERT_003",
     "description": "Assert that the current page URL matches the expected value.",
     "parameters": [
-      { "name": "url", "type": "string", "required": true, "description": "Expected URL." }
+      {
+        "name": "url",
+        "type": "string",
+        "required": true,
+        "description": "Expected URL."
+      }
     ],
     "playwrightMethod": "expect(page).toHaveURL(url)"
   },
@@ -204,7 +349,12 @@
     "actionId": "ASSERT_004",
     "description": "Assert that the current page title matches the expected text.",
     "parameters": [
-      { "name": "title", "type": "string", "required": true, "description": "Expected page title." }
+      {
+        "name": "title",
+        "type": "string",
+        "required": true,
+        "description": "Expected page title."
+      }
     ],
     "playwrightMethod": "expect(page).toHaveTitle(title)"
   },
@@ -214,7 +364,12 @@
     "actionId": "ASSERT_005",
     "description": "Check if the chosen element is not visible on the page.",
     "parameters": [
-      { "name": "locator", "type": "string", "required": true, "description": "The selector of the element to verify." }
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to verify."
+      }
     ],
     "playwrightMethod": "expect(page.locator(<selector>)).toBeHidden()"
   },
@@ -224,8 +379,18 @@
     "actionId": "WAIT_001",
     "description": "Pause execution until the chosen element appears.",
     "parameters": [
-      {"name":"locator","type":"string","required":true,"description":"The selector of the element to wait for."},
-      { "name": "timeout", "type": "number", "required": false, "description": "Maximum wait time in milliseconds (optional)." }
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to wait for."
+      },
+      {
+        "name": "timeout",
+        "type": "number",
+        "required": false,
+        "description": "Maximum wait time in milliseconds (optional)."
+      }
     ],
     "playwrightMethod": "page.waitForSelector(<selector>, { timeout })"
   },
@@ -235,7 +400,12 @@
     "actionId": "WAIT_002",
     "description": "Pause the test for a specific time duration.",
     "parameters": [
-      { "name": "duration", "type": "number", "required": true, "description": "Time to wait in milliseconds." }
+      {
+        "name": "duration",
+        "type": "number",
+        "required": true,
+        "description": "Time to wait in milliseconds."
+      }
     ],
     "playwrightMethod": "page.waitForTimeout(duration)"
   },
@@ -245,7 +415,12 @@
     "actionId": "WAIT_003",
     "description": "Pause the test until api response is received.",
     "parameters": [
-      { "name": "api", "type": "string", "required": true, "description": "API endpoint to wait for." }
+      {
+        "name": "api",
+        "type": "string",
+        "required": true,
+        "description": "API endpoint to wait for."
+      }
     ],
     "playwrightMethod": "page.waitForResponse(urlOrPredicate, { timeout })"
   },
@@ -255,7 +430,12 @@
     "actionId": "WAIT_004",
     "description": "Pause the test until the page is fully loaded.",
     "parameters": [
-      { "name": "timeout", "type": "number", "required": false, "description": "Maximum wait time in milliseconds (optional)." }
+      {
+        "name": "timeout",
+        "type": "number",
+        "required": false,
+        "description": "Maximum wait time in milliseconds (optional)."
+      }
     ],
     "playwrightMethod": "page.waitForLoadState('load', { timeout })"
   },
@@ -265,7 +445,12 @@
     "actionId": "WAIT_005",
     "description": "Pause the test until the network is idle.",
     "parameters": [
-      { "name": "timeout", "type": "number", "required": false, "description": "Maximum wait time in milliseconds (optional)." }
+      {
+        "name": "timeout",
+        "type": "number",
+        "required": false,
+        "description": "Maximum wait time in milliseconds (optional)."
+      }
     ],
     "playwrightMethod": "page.waitForLoadState('networkidle', { timeout })"
   },
@@ -275,8 +460,18 @@
     "actionId": "WAIT_006",
     "description": "Pause the test until api response is received and store the response in a variable.",
     "parameters": [
-      { "name": "api", "type": "string", "required": true, "description": "API endpoint to wait for." },
-      {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the api response in."}
+      {
+        "name": "api",
+        "type": "string",
+        "required": true,
+        "description": "API endpoint to wait for."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the api response in."
+      }
     ],
     "playwrightMethod": "page.waitForResponse(urlOrPredicate, { timeout })"
   },
@@ -289,56 +484,168 @@
     "playwrightMethod": "page.screenshot({ path })"
   },
   {
-    "actionType":"API",
-    "action":"Send API Request and store Response (API Call)",
-    "actionId":"API_001",
-    "description":"Send an API request and store the response in a variable.",
-    "parameters":[
-      { "name": "apiName", "type": "string", "required": true, "description": "API name to send the request to." },
-      {"name":"variableName","type":"string","required":true,"description":"The name of the variable to store the api response in."}
+    "actionType": "API",
+    "action": "Send API Request and store Response (API Call)",
+    "actionId": "API_001",
+    "description": "Send an API request and store the response in a variable.",
+    "parameters": [
+      {
+        "name": "apiName",
+        "type": "string",
+        "required": true,
+        "description": "API name to send the request to."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the api response in."
+      }
+    ]
+  },
+  {
+    "actionType": "JsFunction",
+    "action": "Split string and store in variable by delimiter",
+    "actionId": "JSF_001",
+    "description": "Split a string using a specified delimiter and store the resulting array in a variable.",
+    "parameters": [
+      {
+        "name": "string",
+        "type": "string",
+        "required": true,
+        "description": "The string to be split."
+      },
+      {
+        "name": "delimiter",
+        "type": "string",
+        "required": true,
+        "description": "The delimiter to split the string by."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the resulting array."
+      }
+    ]
+  },
+  {
+    "actionType": "JsFunction",
+    "action": "Get Date in Format and Store in Variable",
+    "actionId": "JSF_002",
+    "description": "Get the current date in a specified format and store it in a variable.",
+    "parameters": [
+      {
+        "name": "format",
+        "type": "string",
+        "required": true,
+        "description": "The date format string."
+      },
+      {
+        "name": "days",
+        "type": "string",
+        "required": true,
+        "description": "The number of days to add or subtract."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the resulting date."
+      }
+    ]
+  },
+  {
+    "actionType": "JsFunction",
+    "action": "Add the given number and store in variable",
+    "actionId": "JSF_003",
+    "description": "Add two numbers and store the result in a variable.",
+    "parameters": [
+      {
+        "name": "value",
+        "type": "string",
+        "required": true,
+        "description": "The value to add."
+      },
+      {
+        "name": "valueToAdd",
+        "type": "string",
+        "required": true,
+        "description": "The value to add to the initial value."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the result."
+      }
+    ]
+  },
+  {
+    "actionType": "JsFunction",
+    "action": "Concat strings and store in variable",
+    "actionId": "JSF_004",
+    "description": "Concat two strings and store the result in a variable.",
+    "parameters": [
+      {
+        "name": "stringToConcat",
+        "type": "string",
+        "required": true,
+        "description": "The first string to concatenate."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the result."
+      }
+    ]
+  },
+  {
+    "actionType": "JsFunction",
+    "action": "Get Time in Format after adding hours/minutes/seconds and Store in Variable",
+    "actionId": "JSF_005",
+    "description": "Get the current IST time after adding specified hours, minutes and seconds in a given format and store it in a variable.",
+    "parameters": [
+      {
+        "name": "format",
+        "type": "string",
+        "required": true,
+        "description": "The time format string. Supported: 'HH:MM:SS AM/PM', 'HH:MM AM/PM', 'HH:MM:SS', 'HH:MM'."
+      },
+      {
+        "name": "hours",
+        "type": "string",
+        "required": true,
+        "description": "The number of hours to add."
+      },
+      {
+        "name": "minutes",
+        "type": "string",
+        "required": true,
+        "description": "The number of minutes to add."
+      },
+      {
+        "name": "seconds",
+        "type": "string",
+        "required": true,
+        "description": "The number of seconds to add."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the resulting time."
+      }
     ]
   },
   {
     "actionType":"JsFunction",
-    "action":"Split string and store in variable by delimiter",
-    "actionId":"JSF_001",
-    "description":"Split a string using a specified delimiter and store the resulting array in a variable.",
+    "action":"Generate UUID and Store in Variable",
+    "actionId":"JSF_006",
+    "description":"Generate a unique UUID (v4) and store it in a variable.",
     "parameters":[
-      { "name": "string", "type": "string", "required": true, "description": "The string to be split." },
-      { "name": "delimiter", "type": "string", "required": true, "description": "The delimiter to split the string by." },
-      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the resulting array." }
-    ]
-  },
-  {
-    "actionType":"JsFunction",
-    "action":"Get Date in Format and Store in Variable",
-    "actionId":"JSF_002",
-    "description":"Get the current date in a specified format and store it in a variable.",
-    "parameters":[
-      { "name": "format", "type": "string", "required": true, "description": "The date format string." },
-      { "name": "days", "type": "string", "required": true, "description": "The number of days to add or subtract." },
-      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the resulting date." }
-    ]
-  },
-  {
-    "actionType":"JsFunction",
-    "action":"Add the given number and store in variable",
-    "actionId":"JSF_003",
-    "description":"Add two numbers and store the result in a variable.",
-    "parameters":[
-      { "name": "value", "type": "string", "required": true, "description": "The value to add." },
-      { "name": "valueToAdd", "type": "string", "required": true, "description": "The value to add to the initial value." },
-      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the result." }
-    ]
-  },
-  {
-    "actionType":"JsFunction",
-    "action":"Concat strings and store in variable",
-    "actionId":"JSF_004",
-    "description":"Concat two strings and store the result in a variable.",
-    "parameters":[
-      { "name": "stringToConcat", "type": "string", "required": true, "description": "The first string to concatenate." },
-      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the result." }
+      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the generated UUID." }
     ]
   },
   {
@@ -347,8 +654,18 @@
     "actionId": "PAGE_001",
     "description": "Click an element that opens a new page/tab and store it with a name.",
     "parameters": [
-      {"name": "locator", "type": "string", "required": true, "description": "The selector of the element to click."},
-      {"name": "pageName", "type": "string", "required": true, "description": "Name to identify the new page."}
+      {
+        "name": "locator",
+        "type": "string",
+        "required": true,
+        "description": "The selector of the element to click."
+      },
+      {
+        "name": "pageName",
+        "type": "string",
+        "required": true,
+        "description": "Name to identify the new page."
+      }
     ],
     "playwrightMethod": "page.waitForEvent('popup')"
   },
@@ -358,7 +675,12 @@
     "actionId": "PAGE_002",
     "description": "Switch context to a previously stored page. Use 'DEFAULT' for main page.",
     "parameters": [
-      {"name": "pageName", "type": "string", "required": true, "description": "Name of the page to switch to (or 'DEFAULT' for main page)."}
+      {
+        "name": "pageName",
+        "type": "string",
+        "required": true,
+        "description": "Name of the page to switch to (or 'DEFAULT' for main page)."
+      }
     ],
     "playwrightMethod": "page.bringToFront()"
   },
@@ -368,7 +690,12 @@
     "actionId": "PAGE_003",
     "description": "Close the specified page and switch to the last opened page.",
     "parameters": [
-      {"name": "pageName", "type": "string", "required": true, "description": "Name of the page to close (or 'CURRENT' for current page)."}
+      {
+        "name": "pageName",
+        "type": "string",
+        "required": true,
+        "description": "Name of the page to close (or 'CURRENT' for current page)."
+      }
     ],
     "playwrightMethod": "page.close()"
   },
@@ -378,7 +705,12 @@
     "actionId": "PAGE_004",
     "description": "Store the current page name in a variable.",
     "parameters": [
-      {"name": "variableName", "type": "string", "required": true, "description": "Variable name to store the current page name."}
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "Variable name to store the current page name."
+      }
     ],
     "playwrightMethod": "N/A"
   }
