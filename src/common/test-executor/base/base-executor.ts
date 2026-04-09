@@ -112,6 +112,10 @@ export class BaseExecutor {
                     actionId: actionDetails.actionId,
                     actionName: action.actionName
                 };
+                 // 🔍 Debug log to verify globalProperties are loaded
+        console.log(`[DEBUG] testAction.squad: "${action?.squad}"`);
+        console.log(`[DEBUG] globalProperties loaded:`, executionContext.globalProperties);
+        
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
                 if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
                     webSocketClient.send(JSON.stringify({
@@ -252,21 +256,49 @@ export class BaseExecutor {
         const resolveParameterValue = (param: StepParameter): string => {
             const paramValue = param.value || "";
 
-            if (param.type.toUpperCase() !== "PARAMETER") {
+            if (param.type.toUpperCase() === 'CUSTOM') {
                 return paramValue;
             }
 
-            // Check if it's a local parameter first
-            // const isLocalParam = testCaseParameter?.find(p => p.name === paramValue && p.paramType === "local");
-            // if (isLocalParam && paramValue in (localVariables || {})) {
-            //     return localVariables![paramValue] || "";
-            // }
+            if (param.type.toUpperCase() === 'GLOBAL') {
+                const globalProps = executionContext.globalProperties || [];
+                const globalEntry = globalProps.find(gp => gp.globalProperty === paramValue);
+                const resolvedValue = globalEntry?.value ?? paramValue;
+                console.log(`[GLOBAL] Resolving key: "${paramValue}" → value: "${resolvedValue}"`);
+                return resolvedValue;
+            }
 
-            // // Check test case parameters, then action parameters, fallback to original value
-            // return testCaseParameter?.find(p => p.name === paramValue)?.value
-            //     || actionParameters?.find(p => p.name === paramValue)?.value
-            //     || paramValue;
-            return CommonUtils.getParameterValue(param, executionContext);
+            if (param.type.toUpperCase() === 'PARAMETER') {
+                const testCaseParam = executionContext.testCaseParameter?.find(
+                    (p: any) => p.name === paramValue
+                );
+                console.log(`[PARAMETER] Resolving key: "${paramValue}" → testCaseParam:`, testCaseParam);
+
+                if (!testCaseParam) return paramValue;
+
+                const testCaseParamValue = testCaseParam.value ?? "";
+
+                if (testCaseParam.type?.toUpperCase() === 'GLOBAL') {
+                    const globalProps = executionContext.globalProperties || [];
+                    const globalEntry = globalProps.find(gp => gp.globalProperty === testCaseParamValue);
+                    const resolvedValue = globalEntry?.value ?? testCaseParamValue;
+                    console.log(`[PARAMETER→GLOBAL] Resolving key: "${testCaseParamValue}" → value: "${resolvedValue}"`);
+                    return resolvedValue;
+                }
+
+                // ✅ Fallback: try to resolve from globalProperties by globalProperty name
+                const globalProps = executionContext.globalProperties || [];
+                const globalEntry = globalProps.find(gp => gp.globalProperty === testCaseParamValue);
+                if (globalEntry) {
+                    console.log(`[PARAMETER→GLOBAL fallback] Resolving key: "${testCaseParamValue}" → value: "${globalEntry.value}"`);
+                    return globalEntry.value ?? testCaseParamValue;
+                }
+
+                return testCaseParamValue;
+            }
+
+            // Fallback
+            return CommonUtils.getParameterValue(param, executionContext) ?? paramValue;
         };
 
         // Helper function to get parameter by name
