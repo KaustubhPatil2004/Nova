@@ -100,7 +100,13 @@ export class BaseExecutor {
                     executionId: this.testCase.executionId,
                     testCaseParameter: actionDetails.parameters?.map(parameter=>{
                         if(parameter.outputParameterActionId){
-                            const outputParamValue = this.outputVariables.find(varObj=> varObj.actionId === parameter.outputParameterActionId && varObj.variableName === parameter.value?.split("->")[1]);
+                            console.log(`[OUTPUT PARAM] Looking for actionId: "${parameter.outputParameterActionId}", variableName split: "${parameter.value?.split("->")[1]}", raw value: "${parameter.value}"`);
+                            console.log(`[OUTPUT PARAM] Available outputVariables:`, this.outputVariables);
+                            const outputParamValue = this.outputVariables.find(
+                                varObj=> varObj.actionId === parameter.outputParameterActionId 
+                                && varObj.variableName === parameter.value?.split("->")[1]
+                            );
+                            console.log(`[OUTPUT PARAM] Found:`, outputParamValue);
                             parameter.value = outputParamValue?.value || "";
                         }
                         return parameter;
@@ -275,6 +281,18 @@ export class BaseExecutor {
                 console.log(`[PARAMETER] Resolving key: "${paramValue}" → testCaseParam:`, testCaseParam);
 
                 if (!testCaseParam) return paramValue;
+
+                // ✅ Handle outputParameterActionId resolution
+                if (testCaseParam.outputParameterActionId) {
+                    const variableName = testCaseParam.value?.split("->")[1] || testCaseParam.name;
+                    console.log(`[PARAMETER→OUTPUT] Looking for actionId: "${testCaseParam.outputParameterActionId}", variableName: "${variableName}"`);
+                    const outputVar = this.outputVariables.find(
+                        varObj => varObj.actionId === testCaseParam.outputParameterActionId
+                            && varObj.variableName === variableName
+                    );
+                    console.log(`[PARAMETER→OUTPUT] Found outputVar:`, outputVar);
+                    if (outputVar?.value) return outputVar.value;
+                }
 
                 const testCaseParamValue = testCaseParam.value ?? "";
 
