@@ -102,12 +102,32 @@ export class BaseExecutor {
                         if(parameter.outputParameterActionId){
                             console.log(`[OUTPUT PARAM] Looking for actionId: "${parameter.outputParameterActionId}", variableName split: "${parameter.value?.split("->")[1]}", raw value: "${parameter.value}"`);
                             console.log(`[OUTPUT PARAM] Available outputVariables:`, this.outputVariables);
-                            const outputParamValue = this.outputVariables.find(
-                                varObj=> varObj.actionId === parameter.outputParameterActionId 
-                                && varObj.variableName === parameter.value?.split("->")[1]
+                            const variableNameFromValue = parameter.value?.split("->")[1]?.trim();
+
+                            // 1. Exact match
+                            let outputParamValue = this.outputVariables.find(
+                                varObj => varObj.actionId === parameter.outputParameterActionId
+                                    && varObj.variableName.trim() === variableNameFromValue
                             );
+                            // 2. Case-insensitive match
+                            if (!outputParamValue && variableNameFromValue) {
+                                outputParamValue = this.outputVariables.find(
+                                    varObj => varObj.actionId === parameter.outputParameterActionId
+                                        && varObj.variableName.trim().toLowerCase() === variableNameFromValue.toLowerCase()
+                                );
+                            }
+                            // 3. Match by parameter name directly
+                            if (!outputParamValue) {
+                                outputParamValue = this.outputVariables.find(
+                                    varObj => varObj.actionId === parameter.outputParameterActionId
+                                        && varObj.variableName.trim().toLowerCase() === parameter.name.trim().toLowerCase()
+                                );
+                            }
                             console.log(`[OUTPUT PARAM] Found:`, outputParamValue);
-                            parameter.value = outputParamValue?.value || "";
+                            // ✅ Only overwrite if found — don't erase original reference
+                            if (outputParamValue) {
+                                parameter.value = outputParamValue.value;
+                            }
                         }
                         return parameter;
                     }),
@@ -199,6 +219,7 @@ export class BaseExecutor {
         }
     }
 
+    // ...existing code...
     async runSingleStep(page: Page, step: PlaywrightStep, actionContext: string, actionId: string, testCaseParameters: TestActionParameter[], webSocketClient: WebSocket, localVariables: { [key: string]: string }, jwtPayload: JwtPayload): Promise<any> {
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
@@ -218,7 +239,6 @@ export class BaseExecutor {
                 this.testCase.testName
             );
         }
-        // const localVariables: { [key: string]: string } = {};
         const locators = await this.locatorService.findLocatorsByContext(actionContext || testAction?.context || "", jwtPayload);
         this.isDebugMode = true;
         const executionContext: ExecutionContext = {
@@ -232,13 +252,16 @@ export class BaseExecutor {
             globalProperties: testAction ? await this.globalPropertiesService.getDecryptedGlobalProperties(testAction.squad) : [],
             actionId: testAction?.id || "",
             actionName: testAction?.actionName || "",
+            outputVariables: this.outputVariables, // ✅ Pass outputVariables
         };
         try {
             const result = await this.interpreterService.interpret(step, executionContext, this, {} as PreviousStatementResult, webSocketClient);
             console.log(`Step execution result: `, result);
             return {
                 ...result,
-                updatedPage: executionContext.page,  // Return current active page
+                localVariables: executionContext.localVariables, // ✅ Return updated localVariables to frontend
+                outputVariables: this.outputVariables,           // ✅ Return updated outputVariables to frontend
+                updatedPage: executionContext.page,
                 currentPageName: this.currentPageName,
                 allPages: this.listPages(),
                 pageHistory: this.pageHistory,
@@ -247,6 +270,7 @@ export class BaseExecutor {
             throw error;
         }
     }
+// ...existing code...
 
     async executeStep(step: PlaywrightStep, executionContext: ExecutionContext): Promise<any> {
         const { page, locators, executionId, testCaseParameter, actionParameters, localVariables, actionContext } = executionContext;
@@ -280,39 +304,71 @@ export class BaseExecutor {
                 );
                 console.log(`[PARAMETER] Resolving key: "${paramValue}" → testCaseParam:`, testCaseParam);
 
-                if (!testCaseParam) return paramValue;
+                if (testCaseParam) {
+                    // ✅ Handle outputParameterActionId resolution
+                    if (testCaseParam.outputParameterActionId) {
+                        const rawVariableName = testCaseParam.value?.split("->")[1]?.trim() || testCaseParam.name;
 
-                // ✅ Handle outputParameterActionId resolution
-                if (testCaseParam.outputParameterActionId) {
-                    const variableName = testCaseParam.value?.split("->")[1] || testCaseParam.name;
-                    console.log(`[PARAMETER→OUTPUT] Looking for actionId: "${testCaseParam.outputParameterActionId}", variableName: "${variableName}"`);
-                    const outputVar = this.outputVariables.find(
-                        varObj => varObj.actionId === testCaseParam.outputParameterActionId
-                            && varObj.variableName === variableName
-                    );
-                    console.log(`[PARAMETER→OUTPUT] Found outputVar:`, outputVar);
-                    if (outputVar?.value) return outputVar.value;
-                }
+                        // 1. Exact match
+                        let outputVar = this.outputVariables.find(
+                            varObj => varObj.actionId === testCaseParam.outputParameterActionId
+                                && varObj.variableName.trim() === rawVariableName
+                        );
+                        // 2. Case-insensitive match
+                        if (!outputVar) {
+                            outputVar = this.outputVariables.find(
+                                varObj => varObj.actionId === testCaseParam.outputParameterActionId
+                                    && varObj.variableName.trim().toLowerCase() === rawVariableName.toLowerCase()
+                            );
+                        }
+                        // 3. Match by param name directly
+                        if (!outputVar) {
+                            outputVar = this.outputVariables.find(
+                                varObj => varObj.actionId === testCaseParam.outputParameterActionId
+                                    && varObj.variableName.trim().toLowerCase() === testCaseParam.name.trim().toLowerCase()
+                            );
+                        }
+                        console.log(`[PARAMETER→OUTPUT] Found outputVar:`, outputVar);
+                        // ✅ Use !== undefined to allow falsy values like "" or "0"
+                        if (outputVar !== undefined) return outputVar.value;
+                    }
 
-                const testCaseParamValue = testCaseParam.value ?? "";
+                    const testCaseParamValue = testCaseParam.value ?? "";
 
-                if (testCaseParam.type?.toUpperCase() === 'GLOBAL') {
+                    if (testCaseParam.type?.toUpperCase() === 'GLOBAL') {
+                        const globalProps = executionContext.globalProperties || [];
+                        const globalEntry = globalProps.find(gp => gp.globalProperty === testCaseParamValue);
+                        const resolvedValue = globalEntry?.value ?? testCaseParamValue;
+                        console.log(`[PARAMETER→GLOBAL] Resolving key: "${testCaseParamValue}" → value: "${resolvedValue}"`);
+                        return resolvedValue;
+                    }
+
+                    // ✅ Fallback: try to resolve from globalProperties by globalProperty name
                     const globalProps = executionContext.globalProperties || [];
                     const globalEntry = globalProps.find(gp => gp.globalProperty === testCaseParamValue);
-                    const resolvedValue = globalEntry?.value ?? testCaseParamValue;
-                    console.log(`[PARAMETER→GLOBAL] Resolving key: "${testCaseParamValue}" → value: "${resolvedValue}"`);
-                    return resolvedValue;
+                    if (globalEntry) {
+                        console.log(`[PARAMETER→GLOBAL fallback] Resolving key: "${testCaseParamValue}" → value: "${globalEntry.value}"`);
+                        return globalEntry.value ?? testCaseParamValue;
+                    }
+
+                    return testCaseParamValue;
                 }
 
-                // ✅ Fallback: try to resolve from globalProperties by globalProperty name
-                const globalProps = executionContext.globalProperties || [];
-                const globalEntry = globalProps.find(gp => gp.globalProperty === testCaseParamValue);
-                if (globalEntry) {
-                    console.log(`[PARAMETER→GLOBAL fallback] Resolving key: "${testCaseParamValue}" → value: "${globalEntry.value}"`);
-                    return globalEntry.value ?? testCaseParamValue;
+                // ✅ testCaseParam not found — check localVariables (variables set by previous steps)
+                const localVarKey = Object.keys(localVariables || {}).find(key => key.trim() === paramValue.trim());
+                if (localVarKey !== undefined && localVariables![localVarKey] !== "") {
+                    console.log(`[PARAMETER→LOCAL] Found in localVariables: "${paramValue}" → "${localVariables![localVarKey]}"`);
+                    return localVariables![localVarKey];
                 }
 
-                return testCaseParamValue;
+                // ✅ check outputVariables (cross-step variables)
+                const outputVar = this.outputVariables.find(varObj => varObj.variableName.trim() === paramValue.trim());
+                if (outputVar !== undefined) {
+                    console.log(`[PARAMETER→OUTPUT fallback] Found in outputVariables: "${paramValue}" → "${outputVar.value}"`);
+                    return outputVar.value;
+                }
+
+                return paramValue;
             }
 
             // Fallback
@@ -324,8 +380,9 @@ export class BaseExecutor {
             const param = step.parameters?.find(p => p.name === paramName);
             if (!param) return '';
 
-            return (paramName === 'locator' || paramName === 'variableName' || paramName === 'stringToConcat')
-                ? param.value || '' // Locator is always direct value
+            // ✅ Removed 'stringToConcat' from bypass list — needs variable resolution
+            return (paramName === 'locator' || paramName === 'variableName')
+                ? param.value || ''
                 : resolveParameterValue(param);
         };
 
@@ -508,6 +565,9 @@ export class BaseExecutor {
                     localVariables![params.variableName] = sumResult.toString();
                     break;
                 case 'JSF_004': // Concat strings and store in variable
+                    // ✅ Resolve {{$...}} placeholders before passing to concatStrings
+                    params.stringToConcat = await APIUtils.parseApiResponse(params.stringToConcat, executionContext);
+                    console.log(`[JSF_004] stringToConcat after resolve: "${params.stringToConcat}"`);
                     const concatResult = JSFunctionUtils.concatStrings(params.stringToConcat, executionContext);
                     this.checkAndSetOutputVariable(isOutputParameter, params.variableName, concatResult, executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = concatResult;
@@ -718,18 +778,16 @@ export class BaseExecutor {
     }
 
     private checkAndSetOutputVariable(isOutputParameter: boolean, variableName: string, value: string, actionId: string, actionName: string): boolean {
-        if (isOutputParameter) {
-            if (this.outputVariables.find(ov => ov.variableName === variableName && ov.actionId === actionId))
-                this.outputVariables = this.outputVariables.map(ov => {
-                    if (ov.variableName === variableName && ov.actionId === actionId)
-                        ov.value = value;
-                    return ov;
-                });
-            else
-                this.outputVariables.push({ variableName: variableName, value: value, actionId: actionId, actionName: actionName });
-            return true;
+        // ✅ Always store in outputVariables so variables persist across steps in debug mode
+        const trimmedName = variableName.trim();
+        const existingIndex = this.outputVariables.findIndex(ov => ov.variableName === trimmedName && ov.actionId === actionId);
+        if (existingIndex !== -1) {
+            // ✅ Mutate in place — don't replace the array reference
+            this.outputVariables[existingIndex].value = value;
+        } else {
+            this.outputVariables.push({ variableName: trimmedName, value: value, actionId: actionId, actionName: actionName });
         }
-        return false;
+        return isOutputParameter;
     }
 
 

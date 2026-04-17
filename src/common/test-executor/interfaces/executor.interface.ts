@@ -24,6 +24,7 @@ export interface ExecutionContext {
     globalProperties?: GlobalPropertiesResponseDto[];
     actionId: string;
     actionName: string;
+    outputVariables?: OutputVariables[]; // ✅ Add this
 }
 
 export interface InterpreterResult {
