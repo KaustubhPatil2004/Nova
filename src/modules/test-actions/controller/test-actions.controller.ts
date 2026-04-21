@@ -11,6 +11,27 @@ import { TestActionOperationDto } from "../dtos/test-action-operation.dto";
 @Controller("test-actions")
 export class TestActionsController {
     constructor(private readonly testActionsService: TestActionsService) { }
+    
+    @Get('export/:actionId')
+    @ApiOperation({
+        summary: 'Export test actions',
+        description: 'Exports specified test actions as JSON file'
+    })
+    @ApiBody({
+        description: 'Array of action IDs to export',
+        type: [String]
+    })
+    async exportAction(@Param('actionId') actionId: string, @Req() req: any) {
+        const jwtPayload = req.user as JwtPayload;
+        const actions = await this.testActionsService.exportAction(actionId, jwtPayload);
+        return {
+            success: true,
+            message: "Test actions exported successfully",
+            data: actions
+        };
+    }
+
+    
     @Get("playwright/commands")
     @ApiOperation({
         summary: 'Get Playwright commands',
@@ -60,7 +81,7 @@ export class TestActionsController {
         description: 'Test action saved successfully'
     })
     @ApiResponse({ status: 409, description: 'Test action already exists' })
-    async saveTestAction(@Body() testActionSaveDto: TestActionSaveDto, @Req() req:any) {
+    async saveTestAction(@Body() testActionSaveDto: TestActionSaveDto, @Req() req: any) {
         try {
             const jwtPayload = req.user as JwtPayload;
             const result = await this.testActionsService.saveTestAction(testActionSaveDto, jwtPayload);
@@ -152,7 +173,7 @@ export class TestActionsController {
             }
         }
     })
-    async getAllActions(@Req() req:any){
+    async getAllActions(@Req() req: any) {
         const jwtPayload = req.user as JwtPayload;
         const data = await this.testActionsService.getAllTestActions(jwtPayload);
         return {
@@ -184,7 +205,7 @@ export class TestActionsController {
         }
     })
     @ApiResponse({ status: 404, description: 'Test action not found' })
-    async getTestActionById(@Param("actionId") actionId: string, @Req() req:any) {
+    async getTestActionById(@Param("actionId") actionId: string, @Req() req: any) {
         const jwtPayload = req.user as JwtPayload;
         const action = await this.testActionsService.getTestActionById(actionId, jwtPayload);
         if (!action) {
@@ -222,7 +243,7 @@ export class TestActionsController {
             }
         }
     })
-    async getActionsSummary(@Body() body: { actionIds: string[] }, @Req() req:any) {
+    async getActionsSummary(@Body() body: { actionIds: string[] }, @Req() req: any) {
         const jwtPayload = req.user as JwtPayload;
         const actions = await this.testActionsService.getActionsSummary(body.actionIds, jwtPayload);
         return {
@@ -249,7 +270,7 @@ export class TestActionsController {
             }
         }
     })
-    async getAllActionsSummary(@Req() req:any) {
+    async getAllActionsSummary(@Req() req: any) {
         const jwtPayload = req.user as JwtPayload;
         const actions = await this.testActionsService.getActionsSummary(null, jwtPayload);
         return {

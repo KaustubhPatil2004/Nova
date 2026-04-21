@@ -9,6 +9,7 @@ import { TestExecutorModule } from "src/common/test-executor/test-executor.modul
 import { ContextModule } from "../context/context.module";
 import { TestExecutionLogService } from "../test-reports/service/test-execution-log.service";
 import { TestExecutionLog, TestExecutionLogSchema } from "../test-reports/schema/test-execution-log.schema";
+import { LocatorModule } from "../locators/locator.module";
 
 @Module({
     imports: [
@@ -18,7 +19,8 @@ import { TestExecutionLog, TestExecutionLogSchema } from "../test-reports/schema
             { name: TestExecutionLog.name, schema: TestExecutionLogSchema}
         ]),
         TestExecutorModule,
-        ContextModule
+        ContextModule,
+        LocatorModule
     ],
     controllers: [TestCaseController],
     providers: [TestCaseService, TestActionsService, TestExecutionLogService], 

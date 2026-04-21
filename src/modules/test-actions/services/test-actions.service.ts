@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { TestActionDocument, TestActionSchema } from "../schema/test-actions.schema";
 import { InjectModel } from "@nestjs/mongoose/dist/common/mongoose.decorators";
 import { Model } from "mongoose";
@@ -14,13 +14,16 @@ import { JwtPayload } from "src/auth/jwt-payload.interface";
 import { TestActionOperationDto } from "../dtos/test-action-operation.dto";
 import { PlaywrightStep } from "../schema/playwright-step.schema";
 import { AccessControlService } from "src/common/test-executor/service/access-control.service";
+import { LocatorService } from "src/modules/locators/services/locator.service";
+import { ExportDataDto } from "../dtos/export-data.dto";
 
 @Injectable()
 export class TestActionsService {
     constructor(
         @InjectModel(TestActionSchema.name) private testActionModel: Model<TestActionDocument>,
         private readonly contextService: ContextService,
-        private readonly accessControlService: AccessControlService
+        private readonly accessControlService: AccessControlService,
+        private readonly locatorService: LocatorService
     ) { }
 
     async getAllPlaywrightActions(): Promise<PlaywrightActionDto[]> {
@@ -291,4 +294,36 @@ export class TestActionsService {
         return action.steps;
     }
 
+    async exportAction(actionId: string, jwtPayload: JwtPayload) {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const action = await this.testActionModel.findOne({
+            _id: actionId,
+            ...teamFilter
+        });
+        if (!action) {
+            throw new NotFoundException(`Test action with id ${actionId} not found`);
+        }
+        const locators = await this.locatorService.findLocatorsByContext(action.context, jwtPayload);
+
+        const exportData: ExportDataDto[] = action.steps.map(step => {
+            const exportStep: ExportDataDto = {
+                stepOrder: step.stepOrder,
+                action: step.action || "",
+                actionId: step.actionId || "" 
+            };
+            const locatorInStep = step.parameters?.find(param => param.name === 'locator')
+            if (locatorInStep) {
+                const locatorDetails = locators?.locators.find(loc => loc.locatorName === locatorInStep.value);
+                if (locatorDetails) {
+                    exportStep.locator = {
+                        name: locatorDetails.locatorName,
+                        value: locatorDetails.locators.find(loc => loc.type === "xpath" || loc.type === "css")?.locator || ""
+                    };
+                }
+            }
+            return exportStep;
+        });
+
+        return exportData;
+    }
 }
