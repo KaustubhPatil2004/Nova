@@ -33,7 +33,12 @@ export class PlaywrightService {
         console.log('⚠️ Using Playwright Chromium (dev mode)');
       }
 
-      this.browser = await chromium.launch(launchOptions);
+      try{
+        this.browser = await chromium.launch(launchOptions);
+      }catch(error){
+        console.log("launchOptions Error:",error);
+        throw error;
+      }
     }
 
     // Create new isolated context for each session

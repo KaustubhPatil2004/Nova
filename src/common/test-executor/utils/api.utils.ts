@@ -9,7 +9,7 @@ export class APIUtils {
         const method = apiData.method;
         let headers: Record<string, string> = {};
 
-        if(url.includes("{{$") && url.includes("}}")) {
+        if (url.includes("{{$") && url.includes("}}")) {
             const splitValues = url.split("}}");
             let finalValue = "";
             for (const splitValue of splitValues) {
@@ -180,22 +180,86 @@ export class APIUtils {
     }
 
     static async parseApiResponse(value: string, executionContext: ExecutionContext): Promise<string> {
-        let finalValue: string = value;
-        if (value.includes("->")) {
-            const variableParts = value.split("->");
-            const apiResponseParameterName = variableParts[0];
-            const apiResponse = CommonUtils.getParameterValue({ name: apiResponseParameterName, value: apiResponseParameterName, type: "PARAMETER" }, executionContext);
-            if (apiResponse) {
-                let parsedResponse = JSON.parse(apiResponse);
-                for (let i = 1; i < variableParts.length; i++) {
-                    const part = variableParts[i].trim();
-                    if (parsedResponse.hasOwnProperty(part)) {
-                        finalValue = parsedResponse[part];
-                    }
-                    parsedResponse = parsedResponse[part];
-                }
+        if (!value) return value;
+
+        const cleanValue = value.replace(/^\{\{\$/, '').replace(/\}\}$/, '');
+        if (!cleanValue.includes("->")) return value;
+
+        const variableParts = cleanValue.split("->");
+        const apiResponseParameterName = variableParts[0].trim();
+
+        // ✅ Look in localVariables first
+        let apiResponse: string | undefined;
+        const localVarKey = Object.keys(executionContext.localVariables || {}).find(
+            key => key.trim().toLowerCase() === apiResponseParameterName.toLowerCase()
+        );
+        if (localVarKey) {
+            apiResponse = executionContext.localVariables[localVarKey];
+            console.log(`[parseApiResponse] Found "${apiResponseParameterName}" in localVariables`);
+        }
+
+        // ✅ Then look in outputVariables
+        if (!apiResponse) {
+            const outputVar = executionContext.outputVariables?.find(
+                ov => ov.variableName.trim().toLowerCase() === apiResponseParameterName.toLowerCase()
+            );
+            if (outputVar) {
+                apiResponse = outputVar.value;
+                console.log(`[parseApiResponse] Found "${apiResponseParameterName}" in outputVariables`);
             }
         }
-        return finalValue.toString();
+
+        // ✅ Fallback to CommonUtils
+        if (!apiResponse) {
+            apiResponse = CommonUtils.getParameterValue(
+                { name: apiResponseParameterName, value: apiResponseParameterName, type: "PARAMETER" },
+                executionContext
+            );
+        }
+
+        if (!apiResponse) {
+            console.log(`[parseApiResponse] Variable "${apiResponseParameterName}" not found in localVariables or outputVariables`);
+            return value;
+        }
+
+        try {
+            // ✅ Handle double-stringified JSON
+            let parsedResponse: any = apiResponse;
+            if (typeof parsedResponse === 'string') {
+                parsedResponse = JSON.parse(parsedResponse);
+            }
+            if (typeof parsedResponse === 'string') {
+                parsedResponse = JSON.parse(parsedResponse); // parse again if still string
+            }
+
+            console.log(`[parseApiResponse] Parsed response type: ${typeof parsedResponse}, isArray: ${Array.isArray(parsedResponse)}`);
+
+            for (let i = 1; i < variableParts.length; i++) {
+                const part = variableParts[i].trim();
+                const numericKey = Number(part);
+
+                if (!isNaN(numericKey) && Array.isArray(parsedResponse)) {
+                    // ✅ Handle array index
+                    parsedResponse = parsedResponse[numericKey];
+                    console.log(`[parseApiResponse] Array index [${numericKey}]:`, parsedResponse);
+                } else {
+                    parsedResponse = parsedResponse?.[part];
+                    console.log(`[parseApiResponse] Key "${part}":`, parsedResponse);
+                }
+
+                if (parsedResponse === undefined || parsedResponse === null) {
+                    console.log(`[parseApiResponse] Path "${part}" not found — available keys:`, 
+                        parsedResponse !== null ? Object.keys(parsedResponse || {}) : 'null');
+                    return value;
+                }
+            }
+
+            const resolvedValue = parsedResponse !== undefined ? String(parsedResponse) : value;
+            console.log(`[parseApiResponse] Resolved "${value}" → "${resolvedValue}"`);
+            return resolvedValue;
+        } catch (e) {
+            console.log(`[parseApiResponse] JSON.parse failed for "${apiResponseParameterName}":`, e.message);
+            return value;
+        }
     }
 }
