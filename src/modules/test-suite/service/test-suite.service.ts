@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { TestSuite, TestSuiteDocument } from '../schema/test-suite.schema';
@@ -293,8 +293,19 @@ export class TestSuiteService {
       source: "web",
       company: company
     }
-    await this.mailService.sendSuiteReport(mailData);
-    await this.testReportService.reportingArcFunc(reportingArcBody);
+    try{
+      await this.mailService.sendSuiteReport(mailData);
+    }catch(error){
+      console.log("Send Mail API failed :",error);
+      throw new HttpException('Failed Dependency: Send mail API failed', HttpStatus.FAILED_DEPENDENCY);
+    }
+
+    try{
+      await this.testReportService.reportingArcFunc(reportingArcBody);
+    }catch(error){
+      console.log("Reporting Arc API failed : ",error);
+      throw new HttpException('Failed Dependency: Reporting Arc API failed', HttpStatus.FAILED_DEPENDENCY); 
+    }
     return {
       runId,
       message: `Suite execution started with run ID: ${runId}`,
