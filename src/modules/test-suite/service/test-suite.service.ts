@@ -274,37 +274,42 @@ export class TestSuiteService {
       })),
     }
     let company = 'BFHL';
-    if(suite.team?.toLocaleLowerCase().includes('vidal')||suite.squad?.toLocaleLowerCase().includes('vidal')){
-        company='Vidal';
+    if (suite.team?.toLocaleLowerCase().includes('vidal') || suite.squad?.toLocaleLowerCase().includes('vidal')) {
+      company = 'Vidal';
     }
     const isSfdc = suite.team?.toLocaleLowerCase().includes('sfdc');
     const testDate = new Date(Date.now() + 6 * 60 * 60 * 1000);
     const reportingArcBody: ReportingArcBody = {
       test_date: testDate,
       environment: "UAT",
-      team_name: isSfdc? "SFDC":suite.team||"",
-      squad_name: isSfdc?"SFDC-"+suite.name : suite.squad||"No_squad_found",
+      team_name: isSfdc ? "SFDC" : suite.team || "",
+      squad_name: isSfdc ? "SFDC-" + suite.name : suite.squad || "No_squad_found",
       suite_name: suite.name,
       total_tc: suite.testCases.length,
       total_pass_tc: run.passedCount || 0,
       total_failed_tc: run.failedCount || 0,
-      skipped_tc: suite.testCases.length - ((run.passedCount||0) + (run.failedCount||0)),
+      skipped_tc: suite.testCases.length - ((run.passedCount || 0) + (run.failedCount || 0)),
       azure_link: `https://dev.azure.com/BFHL/eBH/_build/results?buildId=${run.buildId}`,
       source: "web",
       company: company
     }
-    try{
-      await this.mailService.sendSuiteReport(mailData);
-    }catch(error){
-      console.log("Send Mail API failed :",error);
+    try {
+      await this.retryOperation(
+        () => this.mailService.sendSuiteReport(mailData),
+        3,    // max 3 attempts
+        2000, // 2 seconds between retries
+        'SendSuiteReport'
+      );
+    } catch (error) {
+      console.log("Send Mail API failed after 3 attempts:", error);
       throw new HttpException('Failed Dependency: Send mail API failed', HttpStatus.FAILED_DEPENDENCY);
     }
 
-    try{
+    try {
       await this.testReportService.reportingArcFunc(reportingArcBody);
-    }catch(error){
-      console.log("Reporting Arc API failed : ",error);
-      throw new HttpException('Failed Dependency: Reporting Arc API failed', HttpStatus.FAILED_DEPENDENCY); 
+    } catch (error) {
+      console.log("Reporting Arc API failed : ", error);
+      throw new HttpException('Failed Dependency: Reporting Arc API failed', HttpStatus.FAILED_DEPENDENCY);
     }
     return {
       runId,
@@ -500,5 +505,27 @@ export class TestSuiteService {
         new: true,
       }
     );
+  }
+
+  private async retryOperation<T>(
+    operation: () => Promise<T>,
+    retries: number = 3,
+    delayMs: number = 10000,
+    operationName: string = 'Operation'
+  ): Promise<T> {
+    let lastError: any;
+    for (let attempt = 1; attempt <= retries; attempt++) {
+      try {
+        return await operation();
+      } catch (error) {
+        lastError = error;
+        console.log(`${operationName} failed on attempt ${attempt}/${retries}:`, error.message);
+        if (attempt === retries) break;
+        console.log(`Retrying in ${delayMs}ms...`);
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
+    }
+    // ✅ TypeScript now knows this function always returns T or throws
+    throw lastError;
   }
 }
