@@ -101,7 +101,7 @@ export class BaseExecutor {
                     testCaseParameter: actionDetails.parameters?.map(parameter=>{
                         if(parameter.outputParameterActionId){
                             console.log(`[OUTPUT PARAM] Looking for actionId: "${parameter.outputParameterActionId}", variableName split: "${parameter.value?.split("->")[1]}", raw value: "${parameter.value}"`);
-                            console.log(`[OUTPUT PARAM] Available outputVariables:`, this.outputVariables);
+                            // console.log(`[OUTPUT PARAM] Available outputVariables:`, this.outputVariables);
                             const variableNameFromValue = parameter.value?.split("->")[1]?.trim();
 
                             // 1. Exact match
@@ -123,7 +123,7 @@ export class BaseExecutor {
                                         && varObj.variableName.trim().toLowerCase() === parameter.name.trim().toLowerCase()
                                 );
                             }
-                            console.log(`[OUTPUT PARAM] Found:`, outputParamValue);
+                            // console.log(`[OUTPUT PARAM] Found:`, outputParamValue);
                             // ✅ Only overwrite if found — don't erase original reference
                             if (outputParamValue) {
                                 parameter.value = outputParamValue.value;
@@ -140,7 +140,7 @@ export class BaseExecutor {
                 };
                  // 🔍 Debug log to verify globalProperties are loaded
         console.log(`[DEBUG] testAction.squad: "${action?.squad}"`);
-        console.log(`[DEBUG] globalProperties loaded:`, executionContext.globalProperties);
+        // console.log(`[DEBUG] globalProperties loaded:`, executionContext.globalProperties);
         
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
                 if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
