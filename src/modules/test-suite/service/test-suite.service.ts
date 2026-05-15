@@ -297,7 +297,7 @@ export class TestSuiteService {
       await this.retryOperation(
         () => this.mailService.sendSuiteReport(mailData),
         3,    // max 3 attempts
-        2000, // 2 seconds between retries
+        10000, // 2 seconds between retries
         'SendSuiteReport'
       );
     } catch (error) {
