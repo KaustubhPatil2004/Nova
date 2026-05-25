@@ -24,7 +24,7 @@ pool:
 variables:
   - group: 'automation-nova' 
   - name: PLAYWRIGHT_VERSION
-    value: '1.49.0'
+    value: '1.56.1'
   - name: NODE_VERSION
     value: '22.x'
   - name: BACKEND_PORT
