@@ -29,7 +29,7 @@ pool:
 variables:
   - group: 'automation-nova'  # Variable group containing MONGO_URI, JWT_SECRET, PIPELINE_USER_EMAIL, PIPELINE_USER_PASSWORD
   - name: PLAYWRIGHT_VERSION
-    value: '1.49.0'
+    value: '1.56.1'
   - name: NODE_VERSION
     value: '22.x'
   - name: BACKEND_PORT
@@ -53,8 +53,39 @@ jobs:
         displayName: 'Install npm dependencies'
 
       - script: |
+          echo "========================================"
+          echo "Installing Playwright browsers..."
+          echo "========================================"
+
+          # ✅ Remove broken apt repos causing apt-get update failure
+          sudo rm -f /etc/apt/sources.list.d/helm-stable-debian.list
+          sudo rm -f /etc/apt/sources.list.d/yarn.list
+
+          # ✅ Fresh apt update after removing broken repos
+          sudo apt-get update
+
+          # ✅ Install Chromium dependencies manually
+          sudo apt-get install -y \
+            libnss3 \
+            libnspr4 \
+            libatk1.0-0 \
+            libatk-bridge2.0-0 \
+            libcups2 \
+            libdrm2 \
+            libxkbcommon0 \
+            libxcomposite1 \
+            libxdamage1 \
+            libxfixes3 \
+            libxrandr2 \
+            libgbm1 \
+            libasound2 \
+            libpango-1.0-0 \
+            libcairo2
+
+          # ✅ Install Playwright chromium browser only
           npx playwright install chromium
-          npx playwright install-deps chromium
+
+          echo "✅ Playwright installation completed"
         displayName: 'Install Playwright browsers'
 
       # Start backend in background with secrets as env variables
