@@ -11,7 +11,7 @@ loadEnv();
       useFactory: () => {
         const uri = process.env.MONGO_URI;
         if (!uri || (!uri.startsWith('mongodb://') && !uri.startsWith('mongodb+srv://'))) {
-          throw new Error(`Invalid MONGO_URI: "${uri}"`);
+          throw new Error("Invalid MONGO_URI...");
         }
         return { uri };
       },
