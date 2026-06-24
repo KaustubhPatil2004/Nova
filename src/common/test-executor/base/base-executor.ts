@@ -36,15 +36,15 @@ import { JwtPayload } from "src/auth/jwt-payload.interface";
 @Injectable()
 export class BaseExecutor {
 
-    private browsers: Browser;
-    private contexts: BrowserContext;
+    private browsers!: Browser;
+    private contexts!: BrowserContext;
     private pages: Map<string, Page> = new Map();
     private pageHistory: string[] = [];
     private currentPageName: string = 'DEFAULT';
-    private actionUtils: ActionUtils;
-    private assertionUtils: AssertionUtils;
-    private waitUtils: WaitUtils;
-    private screenshotUtils: ScreenshotUtils;
+    private actionUtils!: ActionUtils;
+    private assertionUtils!: AssertionUtils;
+    private waitUtils!: WaitUtils;
+    private screenshotUtils!: ScreenshotUtils;
     private isDebugMode: boolean = false;
     private outputVariables: OutputVariables[] = [];
 
@@ -98,8 +98,8 @@ export class BaseExecutor {
                     page: page,
                     locators: locators,
                     executionId: this.testCase.executionId,
-                    testCaseParameter: actionDetails.parameters?.map(parameter=>{
-                        if(parameter.outputParameterActionId){
+                    testCaseParameter: actionDetails.parameters?.map(parameter => {
+                        if (parameter.outputParameterActionId) {
                             console.log(`[OUTPUT PARAM] Looking for actionId: "${parameter.outputParameterActionId}", variableName split: "${parameter.value?.split("->")[1]}", raw value: "${parameter.value}"`);
                             // console.log(`[OUTPUT PARAM] Available outputVariables:`, this.outputVariables);
                             const variableNameFromValue = parameter.value?.split("->")[1]?.trim();
@@ -138,18 +138,18 @@ export class BaseExecutor {
                     actionId: actionDetails.actionId,
                     actionName: action.actionName
                 };
-                 // 🔍 Debug log to verify globalProperties are loaded
-        console.log(`[DEBUG] testAction.squad: "${action?.squad}"`);
-        // console.log(`[DEBUG] globalProperties loaded:`, executionContext.globalProperties);
-        
+                // 🔍 Debug log to verify globalProperties are loaded
+                console.log(`[DEBUG] testAction.squad: "${action?.squad}"`);
+                // console.log(`[DEBUG] globalProperties loaded:`, executionContext.globalProperties);
+
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
-                if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
+                if (webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
                     webSocketClient.send(JSON.stringify({
                         type: 'actionExecutionStarted',
                         message: `Starting execution of action (${currentAction})`,
                         actionId: currentAction,
                         success: true
-                    }) );
+                    }));
                 }
                 for (const step of action.steps) {
                     try {
@@ -166,7 +166,7 @@ export class BaseExecutor {
                                 }
                             }
                         }
-                    } catch (stepError) {
+                    } catch (stepError: any) {
                         return {
                             status: 'FAILED',
                             errorDetails: {
@@ -184,15 +184,15 @@ export class BaseExecutor {
                         type: 'actionExecuted',
                         message: `Action (${currentAction}) executed successfully`,
                         actionId: currentAction,
-                        outputVariables:this.outputVariables,
-                        localVariables:localVariables,
+                        outputVariables: this.outputVariables,
+                        localVariables: localVariables,
                         success: true
                     }));
                 }
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error(`Error during test case execution:`, error);
-            if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN){
+            if (webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
                 webSocketClient.send(JSON.stringify({
                     type: 'testCaseExecuted',
                     message: `Test case (${this.testCase.testId || "Unnamed Test Case"}) execution failed`,
@@ -270,7 +270,7 @@ export class BaseExecutor {
             throw error;
         }
     }
-// ...existing code...
+    // ...existing code...
 
     async executeStep(step: PlaywrightStep, executionContext: ExecutionContext): Promise<any> {
         const { page, locators, executionId, testCaseParameter, actionParameters, localVariables, actionContext } = executionContext;
@@ -349,6 +349,24 @@ export class BaseExecutor {
                     if (globalEntry) {
                         console.log(`[PARAMETER→GLOBAL fallback] Resolving key: "${testCaseParamValue}" → value: "${globalEntry.value}"`);
                         return globalEntry.value ?? testCaseParamValue;
+                    }
+
+                    // ✅ NEW: If testCaseParamValue is empty, check outputVariables by param name
+                    if (!testCaseParamValue) {
+                        const outputVarByName = this.outputVariables.find(
+                            varObj => varObj.variableName.trim().toLowerCase() === paramValue.trim().toLowerCase()
+                        );
+                        if (outputVarByName !== undefined) {
+                            console.log(`[PARAMETER→OUTPUT by name] Found: "${paramValue}" → "${outputVarByName.value}"`);
+                            return outputVarByName.value;
+                        }
+                        const localVarKey = Object.keys(localVariables || {}).find(
+                            key => key.trim().toLowerCase() === paramValue.trim().toLowerCase()
+                        );
+                        if (localVarKey !== undefined) {
+                            console.log(`[PARAMETER→LOCAL by name] Found: "${paramValue}" → "${localVariables![localVarKey]}"`);
+                            return localVariables![localVarKey];
+                        }
                     }
 
                     return testCaseParamValue;
@@ -435,10 +453,10 @@ export class BaseExecutor {
                     await page.goto(params.url);
                     break;
                 case 'NAV_002': // Reload Page
-                    try{
+                    try {
                         await page.reload({ waitUntil: 'load' });
                         await page.waitForLoadState('networkidle', { timeout: 30000 });
-                    }catch(e){
+                    } catch (e) {
                         console.log('Page reload timeout or page already loaded');
                     }
                     break;
@@ -609,7 +627,7 @@ export class BaseExecutor {
                 default:
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action || step.statementType || "NOT FOUND", this.testCase.testName);
             }
-        } catch (error) {
+        } catch (error: any) {
             // console.error(`Error executing step "${step.action}":`, error);
             // error.screenshotBase64 = await this.screenshotUtils.getScreenshotAsBase64(page, executionId, stepNumber, false);
             let screenshotBase64: string | undefined = undefined;
