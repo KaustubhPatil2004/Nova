@@ -1,0 +1,2408 @@
+openapi: 3.0.0
+info:
+  title: automation-nova-be
+  description: Swagger for automation-nova-be
+  version: "1.0"
+  contact: {}
+tags:
+  - name: health
+    description: Health check endpoints
+  - name: user
+    description: User management and authentication
+  - name: context
+    description: Context/scope management for test actions
+  - name: locators
+    description: UI element locators management
+  - name: test-api
+    description: API definitions used in test actions
+  - name: global-properties
+    description: Global properties / resources management
+  - name: test-actions
+    description: Test action management
+  - name: test-cases
+    description: Test case management and execution
+  - name: test-suites
+    description: Test suite management, execution and scheduling
+  - name: test-reports
+    description: Test execution reports and history
+  - name: ise
+    description: Interactive Session Editor - browser automation sessions
+  - name: files
+    description: File storage (upload/download) backed by GridFS
+servers:
+  - url: https://dev-api.healthrx.co.in/automation-nova-be
+security:
+  - bearerAuth: []
+paths:
+  /health-check:
+    get:
+      operationId: HealthcheckController_check
+      summary: Health check endpoint
+      description: Returns application health status. Use this endpoint to verify the service is running.
+      tags:
+        - health
+      security: []
+      responses:
+        "200":
+          description: Application is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /health:
+    get:
+      operationId: HealthcheckController_checkHealth
+      summary: Alternative health check
+      description: Returns application health status. Alternative endpoint for health monitoring.
+      tags:
+        - health
+      security: []
+      responses:
+        "200":
+          description: Application is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /user:
+    post:
+      operationId: UsersController_create
+      summary: Create a new user
+      description: Creates a new user in the system
+      tags:
+        - user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserDto"
+      responses:
+        "201":
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  userId:
+                    type: string
+        "400":
+          description: Invalid input data
+        "409":
+          description: "Conflict: user already exists"
+        "424":
+          description: User creation failed
+  /user/login:
+    post:
+      operationId: UsersController_login
+      summary: User login
+      description: Authenticates a user with email and password and returns a JWT token
+      tags:
+        - user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginDto"
+      responses:
+        "201":
+          description: User authenticated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+  /user/validate-token:
+    get:
+      operationId: UsersController_validateToken
+      summary: Validate JWT token
+      description: Validates the provided JWT token
+      tags:
+        - user
+      security: []
+      parameters:
+        - name: token
+          in: query
+          required: true
+          description: JWT token to validate
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Token validation result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isValid:
+                    type: boolean
+                  message:
+                    type: string
+  /user/summary:
+    get:
+      operationId: UsersController_getUserSummary
+      summary: Get user summary
+      description: Retrieves a summary of users by team and squad
+      tags:
+        - user
+      responses:
+        "200":
+          description: User summary retrieved successfully
+  /user/{id}/add-teamsquad:
+    post:
+      operationId: UsersController_addAssignment
+      summary: Add team and squad to user
+      description: Adds a new team and squad to a user
+      tags:
+        - user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: User ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamSquadDto"
+      responses:
+        "201":
+          description: Team and squad added successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+  /user/{id}/remove-teamsquad:
+    post:
+      operationId: UsersController_removeAssignment
+      summary: Remove team and squad from user
+      description: Removes a team and squad from a user
+      tags:
+        - user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: User ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamSquadDto"
+      responses:
+        "201":
+          description: Team and squad removed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+  /user/{id}:
+    delete:
+      operationId: UsersController_deleteUser
+      summary: Delete a user
+      description: Deletes a user by ID
+      tags:
+        - user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: User ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+  /context:
+    post:
+      operationId: ContextController_createContext
+      summary: Create a new context
+      description: Creates a new context/scope for test actions
+      tags:
+        - context
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateContextDto"
+      responses:
+        "201":
+          description: Context created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "400":
+          description: Invalid context name
+        "409":
+          description: Context already exists
+    get:
+      operationId: ContextController_getAllContexts
+      summary: Get all contexts
+      description: Retrieves all available contexts
+      tags:
+        - context
+      responses:
+        "200":
+          description: Contexts retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  message:
+                    type: string
+                  count:
+                    type: number
+  /locator:
+    get:
+      operationId: LocatorController_getLocatorsByContext
+      summary: Get locators by context
+      description: Retrieves all locators for a specific context
+      tags:
+        - locators
+      parameters:
+        - name: context
+          in: query
+          required: true
+          description: Context name to filter locators
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Locators retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+    put:
+      operationId: LocatorController_updateLocatorsByContext
+      summary: Update locators by context
+      description: Updates locators for a specific context
+      tags:
+        - locators
+      parameters:
+        - name: context
+          in: query
+          required: true
+          description: Context name
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LocatorDetails"
+      responses:
+        "200":
+          description: Locators updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+    post:
+      operationId: LocatorController_addNewLocator
+      summary: Add new locator to the context
+      description: Adds a new locator to the specified context
+      tags:
+        - locators
+      parameters:
+        - name: context
+          in: query
+          required: true
+          description: Context name
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LocatorDetails"
+      responses:
+        "201":
+          description: Locator added successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "400":
+          description: Locator with the same name already exists in the context
+    delete:
+      operationId: LocatorController_deleteLocatorsByContext
+      summary: Delete locators by context and name
+      description: Deletes a locator from a specific context by name
+      tags:
+        - locators
+      parameters:
+        - name: context
+          in: query
+          required: true
+          description: Context name
+          schema:
+            type: string
+        - name: locatorName
+          in: query
+          required: true
+          description: Name of the locator to delete
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Locators deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+  /test-api:
+    post:
+      operationId: ApiController_addApi
+      summary: Add a new API definition
+      description: Saves a new API definition for use in test actions
+      tags:
+        - test-api
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveApiDto"
+      responses:
+        "201":
+          description: API saved successfully
+        "409":
+          description: API already exists
+    get:
+      operationId: ApiController_getApisByContext
+      summary: Get APIs by context
+      description: Retrieves all API definitions for a specific context
+      tags:
+        - test-api
+      parameters:
+        - name: context
+          in: query
+          required: true
+          description: Context name to filter APIs
+          schema:
+            type: string
+      responses:
+        "200":
+          description: APIs retrieved successfully
+        "404":
+          description: No APIs found for the given context
+    put:
+      operationId: ApiController_updateApi
+      summary: Update an API definition
+      description: Updates an existing API definition
+      tags:
+        - test-api
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveApiDto"
+      responses:
+        "200":
+          description: API updated successfully
+    delete:
+      operationId: ApiController_deleteApi
+      summary: Delete an API definition
+      description: Deletes an existing API definition
+      tags:
+        - test-api
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveApiDto"
+      responses:
+        "200":
+          description: API deleted successfully
+  /resources/global-properties/save:
+    post:
+      operationId: GlobalPropertiesController_saveGlobalProperty
+      summary: Save a global property
+      description: Creates a new global property for the current team/squad
+      tags:
+        - global-properties
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveGlobalPropertyDto"
+      responses:
+        "201":
+          description: Global property saved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalPropertyResponse"
+        "401":
+          description: Unauthorized
+  /resources/global-properties:
+    get:
+      operationId: GlobalPropertiesController_getGlobalProperties
+      summary: Get global properties
+      description: Retrieves all global properties for the current team/squad
+      tags:
+        - global-properties
+      responses:
+        "200":
+          description: Global properties retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "401":
+          description: Unauthorized
+  /resources/global-properties/edit:
+    put:
+      operationId: GlobalPropertiesController_editGlobalProperty
+      summary: Edit a global property
+      description: Updates an existing global property
+      tags:
+        - global-properties
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveGlobalPropertyDto"
+      responses:
+        "200":
+          description: Global property updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalPropertyResponse"
+        "401":
+          description: Unauthorized
+  /test-actions/export/{actionId}:
+    get:
+      operationId: TestActionsController_exportAction
+      summary: Export test actions
+      description: Exports the specified test action (including nested actions) as JSON
+      tags:
+        - test-actions
+      parameters:
+        - name: actionId
+          in: path
+          required: true
+          description: Test action ID to export
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Test actions exported successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+  /test-actions/playwright/commands:
+    get:
+      operationId: TestActionsController_getPlaywrightActions
+      summary: Get Playwright commands
+      description: Retrieves all available Playwright action commands (click, type, navigate, etc.)
+      tags:
+        - test-actions
+      responses:
+        "200":
+          description: Successfully retrieved Playwright commands
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /test-actions/playwright/conditions:
+    get:
+      operationId: TestActionsController_getPlaywrightConditions
+      summary: Get Playwright conditions
+      description: Retrieves all available Playwright conditions for assertions (isVisible, hasText, etc.)
+      tags:
+        - test-actions
+      responses:
+        "200":
+          description: Successfully retrieved Playwright conditions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /test-actions/save:
+    post:
+      operationId: TestActionsController_saveTestAction
+      summary: Save test action
+      description: Saves a test action with its steps to the database
+      tags:
+        - test-actions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestActionSaveDto"
+      responses:
+        "201":
+          description: Test action saved successfully
+        "409":
+          description: Test action already exists
+  /test-actions/create:
+    post:
+      operationId: TestActionsController_createTestAction
+      summary: Create test action
+      description: Creates a new test action with specified name, context, and description
+      tags:
+        - test-actions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestActionCreateDto"
+      responses:
+        "201":
+          description: Test action created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "404":
+          description: Context not found
+        "409":
+          description: Test action already exists
+  /test-actions/update/{actionId}:
+    post:
+      operationId: TestActionsController_updateTestAction
+      summary: Update test action
+      description: Updates an existing test action
+      tags:
+        - test-actions
+      parameters:
+        - name: actionId
+          in: path
+          required: true
+          description: Test action ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestActionUpdateDto"
+      responses:
+        "201":
+          description: Test action updated successfully
+        "404":
+          description: Test action not found
+        "409":
+          description: Update conflict
+  /test-actions/all:
+    get:
+      operationId: TestActionsController_getAllActions
+      summary: Get all test actions
+      description: Retrieves all test actions from the database
+      tags:
+        - test-actions
+      responses:
+        "200":
+          description: Successfully retrieved all test actions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+  /test-actions/{actionId}:
+    get:
+      operationId: TestActionsController_getTestActionById
+      summary: Get test action by ID
+      description: Retrieves a specific test action by its ID
+      tags:
+        - test-actions
+      parameters:
+        - name: actionId
+          in: path
+          required: true
+          description: Test action ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successfully retrieved test action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "404":
+          description: Test action not found
+  /test-actions/summary:
+    post:
+      operationId: TestActionsController_getActionsSummary
+      summary: Get actions summary
+      description: Retrieves summary information for specific test actions by their IDs
+      tags:
+        - test-actions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionIdsRequest"
+      responses:
+        "200":
+          description: Successfully retrieved actions summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+  /test-actions/summary/all:
+    post:
+      operationId: TestActionsController_getAllActionsSummary
+      summary: Get all actions summary
+      description: Retrieves summary information for all test actions
+      tags:
+        - test-actions
+      responses:
+        "200":
+          description: Successfully retrieved all actions summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+  /test-actions/clone:
+    post:
+      operationId: TestActionsController_cloneTestAction
+      summary: Clone test action
+      description: Clones an existing test action using action ID
+      tags:
+        - test-actions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestActionOperationDto"
+      responses:
+        "201":
+          description: Test action cloned successfully
+        "404":
+          description: Source action not found
+        "409":
+          description: Action name already exists
+  /test-actions/delete:
+    post:
+      operationId: TestActionsController_deleteTestAction
+      summary: Delete test action
+      description: Deletes a test action using ID
+      tags:
+        - test-actions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestActionOperationDto"
+      responses:
+        "201":
+          description: Test action deleted successfully
+        "404":
+          description: Test action not found
+  /test-cases/all:
+    get:
+      operationId: TestCaseController_getAllTestCases
+      summary: Get all test cases
+      description: Retrieves all test cases from the database
+      tags:
+        - test-cases
+      responses:
+        "200":
+          description: Successfully retrieved all test cases
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /test-cases/summary:
+    get:
+      operationId: TestCaseController_getTestCaseSummary
+      summary: Get test case summary
+      description: Retrieves a summary of test cases including counts by status
+      tags:
+        - test-cases
+      responses:
+        "200":
+          description: Successfully retrieved test case summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalTestCases:
+                    type: number
+                  inProgressTestCases:
+                    type: number
+                  passedTestCases:
+                    type: number
+                  failedTestCases:
+                    type: number
+  /test-cases/status/{testCaseId}:
+    get:
+      operationId: TestCaseController_getTestCaseStatus
+      summary: Get test case status
+      description: Retrieves the current status of a specific test case
+      tags:
+        - test-cases
+      parameters:
+        - name: testCaseId
+          in: path
+          required: true
+          description: ID of the test case to retrieve status for
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successfully retrieved test case status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  testCaseId:
+                    type: string
+                  status:
+                    type: string
+        "404":
+          description: Test case not found
+  /test-cases/create:
+    post:
+      operationId: TestCaseController_createTestCase
+      summary: Create a new test case
+      description: Creates a new test case with specified actions
+      tags:
+        - test-cases
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTestCaseDto"
+      responses:
+        "201":
+          description: Test case created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "409":
+          description: Test case already exists
+  /test-cases/executed:
+    get:
+      operationId: TestCaseController_getExecutedTestCases
+      summary: Get executed test cases
+      description: Retrieves all test cases that have been executed
+      tags:
+        - test-cases
+      responses:
+        "200":
+          description: Successfully retrieved executed test cases
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /test-cases/{testId}:
+    get:
+      operationId: TestCaseController_getTestCaseById
+      summary: Get test case by ID
+      description: Retrieves a specific test case by its ID
+      tags:
+        - test-cases
+      parameters:
+        - name: testId
+          in: path
+          required: true
+          description: Test case ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successfully retrieved test case
+        "404":
+          description: Test case not found
+    put:
+      operationId: TestCaseController_updateTestCase
+      summary: Update test case
+      description: Updates an existing test case
+      tags:
+        - test-cases
+      parameters:
+        - name: testId
+          in: path
+          required: true
+          description: Test case ID to update
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTestCaseDto"
+      responses:
+        "200":
+          description: Test case updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "404":
+          description: Test case not found
+  /test-cases/{testId}/execute:
+    post:
+      operationId: TestCaseController_executeTestCase
+      summary: Execute test case
+      description: Executes a test case with Playwright automation. Supports headless mode and custom timeout.
+      tags:
+        - test-cases
+      parameters:
+        - name: testId
+          in: path
+          required: true
+          description: Test case ID to execute
+          schema:
+            type: string
+      requestBody:
+        required: false
+        description: Optional execution configuration
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecuteTestCaseOptions"
+      responses:
+        "200":
+          description: Test execution started successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+        "400":
+          description: Test case cannot be executed (inactive, editing, or in progress)
+        "404":
+          description: Test case not found
+  /test-cases/{testId}/abort:
+    post:
+      operationId: TestCaseController_abortTestCaseExecution
+      summary: Abort test case execution
+      description: Aborts an ongoing test case execution
+      tags:
+        - test-cases
+      parameters:
+        - name: testId
+          in: path
+          required: true
+          description: Test case ID to abort
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Test execution aborted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+        "404":
+          description: Test case not found
+  /test-cases/{testId}/actions/steps:
+    get:
+      operationId: TestCaseController_getTestCaseActionsSteps
+      summary: Get test case action steps
+      description: Retrieves detailed action steps for a test case
+      tags:
+        - test-cases
+      parameters:
+        - name: testId
+          in: path
+          required: true
+          description: Test case ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successfully retrieved action steps
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /test-cases/check-usage/{actionId}:
+    post:
+      operationId: TestCaseController_checkActionUsage
+      summary: Check action usage
+      description: Checks if a test action is being used in test cases
+      tags:
+        - test-cases
+      parameters:
+        - name: actionId
+          in: path
+          required: true
+          description: Test action ID
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Usage check completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+  /test-cases/clone:
+    post:
+      operationId: TestCaseController_cloneTestCase
+      summary: Clone test case
+      description: Creates a copy of an existing test case with a new name
+      tags:
+        - test-cases
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloneTestCaseRequest"
+      responses:
+        "201":
+          description: Test case cloned successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "404":
+          description: Source test case not found
+        "409":
+          description: Test case with new name already exists
+  /test-cases/delete:
+    post:
+      operationId: TestCaseController_deleteTestCase
+      summary: Delete test case
+      description: Deletes a test case by marking it as inactive or removing it
+      tags:
+        - test-cases
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteByIdRequest"
+      responses:
+        "201":
+          description: Test case deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+        "404":
+          description: Test case not found
+  /test-suites:
+    post:
+      operationId: TestSuiteController_createSuite
+      summary: Create a new test suite
+      description: Creates a new test suite with test cases, execution order and optional schedule
+      tags:
+        - test-suites
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSuiteDto"
+      responses:
+        "201":
+          description: Suite created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "409":
+          description: Suite with same name already exists
+    get:
+      operationId: TestSuiteController_getAllSuites
+      summary: Get all test suites
+      description: Retrieves all test suites for the current team/squad
+      tags:
+        - test-suites
+      responses:
+        "200":
+          description: List of test suites
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+  /test-suites/{suiteId}:
+    get:
+      operationId: TestSuiteController_getSuiteById
+      summary: Get a test suite by ID
+      description: Retrieves a specific test suite by its ID
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Suite details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "404":
+          description: Suite not found
+    put:
+      operationId: TestSuiteController_updateSuite
+      summary: Update a test suite
+      description: Updates an existing test suite
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSuiteDto"
+      responses:
+        "200":
+          description: Suite updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "404":
+          description: Suite not found
+    delete:
+      operationId: TestSuiteController_deleteSuite
+      summary: Delete a test suite
+      description: Deletes a test suite by ID
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Suite deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+        "404":
+          description: Suite not found
+  /test-suites/{suiteId}/execute:
+    post:
+      operationId: TestSuiteController_executeSuite
+      summary: Execute a test suite
+      description: Starts execution of all test cases in the suite
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+        - name: triggerType
+          in: query
+          required: false
+          description: "How the execution was triggered (default: MANUAL)"
+          schema:
+            type: string
+            enum:
+              - MANUAL
+              - CRON
+            default: MANUAL
+      responses:
+        "201":
+          description: Suite execution started
+        "400":
+          description: Suite is already running or has no test cases
+  /test-suites/{suiteId}/run:
+    post:
+      operationId: TestSuiteController_runSuite
+      summary: Run a test suite
+      description: Runs a test suite via the pipeline
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Suite execution started
+        "400":
+          description: Suite is already running or has no test cases
+  /test-suites/{suiteId}/runs:
+    get:
+      operationId: TestSuiteController_getSuiteRuns
+      summary: Get execution history for a suite
+      description: Retrieves the run history for a test suite
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: "Max results (default: 20)"
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Suite run history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  buildUrl:
+                    type: string
+  /test-suites/{suiteId}/runs/{runId}:
+    get:
+      operationId: TestSuiteController_getRunById
+      summary: Get details of a specific run
+      description: Retrieves details of a specific suite run
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+        - name: runId
+          in: path
+          required: true
+          description: Run ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Run details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessDataResponse"
+        "404":
+          description: Run not found
+  /test-suites/{suiteId}/recipients:
+    post:
+      operationId: TestSuiteController_addRecipients
+      summary: Add email recipients for suite execution results
+      description: Adds email recipients to be notified with suite execution results
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailRecipientsRequest"
+      responses:
+        "201":
+          description: Recipients added successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+        "404":
+          description: Suite not found
+    delete:
+      operationId: TestSuiteController_removeRecipients
+      summary: Remove email recipients for suite execution results
+      description: Removes email recipients from suite execution notifications
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailRecipientsRequest"
+      responses:
+        "200":
+          description: Recipients removed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+        "404":
+          description: Suite not found
+  /test-suites/{suiteId}/cron:
+    put:
+      operationId: TestSuiteController_setCronSchedule
+      summary: Set up a cron schedule for the test suite
+      description: Configures a cron-based execution schedule for the test suite
+      tags:
+        - test-suites
+      parameters:
+        - name: suiteId
+          in: path
+          required: true
+          description: Suite ID
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuiteScheduleDto"
+      responses:
+        "200":
+          description: Cron schedule set successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+        "404":
+          description: Suite not found
+  /test-reports/execution-history/{testCaseId}:
+    get:
+      operationId: TestReportController_getExecutionHistoryByTestCaseId
+      summary: Get execution history
+      description: Retrieves execution history for a specific test case
+      tags:
+        - test-reports
+      parameters:
+        - name: testCaseId
+          in: path
+          required: true
+          description: Test case ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Execution history retrieved successfully
+        "404":
+          description: Test case not found
+  /test-reports/error-details/{executionId}:
+    get:
+      operationId: TestReportController_getErrorDetailsByExecutionId
+      summary: Get error details
+      description: Retrieves detailed error information for a specific execution
+      tags:
+        - test-reports
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          description: Execution ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Error details retrieved successfully
+        "404":
+          description: Execution not found
+  /ise/start:
+    get:
+      operationId: IseController_startSession
+      summary: Start browser session
+      description: Prepares a browser session for the Interactive Session Editor (ISE)
+      tags:
+        - ise
+      parameters:
+        - name: width
+          in: query
+          required: false
+          description: Viewport width
+          schema:
+            type: integer
+            minimum: 800
+            maximum: 2560
+            default: 1280
+        - name: height
+          in: query
+          required: false
+          description: Viewport height
+          schema:
+            type: integer
+            minimum: 600
+            maximum: 1600
+            default: 800
+        - name: url
+          in: query
+          required: false
+          description: Initial URL to open
+          schema:
+            type: string
+        - name: context
+          in: query
+          required: false
+          description: Context name for the session
+          schema:
+            type: string
+        - name: actionId
+          in: query
+          required: false
+          description: Test action ID associated with the session
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session prepared successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  instructions:
+                    type: string
+                  config:
+                    type: object
+                  websocketUrl:
+                    type: string
+        "500":
+          description: Failed to prepare session
+  /ise/status:
+    get:
+      operationId: IseController_getSessionStatus
+      summary: Get session status
+      description: Retrieves status of all active browser sessions
+      tags:
+        - ise
+      responses:
+        "200":
+          description: Successfully retrieved session status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  activeSessions:
+                    type: number
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+  /ise/session/{sessionId}/status:
+    get:
+      operationId: IseController_getSpecificSessionStatus
+      summary: Get specific session status
+      description: Retrieves status of a specific browser session
+      tags:
+        - ise
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Browser session ID
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successfully retrieved session status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId:
+                    type: string
+                  exists:
+                    type: boolean
+                  active:
+                    type: boolean
+  /ise/session/{sessionId}:
+    delete:
+      operationId: IseController_closeSession
+      summary: Close browser session
+      description: Closes an active browser session and releases resources
+      tags:
+        - ise
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: Browser session ID to close
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session closed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        "500":
+          description: Failed to close session
+  /files/upload:
+    post:
+      operationId: FileStorageController_uploadFile
+      summary: Upload a file
+      description: Uploads a file (max 8MB) to GridFS storage, optionally associated with a test action
+      tags:
+        - files
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: File to upload (max 8MB)
+                name:
+                  type: string
+                  description: Optional custom file name
+                actionId:
+                  type: string
+                  description: Optional test action ID to associate the file with
+      responses:
+        "201":
+          description: File uploaded successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  fileId:
+                    type: string
+                  fileName:
+                    type: string
+                  size:
+                    type: number
+        "400":
+          description: Invalid file or upload failed
+  /files/download/{fileId}:
+    get:
+      operationId: FileStorageController_downloadFile
+      summary: Download a file by ID
+      description: Downloads a file by its ID, verifying it belongs to the given test action
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          description: MongoDB ObjectId of the file
+          schema:
+            type: string
+        - name: actionId
+          in: query
+          required: true
+          description: Test action ID the file is associated with
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File downloaded successfully
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: File is not associated with the given action or access denied
+        "404":
+          description: File not found
+  /files/info/{fileId}:
+    get:
+      operationId: FileStorageController_getFileInfo
+      summary: Get file information
+      description: Retrieves metadata for a stored file
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          description: MongoDB ObjectId of the file
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File info retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  file:
+                    $ref: "#/components/schemas/FileInfo"
+  /files/list:
+    get:
+      operationId: FileStorageController_listFiles
+      summary: List all files
+      description: Lists stored files with pagination
+      tags:
+        - files
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: "Number of files to return (default: 50)"
+          schema:
+            type: integer
+            default: 50
+        - name: skip
+          in: query
+          required: false
+          description: "Number of files to skip (default: 0)"
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Files listed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileListResponse"
+  /files/search:
+    get:
+      operationId: FileStorageController_searchFiles
+      summary: Search files by name
+      description: Searches stored files by file name
+      tags:
+        - files
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Search term
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Search completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileListResponse"
+        "400":
+          description: Search term is required
+  /files/{fileId}:
+    delete:
+      operationId: FileStorageController_deleteFile
+      summary: Delete a file
+      description: Deletes a file by ID, verifying it belongs to the given test action
+      tags:
+        - files
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          description: MongoDB ObjectId of the file
+          schema:
+            type: string
+        - name: actionId
+          in: query
+          required: true
+          description: Test action ID the file is associated with
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessageResponse"
+        "404":
+          description: File not found
+  /files/action/{actionId}:
+    get:
+      operationId: FileStorageController_getFilesByActionId
+      summary: Get files by action ID
+      description: Retrieves all files associated with a test action
+      tags:
+        - files
+      parameters:
+        - name: actionId
+          in: path
+          required: true
+          description: Test action ID associated with the files
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Files retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /user/login
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+    SuccessMessageResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+    SuccessDataResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: object
+          nullable: true
+    TeamSquadDto:
+      type: object
+      required:
+        - team
+        - squad
+      properties:
+        team:
+          type: string
+        squad:
+          type: string
+    CreateUserDto:
+      type: object
+      required:
+        - email
+        - username
+      properties:
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        team:
+          type: string
+          description: Legacy field - kept for backward compatibility
+        squad:
+          type: string
+          description: Legacy field - kept for backward compatibility
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSquadDto"
+        role:
+          type: string
+          enum:
+            - ADMIN
+            - USER
+    LoginDto:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    LoginResponse:
+      type: object
+      properties:
+        isSuccessful:
+          type: boolean
+        token:
+          type: string
+        user:
+          type: object
+          properties:
+            email:
+              type: string
+            username:
+              type: string
+            firstName:
+              type: string
+            lastName:
+              type: string
+            isActive:
+              type: boolean
+            team:
+              type: string
+            squad:
+              type: string
+            teams:
+              type: array
+              items:
+                $ref: "#/components/schemas/TeamSquadDto"
+            role:
+              type: string
+              enum:
+                - ADMIN
+                - USER
+            activeTeam:
+              type: string
+            activeSquad:
+              type: string
+    CreateContextDto:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 3
+          description: Context name
+        description:
+          type: string
+    Locator:
+      type: object
+      required:
+        - type
+        - locator
+      properties:
+        type:
+          type: string
+          description: Locator strategy (e.g., css, xpath, id)
+        locator:
+          type: string
+          description: Locator value
+    LocatorFingerprint:
+      type: object
+      properties:
+        text:
+          type: string
+        title:
+          type: string
+        href:
+          type: string
+        className:
+          type: string
+        position:
+          type: number
+        parentText:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        placeholder:
+          type: string
+        type:
+          type: string
+        value:
+          type: string
+        role:
+          type: string
+        ariaLabel:
+          type: string
+        tagName:
+          type: string
+        dataTestId:
+          type: string
+        dataCellValue:
+          type: string
+        dataLabel:
+          type: string
+        dataColKey:
+          type: string
+        isInTable:
+          type: boolean
+        columnIndex:
+          type: number
+        rowIndex:
+          type: number
+    LocatorDetails:
+      type: object
+      required:
+        - locatorName
+        - locators
+      properties:
+        locatorName:
+          type: string
+        locators:
+          type: array
+          items:
+            $ref: "#/components/schemas/Locator"
+        isFromIframe:
+          type: boolean
+        iframeSource:
+          type: string
+        iframeId:
+          type: string
+          nullable: true
+        iframeSrc:
+          type: string
+          nullable: true
+        iframeName:
+          type: string
+          nullable: true
+        fingerprint:
+          $ref: "#/components/schemas/LocatorFingerprint"
+    HeaderValue:
+      type: object
+      required:
+        - value
+        - isParameter
+      properties:
+        value:
+          type: string
+        isParameter:
+          type: boolean
+        paramType:
+          type: string
+    ApiHeader:
+      type: object
+      required:
+        - key
+        - value
+      properties:
+        key:
+          type: string
+        value:
+          $ref: "#/components/schemas/HeaderValue"
+    RequestBodyParameter:
+      type: object
+      required:
+        - key
+        - paramName
+        - paramType
+      properties:
+        key:
+          type: string
+        paramName:
+          type: string
+        paramType:
+          type: string
+          enum:
+            - input
+            - output
+            - inputoutput
+            - local
+    CustomRequestBody:
+      type: object
+      required:
+        - raw
+        - parameters
+      properties:
+        raw:
+          type: string
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestBodyParameter"
+        structured:
+          type: object
+          nullable: true
+          description: Structured representation of the body (JSON, XML, form-data or text)
+    SaveApiDto:
+      type: object
+      required:
+        - apiName
+        - method
+        - url
+        - requestType
+        - headers
+        - body
+        - context
+      properties:
+        _id:
+          type: string
+        apiName:
+          type: string
+        method:
+          type: string
+          description: HTTP method (GET, POST, PUT, DELETE, etc.)
+        url:
+          type: string
+        requestType:
+          type: string
+        headers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiHeader"
+        body:
+          $ref: "#/components/schemas/CustomRequestBody"
+        context:
+          type: string
+        squad:
+          type: string
+        team:
+          type: string
+    SaveGlobalPropertyDto:
+      type: object
+      required:
+        - propertyName
+        - propertyValue
+        - appEnvironment
+      properties:
+        id:
+          type: string
+        propertyName:
+          type: string
+        propertyValue:
+          type: string
+        appEnvironment:
+          type: string
+        isProtected:
+          type: boolean
+    GlobalPropertyResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        globalProperty:
+          type: string
+        appEnvironment:
+          type: string
+        isProtected:
+          type: boolean
+        value:
+          type: string
+          nullable: true
+          description: Omitted when the property is protected
+    StepParameter:
+      type: object
+      required:
+        - name
+        - type
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        value:
+          type: string
+    TestActionStep:
+      type: object
+      required:
+        - stepOrder
+        - stepType
+      properties:
+        stepOrder:
+          type: number
+        action:
+          type: string
+        actionId:
+          type: string
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/StepParameter"
+        timestamp:
+          type: string
+        stepType:
+          type: string
+          enum:
+            - ACTION
+            - STATEMENT
+        statementType:
+          type: string
+        loopConfig:
+          type: object
+          nullable: true
+        condition:
+          type: object
+          nullable: true
+        body:
+          type: array
+          description: Nested steps (for statements such as loops and conditions)
+          items:
+            $ref: "#/components/schemas/TestActionStep"
+    TestActionParameter:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        value:
+          type: string
+        required:
+          type: boolean
+        description:
+          type: string
+        paramType:
+          type: string
+          enum:
+            - input
+            - output
+            - inputoutput
+            - local
+    TestActionSaveDto:
+      type: object
+      required:
+        - actionName
+        - context
+        - steps
+        - created
+        - totalSteps
+      properties:
+        actionName:
+          type: string
+        context:
+          type: string
+        description:
+          type: string
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestActionStep"
+        created:
+          type: string
+          format: date-time
+        totalSteps:
+          type: number
+          minimum: 0
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestActionParameter"
+    TestActionCreateDto:
+      type: object
+      required:
+        - actionName
+        - context
+      properties:
+        actionName:
+          type: string
+        context:
+          type: string
+        description:
+          type: string
+    TestActionUpdateDto:
+      type: object
+      required:
+        - id
+        - actionName
+        - context
+        - steps
+        - modifiedAt
+        - totalSteps
+      properties:
+        id:
+          type: string
+        actionName:
+          type: string
+        context:
+          type: string
+        description:
+          type: string
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestActionStep"
+        modifiedAt:
+          type: string
+          format: date-time
+        totalSteps:
+          type: number
+          minimum: 0
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestActionParameter"
+    TestActionOperationDto:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          description: Test action ID
+          example: 507f1f77bcf86cd799439011
+        actionName:
+          type: string
+          description: New action name (required only for clone)
+          example: Click Login Button - Copy
+        description:
+          type: string
+          description: Description (used only for clone)
+    ActionIdsRequest:
+      type: object
+      required:
+        - actionIds
+      properties:
+        actionIds:
+          type: array
+          items:
+            type: string
+          example:
+            - 507f1f77bcf86cd799439011
+            - 507f1f77bcf86cd799439012
+    TestCaseAction:
+      type: object
+      required:
+        - actionId
+      properties:
+        actionId:
+          type: string
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestActionParameter"
+    CreateTestCaseDto:
+      type: object
+      required:
+        - testName
+        - actions
+      properties:
+        testName:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestCaseAction"
+    UpdateTestCaseDto:
+      type: object
+      required:
+        - testName
+        - actions
+      properties:
+        testName:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestCaseAction"
+    ExecuteTestCaseOptions:
+      type: object
+      properties:
+        headless:
+          type: boolean
+          example: true
+        timeout:
+          type: number
+          example: 30000
+        viewport:
+          type: object
+          properties:
+            width:
+              type: number
+              example: 1920
+            height:
+              type: number
+              example: 1080
+    CloneTestCaseRequest:
+      type: object
+      required:
+        - id
+        - testCaseName
+      properties:
+        id:
+          type: string
+          example: 507f1f77bcf86cd799439011
+        testCaseName:
+          type: string
+          example: Login Test - Copy
+    DeleteByIdRequest:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          example: 507f1f77bcf86cd799439011
+    SuiteTestCaseDto:
+      type: object
+      required:
+        - testCaseId
+        - order
+      properties:
+        testCaseId:
+          type: string
+          description: Test case ID
+        order:
+          type: number
+          description: Execution order (1-based)
+    SuiteScheduleDto:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: Enable/disable schedule
+        cronExpression:
+          type: string
+          description: Cron expression (e.g., "0 2 * * *" for daily at 2 AM)
+        timezone:
+          type: string
+          description: Timezone (e.g., "UTC", "America/New_York")
+    CreateSuiteDto:
+      type: object
+      required:
+        - name
+        - testCases
+      properties:
+        name:
+          type: string
+          description: Suite name
+        description:
+          type: string
+          description: Suite description
+        testCases:
+          type: array
+          description: Test cases to include
+          items:
+            $ref: "#/components/schemas/SuiteTestCaseDto"
+        executionOrder:
+          type: string
+          enum:
+            - SEQUENTIAL
+            - PARALLEL
+        schedule:
+          $ref: "#/components/schemas/SuiteScheduleDto"
+    UpdateSuiteDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        testCases:
+          type: array
+          items:
+            $ref: "#/components/schemas/SuiteTestCaseDto"
+        executionOrder:
+          type: string
+          enum:
+            - SEQUENTIAL
+            - PARALLEL
+        schedule:
+          $ref: "#/components/schemas/SuiteScheduleDto"
+    EmailRecipientsRequest:
+      type: object
+      required:
+        - emails
+      properties:
+        emails:
+          type: array
+          items:
+            type: string
+            format: email
+    FileInfo:
+      type: object
+      properties:
+        id:
+          type: string
+        filename:
+          type: string
+        length:
+          type: number
+        uploadDate:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+    FileListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileInfo"
+        total:
+          type: number

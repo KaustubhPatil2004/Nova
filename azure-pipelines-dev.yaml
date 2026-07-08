@@ -12,6 +12,15 @@ resources:
 
 pool: build-scaleset
 
+variables:
+  serviceUrl: "https://dev-api.healthrx.co.in/automation-nova-be"
+  releaseName: automation-nova-be
+  apimServiceName: bfhldevapiservice
+  apiDescription: Automation Nova API - UAT
+  apimresourcegroup: BFHL-DEV-PAAS-RG
+  openApiSpec: ./api-management/open-api-uat.yaml
+  policyUrl: ./api-management/policy-uat.xml
+
 stages:
   - stage: Build
     displayName: Build
@@ -27,6 +36,31 @@ stages:
               command: "buildAndPush"
               Dockerfile: "**/Dockerfile"
               tags: "$(Build.BuildId)"
+      - job: Copy_artifacts
+        displayName: Copy deployment files in the Artifact Directory
+        dependsOn: []
+        steps:
+          - task: replacetokens@3
+            inputs:
+              targetFiles: "./api-management/open-api-config.yaml"
+              encoding: "utf-8"
+              writeBOM: true
+              actionOnMissing: "warn"
+              keepToken: false
+              tokenPrefix: "#{"
+              tokenSuffix: "}#"
+              useLegacyPattern: false
+              enableTransforms: false
+              enableTelemetry: true
+          - task: CopyFiles@2
+            displayName: 'Copy api-management folder to: $(Build.ArtifactStagingDirectory)'
+            inputs:
+              SourceFolder: 'api-management'
+              TargetFolder: '$(Build.ArtifactStagingDirectory)/api-management'
+          - task: PublishBuildArtifacts@1
+            displayName: 'Publish Artifact: Release'
+            inputs:
+              ArtifactName: Release
   - stage: Release
     displayName: Deployment
     jobs:
