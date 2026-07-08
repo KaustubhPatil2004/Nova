@@ -1,0 +1,20 @@
+version: 0.0.1
+apimServiceName: '#{apimServiceName}#'
+outputLocation: armtemplates
+apimResourceGroup: '#{apimResourceGroup}#'
+subscriptionRequired: false
+baseFileName: open-api
+apis:
+  - name: '#{releaseName}#'
+    displayName: '#{releaseName}#'
+    description: '#{apiDescription}#'
+    policy: 'https://rhccardimages.blob.core.windows.net/authpolicy/UAT/automation-nova-be/openPolicy.xml'
+    type: http
+    openApiSpec: '#{openApiSpec}#'
+    serviceUrl: '#{serviceUrl}#'
+    subscriptionRequired: false
+    openApiSpecFormat: OpenApi30
+    suffix: '#{releaseName}#-v2'
+    apiVersion: v2
+    apiVersionSetId: automation-suite-version-set
+ 
