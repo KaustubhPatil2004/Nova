@@ -8,7 +8,7 @@ apis:
   - name: '#{releaseName}#'
     displayName: '#{releaseName}#'
     description: '#{apiDescription}#'
-    policy: 'https://rhccardimages.blob.core.windows.net/authpolicy/UAT/automation-nova-be/openPolicy.xml'
+    policy: './api-management/policy-uat.xml'
     type: http
     openApiSpec: '#{openApiSpec}#'
     serviceUrl: '#{serviceUrl}#'
