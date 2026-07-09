@@ -14,6 +14,7 @@ pool: build-scaleset
 
 variables:
   serviceUrl: "https://dev-api.healthrx.co.in/automation-nova-be"
+  wsServiceUrl: "wss://dev-api.healthrx.co.in/automation-nova-be"
   releaseName: automation-nova-be
   apimServiceName: bfhldevapiservice
   apiDescription: Automation Nova API - UAT
