@@ -8,7 +8,7 @@ apis:
   - name: '#{releaseName}#'
     displayName: '#{releaseName}#'
     description: '#{apiDescription}#'
-    policy: 'https://rhccardimages.blob.core.windows.net/authpolicy/UAT/automation-nova-be/openPolicy.xml'
+    policy: './api-management/policy-uat.xml'
     type: http
     openApiSpec: '#{openApiSpec}#'
     serviceUrl: '#{serviceUrl}#'
@@ -17,4 +17,10 @@ apis:
     suffix: '#{releaseName}#-v2'
     apiVersion: v2
     apiVersionSetId: automation-suite-version-set
+# NOTE: WebSocket passthrough for the ISE browser-streaming gateway is a
+# separate websocket-type APIM API (automation-nova-be-ws, suffix
+# automation-nova-be-ws-v2, backend wss://dev-api.healthrx.co.in/automation-nova-be).
+# It cannot be declared here: the apim-deployment tool requires openApiSpec on
+# every entry, and websocket APIs are not defined by OpenAPI. It is created
+# directly in APIM (az apim api create --api-type websocket).
  
