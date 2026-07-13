@@ -155,16 +155,10 @@ export class BaseExecutor {
                     try {
                         const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
                         previousStatementResult = { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success };
+                        
+                        // Hard-stop if a step fails during full execution
                         if (!result.success && (step.stepType !== "STATEMENT" || result.error)) {
-                            return {
-                                status: 'FAILED',
-                                errorDetails: {
-                                    failedStepNo: result.error?.stepOrder || step.stepOrder,
-                                    failedAction: currentAction,
-                                    errorMessage: result.error?.message || 'Step execution failed',
-                                    screenshotBase64: result.error?.screenshotBase64
-                                }
-                            }
+                            throw new Error(result.error?.message || `Critical failure on step ${step.stepOrder}`);
                         }
                     } catch (stepError: any) {
                         return {
@@ -256,18 +250,24 @@ export class BaseExecutor {
         };
         try {
             const result = await this.interpreterService.interpret(step, executionContext, this, {} as PreviousStatementResult, webSocketClient);
+            
+            // Hard-stop if interpret fails but didn't throw
+            if (!result.success && (step.stepType !== "STATEMENT" || result.error)) {
+                throw new Error(result.error?.message || `Execution failed at step ${step.stepOrder}`);
+            }
+
             console.log(`Step execution result: `, result);
             return {
                 ...result,
-                localVariables: executionContext.localVariables, // ✅ Return updated localVariables to frontend
-                outputVariables: this.outputVariables,           // ✅ Return updated outputVariables to frontend
+                localVariables: executionContext.localVariables, 
+                outputVariables: this.outputVariables,           
                 updatedPage: executionContext.page,
                 currentPageName: this.currentPageName,
                 allPages: this.listPages(),
                 pageHistory: this.pageHistory,
             };
-        } catch (error) {
-            throw error;
+        } catch (error : any) {
+            throw error; // This throws to the gateway, which we just fixed above!
         }
     }
     // ...existing code...
@@ -278,7 +278,7 @@ export class BaseExecutor {
         const stepNumber: number = step.stepOrder;
         try {
             await page.waitForLoadState('load', { timeout: 30000 });
-        } catch (error) {
+        } catch (error : any) {
             console.log('Navigation wait timeout or page already loaded');
         }
 
@@ -473,7 +473,7 @@ export class BaseExecutor {
                     try {
                         await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.click.bind(this.actionUtils));
                         break;
-                    } catch (error) {
+                    } catch (error : any) {
                         // Handle the case where the element does not exist
                         break;
                     }
@@ -512,7 +512,7 @@ export class BaseExecutor {
                     const tempFileName = `upload_${Date.now()}_${params.fileName}`;
                     try {
                         await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.uploadFile.bind(this.actionUtils), tempFileName, fileData, params.timeout);
-                    } catch (error) {
+                    } catch (error : any) {
                         throw error;
                     }
                     break;
@@ -698,7 +698,7 @@ export class BaseExecutor {
             if (this.browsers) {
                 await this.browsers.close();
             }
-        } catch (error) {
+        } catch (error : any) {
             console.error('Error closing browser resources:', error);
         }
         console.log(`Browser resources closed successfully.`);

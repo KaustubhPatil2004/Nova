@@ -61,7 +61,7 @@ export class GlobalPropertiesService {
         if (body.isProtected) {
             try {
                 propertyValue = this.encryptionService.encrypt(body.propertyValue);
-            } catch (error) {
+            } catch (error : any) {
                 throw new BadRequestException('Failed to encrypt property value');
             }
         }
@@ -103,7 +103,7 @@ export class GlobalPropertiesService {
             try {
                 if(property.isProtected)
                     decryptedValue = this.encryptionService.decrypt(property.propertyValue);
-            } catch (error) {
+            } catch (error : any) {
                 decryptedValue = 'Decryption failed';
             }   
             return {
@@ -131,7 +131,7 @@ export class GlobalPropertiesService {
         if (body.isProtected) {
             try {
                 propertyValue = this.encryptionService.encrypt(body.propertyValue);
-            } catch (error) {
+            } catch (error : any) {
                 throw new BadRequestException('Failed to encrypt property value');
             }
         }

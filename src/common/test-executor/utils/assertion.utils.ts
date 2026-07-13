@@ -21,7 +21,7 @@ export class AssertionUtils {
         let frame:Page|Frame;
         try {
             frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails);
-        } catch (error) {
+        } catch (error : any) {
             // Element not found = invisible = PASS
             throw new ElementNotInDomError(`Element not found: ${selector}`);
         }

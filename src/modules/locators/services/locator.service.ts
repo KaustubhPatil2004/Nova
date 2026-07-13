@@ -7,40 +7,51 @@ import { AccessControlService } from "src/common/test-executor/service/access-co
 
 @Injectable()
 export class LocatorService {
+    // ✅ Track callback listeners registered by active client gateways
+    private onLocatorsChangedCallback?: (context: string, jwtPayload: JwtPayload) => void;
+
     constructor(
         @InjectModel(LocatorsSchema.name) private locatorModel: Model<LocatorDocument>,
         private readonly accessControlService: AccessControlService
     ) { }
 
+    // ✅ Register method for the gateway to hook into database changes
+    public registerLocatorsChangedListener(callback: (context: string, jwtPayload: JwtPayload) => void) {
+        this.onLocatorsChangedCallback = callback;
+    }
+
+    private async triggerLocatorsRefresh(context: string, jwtPayload: JwtPayload) {
+        if (this.onLocatorsChangedCallback) {
+            this.onLocatorsChangedCallback(context, jwtPayload);
+        }
+    }
+
     async addNewLocator(context: string, locatorDetails: locatorDetails, jwtPayload: JwtPayload): Promise<LocatorDocument | null> {
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
-        let existingLocator = await this.locatorModel.findOne({
-            context,
-            ...teamFilter
-        }).exec();
-        
+        let existingLocator = await this.locatorModel.findOne({ context, ...teamFilter }).exec();
         const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
         
+        let savedDoc: LocatorDocument;
         if (!existingLocator) {
-            existingLocator = new this.locatorModel({ 
-                context: context, 
-                locators: [locatorDetails], 
-                team: team, 
-                squad: squad 
-            });
+            existingLocator = new this.locatorModel({ context, locators: [locatorDetails], team, squad });
+            savedDoc = await existingLocator.save();
         } else {
             if (!existingLocator.team) {
                 existingLocator.team = team;
                 existingLocator.squad = squad;
             }
-            const existingLocatorIndex = existingLocator.locators.findIndex(loc => loc.locatorName === locatorDetails.locatorName);
-            if (existingLocatorIndex !== -1) {
-                existingLocator.locators[existingLocatorIndex] = locatorDetails;
-                return existingLocator.save();
+            const index = existingLocator.locators.findIndex(loc => loc.locatorName === locatorDetails.locatorName);
+            if (index !== -1) {
+                existingLocator.locators[index] = locatorDetails;
+                savedDoc = await existingLocator.save();
+            } else {
+                existingLocator.locators.push(locatorDetails);
+                savedDoc = await existingLocator.save();
             }
-            existingLocator.locators.push(locatorDetails);
         }
-        return existingLocator.save();
+        // ✅ Broadcast update on addition
+        await this.triggerLocatorsRefresh(context, jwtPayload);
+        return savedDoc;
     }
 
     async findAllLocators(jwtPayload: JwtPayload): Promise<LocatorDocument[]> {
@@ -89,6 +100,7 @@ export class LocatorService {
         }
 
         // Return the updated document
+        await this.triggerLocatorsRefresh(context, jwtPayload);
         return this.locatorModel.findOne({ context, ...teamFilter }).exec();
     }
 
@@ -98,6 +110,7 @@ export class LocatorService {
             { context: context, ...teamFilter },
             { $pull: { locators: { locatorName: locatorName } } }
         ).exec();
+        await this.triggerLocatorsRefresh(context, jwtPayload);
         return result;
     }
 

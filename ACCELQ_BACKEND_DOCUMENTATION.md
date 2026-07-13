@@ -951,7 +951,7 @@ export class IseService {
       // Session creation logic
       this.logger.log(`Session ${sessionId} created successfully`);
       return sessionId;
-    } catch (error) {
+    } catch (error : any) {
       this.logger.error(`Failed to create session ${sessionId}`, {
         error: error.message,
         stack: error.stack
@@ -1048,7 +1048,7 @@ export class ResourceManager {
     try {
       await this.iseService.closeUserSession(sessionId);
       this.logger.log(`Session ${sessionId} cleaned up due to timeout`);
-    } catch (error) {
+    } catch (error : any) {
       this.logger.error(`Failed to cleanup session ${sessionId}`, error);
     }
   }

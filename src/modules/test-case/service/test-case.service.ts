@@ -11,7 +11,6 @@ import { TestActionsService } from "src/modules/test-actions/services/test-actio
 import { JwtPayload } from "src/auth/jwt-payload.interface";
 import { AccessControlService } from "src/common/test-executor/service/access-control.service";
 
-
 @Injectable()
 export class TestCaseService {
     constructor(
@@ -154,8 +153,6 @@ export class TestCaseService {
     }
 
     async checkActionUsage(actionId: string): Promise<any[]> {
-        // TODO: Implement when TestCaseModule is available
-        // For now, return empty array (action not used)
         const testCases = await this.testCaseModel.find({
             'actions.actionId': actionId
         }).select('_id testName').exec();
@@ -170,28 +167,23 @@ export class TestCaseService {
 
         const result = await this.testCaseModel.aggregate([
             { $match: teamFilter },
-
             {
                 $group: {
                     _id: {
                         team: "$team",
                         squad: "$squad"
                     },
-
                     totalTestCases: { $sum: 1 },
-
                     inProgressTestCases: {
                         $sum: {
                             $cond: [{ $eq: ["$status", "IN_PROGRESS"] }, 1, 0]
                         }
                     },
-
                     passedTestCases: {
                         $sum: {
                             $cond: [{ $eq: ["$lastRunStatus", "PASSED"] }, 1, 0]
                         }
                     },
-
                     failedTestCases: {
                         $sum: {
                             $cond: [{ $eq: ["$lastRunStatus", "FAILED"] }, 1, 0]
@@ -199,7 +191,6 @@ export class TestCaseService {
                     }
                 }
             },
-
             {
                 $project: {
                     _id: 0,
@@ -211,11 +202,8 @@ export class TestCaseService {
                     failedTestCases: 1
                 }
             },
-
             { $sort: { team: 1, squad: 1 } }
         ]);
-
-        // const summary = result[0];
         return result;
     }
 
@@ -236,7 +224,12 @@ export class TestCaseService {
             };
         }
 
-        const existingTestCase = await this.testCaseModel.findOne({ testName: newTestName, $or: [{ team: jwtPayload.activeTeam }, { team: { $exists: false } }] });
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const existingTestCase = await this.testCaseModel.findOne({ 
+            testName: newTestName, 
+            ...teamFilter 
+        });
+        
         if (existingTestCase) {
             throw {
                 success: false,
@@ -246,6 +239,7 @@ export class TestCaseService {
             };
         }
 
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
         const clonedTestCase: any = sourceTestCase.toObject();
         delete clonedTestCase._id;
         delete clonedTestCase.__v;
@@ -254,13 +248,15 @@ export class TestCaseService {
         delete clonedTestCase.lastRunAt;
         delete clonedTestCase.lastRunStatus;
 
-        const effectiveName = newTestName?.trim() || `${sourceTestCase.testName} - Copy`;
-        clonedTestCase.testName = effectiveName;
-        clonedTestCase.testId = `TC-${effectiveName.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
+        clonedTestCase.testName = newTestName;
+        clonedTestCase.testId = `TC-${newTestName?.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
         clonedTestCase.status = 'ACTIVE';
         clonedTestCase.createdBy = jwtPayload.email;
         clonedTestCase.modifiedBy = jwtPayload.email;
-        clonedTestCase.squad = jwtPayload.activeSquad;
+        
+        // Corrected variable mapping keys using access control bindings
+        clonedTestCase.team = team;
+        clonedTestCase.squad = squad;
 
         const newTestCase = new this.testCaseModel(clonedTestCase);
         const savedTestCase = await newTestCase.save();
@@ -280,43 +276,6 @@ export class TestCaseService {
             };
         }
 
-        await testCase.deleteOne();
+        await this.testCaseModel.deleteOne({ _id: testCaseId });
     }
-
-    // async checkTestCaseUsage(testCaseId: string): Promise<{ id: string; name: string; type: string }[]> {
-    //     const testCase = await this.testCaseModel.findById(testCaseId);
-
-    //     if (!testCase) {
-    //         throw {
-    //             success: false,
-    //             message: `Test case with id "${testCaseId}" not found`,
-    //             error: 'Not Found',
-    //             statusCode: 404
-    //         };
-    //     }
-
-    //     const usageList: { id: string; name: string; type: string }[] = [];
-
-    //     // Check in Test Suites
-    //     if (this.testSuiteModel) {
-    //         const testSuites = await this.testSuiteModel.find({
-    //             'testCases.testCaseId': testCaseId,
-    //             isActive: true
-    //         }).select('_id suiteName').exec();
-
-    //         usageList.push(...testSuites.map(suite => ({
-    //             id: suite._id.toString(),
-    //             name: suite.suiteName,
-    //             type: 'Test Suite'
-    //         })));
-    //     }
-
-    //     // Check in Test Plans (if you have that module)
-    //     // Similar logic for test plans
-
-    //     // Check in Scheduled Executions (if you have that module)
-    //     // Similar logic for scheduled executions
-
-    //     return usageList;
-    // }
 }

@@ -27,7 +27,7 @@ export class IseController {
                 config: { width, height, url },
                 websocketUrl: 'ws://localhost:3000'
             });
-        } catch (error) {
+        } catch (error : any) {
             res.status(500).json({
                 error: 'Failed to prepare session',
                 message: error.message
@@ -110,7 +110,7 @@ export class IseController {
             res.json({
                 message: `Session ${sessionId} closed successfully`
             });
-        } catch (error) {
+        } catch (error : any) {
             res.status(500).json({
                 error: 'Failed to close session',
                 message: error.message

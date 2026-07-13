@@ -106,7 +106,7 @@ export class IseService implements OnModuleDestroy {
           }
         }).catch(() => { });
 
-      } catch (error) {
+      } catch (error : any) {
         console.error(`Error handling new page in session ${session.id}:`, error);
       }
     });
@@ -255,7 +255,7 @@ export class IseService implements OnModuleDestroy {
 
         this.userSessions.delete(sessionId);
         console.log(`Session closed for user: ${sessionId}`);
-      } catch (error) {
+      } catch (error : any) {
         console.error(`Error closing session ${sessionId}:`, error);
       }
     }
@@ -442,7 +442,7 @@ export class IseService implements OnModuleDestroy {
                   { type: "locatorNotSaved", message: locatorDetails.message, error: locatorDetails.error };
       }
       return null;
-    } catch (error) {
+    } catch (error : any) {
       console.error(`Error handling browser event for session ${sessionId}:`, error);
     }
   }
@@ -495,7 +495,7 @@ export class IseService implements OnModuleDestroy {
         await page.keyboard.press(eventData.key);
       }
 
-    } catch (error) {
+    } catch (error : any) {
       console.error("❌ Error:", error);
     }
   }
@@ -560,7 +560,7 @@ export class IseService implements OnModuleDestroy {
     this.cleanupInterval = setInterval(async () => {
       try {
         await this.cleanupInactiveSessions();
-      } catch (error) {
+      } catch (error : any) {
         console.error('Error during automatic cleanup:', error);
       }
     }, 10 * 60 * 1000); // 10 minutes
@@ -584,7 +584,7 @@ export class IseService implements OnModuleDestroy {
     for (const [sessionId, session] of this.userSessions.entries()) {
       try {
         await this.playwrightService.closeBrowserSession(session.page);
-      } catch (error) {
+      } catch (error : any) {
         console.error(`Error closing session ${sessionId}:`, error);
       }
     }
@@ -615,7 +615,7 @@ export class IseService implements OnModuleDestroy {
             }
             await this.locatorService.addNewLocator(session.context, locatorData, jwtPayload);
             return { success: true, message: 'Locator saved successfully!' };
-          } catch (error) {
+          } catch (error : any) {
             console.error('Error saving locator:', error);
             return { success: false, message: 'Failed to save locator: ' + error.message };
           }
@@ -629,7 +629,7 @@ export class IseService implements OnModuleDestroy {
       );
       console.log("Highlight result:", JSON.stringify(result));
       return result || { saved: false, message: "Failed to highlight element" };
-    } catch (error) {
+    } catch (error : any) {
       console.error('Error highlighting element:', error);
       return { saved: false, error: error.message };
     }

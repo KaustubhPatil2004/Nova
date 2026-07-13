@@ -124,7 +124,7 @@ export class TestCaseController {
         const jwtPayload = req.user as JwtPayload;
         try {
             return await this.testCaseService.createTestCase(testCase, jwtPayload);
-        } catch (error) {
+        } catch (error : any) {
             if (error.statusCode && error.statusCode === 409) {
                 throw new ConflictException(error.message);
             }
@@ -259,7 +259,7 @@ export class TestCaseController {
                 message: 'Test case execution initiated'
             };
 
-        } catch (error) {
+        } catch (error : any) {
             console.error('❌ Controller: Execution error:', error);
             return {
                 success: false,
@@ -307,7 +307,7 @@ export class TestCaseController {
                     message: 'Failed to abort test case execution'
                 };
             }
-        } catch (error) {
+        } catch (error : any) {
             console.error('❌ Controller: Abort execution error:', error);
             return {
                 success: false,
@@ -433,7 +433,7 @@ export class TestCaseController {
                 message: 'Test case cloned successfully',
                 data: result
             };
-        } catch (error) {
+        } catch (error : any) {
             if (error.statusCode === 404) {
                 throw new NotFoundException(error.message);
             }
@@ -476,7 +476,7 @@ export class TestCaseController {
                 success: true,
                 message: 'Test case deleted successfully'
             };
-        } catch (error) {
+        } catch (error : any) {
             if (error.statusCode === 404) {
                 throw new NotFoundException(error.message);
             }

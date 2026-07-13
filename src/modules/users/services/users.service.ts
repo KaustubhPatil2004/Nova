@@ -83,7 +83,7 @@ export class UsersService {
     };
     try {
       await this.mailService.sendMail(mailData, "ADD_USER");
-    } catch (error) {
+    } catch (error : any) {
       newUser1.deleteOne(); // Rollback user creation if email fails
       throw error; // Rethrow the error to be handled by the controller
     }
@@ -148,7 +148,7 @@ export class UsersService {
     try {
       const decoded = await this.jwtService.verifyAsync(token);
       return !!decoded;
-    } catch (error) {
+    } catch (error : any) {
       return false;
     }
   }

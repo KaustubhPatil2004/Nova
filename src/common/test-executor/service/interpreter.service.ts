@@ -29,7 +29,7 @@ export class InterpreterService {
                 webSocketClient.send(JSON.stringify(message));
             }
             return { success: isStepExecuted };
-        } catch (error) {
+        } catch (error : any) {
             if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
                 const message = {
                     type: 'stepExecutionResult',
@@ -39,7 +39,8 @@ export class InterpreterService {
                 }
                 webSocketClient.send(JSON.stringify(message));
             }
-            return { success: false, error };
+            // return { success: false, error };
+            throw error;
         }
     }
 }

@@ -167,7 +167,7 @@ export class APIUtils {
                 headers: Object.fromEntries(response.headers.entries()),
                 data,
             };
-        } catch (error) {
+        } catch (error : any) {
             return {
                 success: false,
                 status: 0,
@@ -258,7 +258,7 @@ export class APIUtils {
             console.log(`[parseApiResponse] Resolved "${value}" → "${resolvedValue}"`);
             return resolvedValue;
         } catch (e) {
-            console.log(`[parseApiResponse] JSON.parse failed for "${apiResponseParameterName}":`, e.message);
+            console.log(`[parseApiResponse] JSON.parse failed for "${apiResponseParameterName}":`, (e as any).message);
             return value;
         }
     }

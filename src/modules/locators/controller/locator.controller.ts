@@ -34,7 +34,7 @@ export class LocatorController {
                 success: true,
                 message: 'Locators updated successfully'
             };
-        } catch (error) {
+        } catch (error : any) {
             return {
                 success: false,
                 message: `Error updating locators`
@@ -70,7 +70,7 @@ export class LocatorController {
                 message: 'Locators added successfully',
                 data: data
             };
-        } catch (error) {
+        } catch (error : any) {
             if (error instanceof BadRequestException) throw error;
             return {
                 success: false,

@@ -42,7 +42,7 @@ export class ScreenshotService {
       this.lastScreenshot = buffer;
 
       return buffer;
-    } catch (error) {
+    } catch (error : any) {
       console.error('Screenshot error:', error);
       return null;
     } finally {

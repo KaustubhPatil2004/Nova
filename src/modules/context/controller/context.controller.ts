@@ -28,7 +28,7 @@ export class ContextController {
                 data: context,
                 message: 'Context created successfully'
             };
-        } catch (error) {
+        } catch (error : any) {
             if(error.statusCode && error.message) {
                 throw new ConflictException({
                     success: false,

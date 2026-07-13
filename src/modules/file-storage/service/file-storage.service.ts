@@ -82,7 +82,7 @@ export class FileStorageService {
           reject(new BadRequestException(`Upload failed: ${error.message}`));
         });
       });
-    } catch (error) {
+    } catch (error : any) {
       throw new BadRequestException(`File upload failed: ${error.message}`);
     }
   }
@@ -117,7 +117,7 @@ export class FileStorageService {
           reject(new NotFoundException(`Download failed: ${error.message}`));
         });
       });
-    } catch (error) {
+    } catch (error : any) {
       if (error instanceof NotFoundException) throw error;
       throw new BadRequestException(`Download failed: ${error.message}`);
     }
@@ -139,7 +139,7 @@ export class FileStorageService {
       await bucket.delete(objectId);
       await fileData.deleteOne();
       return true;
-    } catch (error) {
+    } catch (error : any) {
       return false;
     }
   }
@@ -153,7 +153,7 @@ export class FileStorageService {
         .skip(skip)
         .sort({ uploadDate: -1 })
         .toArray();
-    } catch (error) {
+    } catch (error : any) {
       throw new BadRequestException(`Failed to list files: ${error.message}`);
     }
   }
@@ -169,7 +169,7 @@ export class FileStorageService {
       }
 
       return fileInfo[0];
-    } catch (error) {
+    } catch (error : any) {
       if (error instanceof NotFoundException) throw error;
       throw new BadRequestException(`Failed to get file info: ${error.message}`);
     }
@@ -186,7 +186,7 @@ export class FileStorageService {
           ]
         })
         .toArray();
-    } catch (error) {
+    } catch (error : any) {
       throw new BadRequestException(`Search failed: ${error.message}`);
     }
   }
@@ -201,7 +201,7 @@ export class FileStorageService {
           ]
         })
         .toArray();
-    } catch (error) {
+    } catch (error : any) {
       throw new BadRequestException(`Search failed: ${error.message}`);
     }
   }

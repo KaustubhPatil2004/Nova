@@ -19,7 +19,7 @@ export async function stepExecutor(page:Page, locators: locatorDetails, action: 
             // Pass fingerprint from parent level to action for intelligent element matching
             const returnedValue = await action(page, locator.locator, locator.type, iframeDetails, locators.fingerprint, ...args);
             return returnedValue;
-        } catch (error) {
+        } catch (error : any) {
             lastError = error;
             
             // If it's NOT an ElementNotInDomError, element was found but action failed

@@ -80,7 +80,7 @@ export class TestExecutorService {
                 errorDetails: {
                     failedStepNo: -1,
                     failedAction: "UNKNOWN",
-                    errorMessage: executionError.message
+                    errorMessage: (executionError as any).message
                 }
             };
         }
@@ -93,7 +93,7 @@ export class TestExecutorService {
             try {
                 await executor.abortExecution();
                 return true;
-            } catch (error) {
+            } catch (error : any) {
                 console.error(`Error aborting execution for test case ${testCaseId}:`, error);
                 return false;
             } finally {

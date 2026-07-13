@@ -27,7 +27,7 @@ export class UsersController {
         message: 'User created successfully',
         userId: userId
       };
-    } catch (error) {
+    } catch (error : any) {
       if(error.statusCode && error.statusCode === 409) {
         throw new ConflictException({message: error.message});
       }
@@ -79,7 +79,7 @@ export class UsersController {
         success: true,
         message: 'Team and squad added successfully'
       }
-    }catch(error) {
+    }catch (error : any) {
       throw error;
     }
   }
@@ -97,7 +97,7 @@ export class UsersController {
         success: true,
         message: 'Team and squad removed successfully'
       }
-    }catch(error) {
+    }catch (error : any) {
       throw error;
     }
   }
@@ -114,7 +114,7 @@ export class UsersController {
         success: true,
         message: 'User deleted successfully'
       }
-    }catch(error) {
+    }catch (error : any) {
       throw error;
     }
   }
