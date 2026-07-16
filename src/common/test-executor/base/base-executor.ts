@@ -155,7 +155,7 @@ export class BaseExecutor {
                     try {
                         const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
                         previousStatementResult = { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success };
-                        
+
                         // Hard-stop if a step fails during full execution
                         if (!result.success && (step.stepType !== "STATEMENT" || result.error)) {
                             throw new Error(result.error?.message || `Critical failure on step ${step.stepOrder}`);
@@ -250,7 +250,7 @@ export class BaseExecutor {
         };
         try {
             const result = await this.interpreterService.interpret(step, executionContext, this, {} as PreviousStatementResult, webSocketClient);
-            
+
             // Hard-stop if interpret fails but didn't throw
             if (!result.success && (step.stepType !== "STATEMENT" || result.error)) {
                 throw new Error(result.error?.message || `Execution failed at step ${step.stepOrder}`);
@@ -259,14 +259,14 @@ export class BaseExecutor {
             console.log(`Step execution result: `, result);
             return {
                 ...result,
-                localVariables: executionContext.localVariables, 
-                outputVariables: this.outputVariables,           
+                localVariables: executionContext.localVariables,
+                outputVariables: this.outputVariables,
                 updatedPage: executionContext.page,
                 currentPageName: this.currentPageName,
                 allPages: this.listPages(),
                 pageHistory: this.pageHistory,
             };
-        } catch (error : any) {
+        } catch (error: any) {
             throw error; // This throws to the gateway, which we just fixed above!
         }
     }
@@ -278,7 +278,7 @@ export class BaseExecutor {
         const stepNumber: number = step.stepOrder;
         try {
             await page.waitForLoadState('load', { timeout: 30000 });
-        } catch (error : any) {
+        } catch (error: any) {
             console.log('Navigation wait timeout or page already loaded');
         }
 
@@ -450,7 +450,14 @@ export class BaseExecutor {
         try {
             switch (actionId) {
                 case 'NAV_001': // Navigate to URL
-                    await page.goto(params.url);
+                    const targetUrl = params.url || params.value;
+                    console.log(`[NAV_001] Executing navigation sequence to endpoint: "${targetUrl}"`);
+
+                    if (!targetUrl) {
+                        throw new Error("Navigation action failed: No target URL parameter string supplied.");
+                    }
+
+                    await page.goto(targetUrl);
                     break;
                 case 'NAV_002': // Reload Page
                     try {
@@ -473,7 +480,7 @@ export class BaseExecutor {
                     try {
                         await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.click.bind(this.actionUtils));
                         break;
-                    } catch (error : any) {
+                    } catch (error: any) {
                         // Handle the case where the element does not exist
                         break;
                     }
@@ -512,7 +519,7 @@ export class BaseExecutor {
                     const tempFileName = `upload_${Date.now()}_${params.fileName}`;
                     try {
                         await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.uploadFile.bind(this.actionUtils), tempFileName, fileData, params.timeout);
-                    } catch (error : any) {
+                    } catch (error: any) {
                         throw error;
                     }
                     break;
@@ -698,7 +705,7 @@ export class BaseExecutor {
             if (this.browsers) {
                 await this.browsers.close();
             }
-        } catch (error : any) {
+        } catch (error: any) {
             console.error('Error closing browser resources:', error);
         }
         console.log(`Browser resources closed successfully.`);
