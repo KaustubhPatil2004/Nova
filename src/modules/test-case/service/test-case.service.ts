@@ -114,7 +114,8 @@ export class TestCaseService {
             testName: updateData.testName,
             actions: updateData.actions,
             modifiedBy: jwtPayload.email,
-            modifiedAt: new Date()
+            modifiedAt: new Date(),
+            ...(updateData.workflowId !== undefined && { workflowId: updateData.workflowId }),
         };
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         return await this.testCaseModel.findOneAndUpdate(
@@ -156,7 +157,7 @@ export class TestCaseService {
         const testCases = await this.testCaseModel.find({
             'actions.actionId': actionId
         }).select('_id testName').exec();
-        
+
         return testCases.map(tc => ({
             id: (tc._id as any).toString(),
             name: tc.testName
@@ -212,7 +213,7 @@ export class TestCaseService {
         return { status: testCase?.status || 'UNKNOWN' };
     }
 
-    async cloneTestCase(sourceId: string, newTestName: string, jwtPayload: JwtPayload): Promise<{ _id: string }> {
+    async cloneTestCase(sourceId: string, newTestName: string, jwtPayload: JwtPayload, workflowId?: string): Promise<{ _id: string }> {
         const sourceTestCase = await this.getTestCaseById(sourceId, jwtPayload);
 
         if (!sourceTestCase) {
@@ -225,11 +226,11 @@ export class TestCaseService {
         }
 
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
-        const existingTestCase = await this.testCaseModel.findOne({ 
-            testName: newTestName, 
-            ...teamFilter 
+        const existingTestCase = await this.testCaseModel.findOne({
+            testName: newTestName,
+            ...teamFilter
         });
-        
+
         if (existingTestCase) {
             throw {
                 success: false,
@@ -253,10 +254,12 @@ export class TestCaseService {
         clonedTestCase.status = 'ACTIVE';
         clonedTestCase.createdBy = jwtPayload.email;
         clonedTestCase.modifiedBy = jwtPayload.email;
-        
-        // Corrected variable mapping keys using access control bindings
         clonedTestCase.team = team;
         clonedTestCase.squad = squad;
+
+        if (workflowId !== undefined) {
+            clonedTestCase.workflowId = workflowId;
+        }
 
         const newTestCase = new this.testCaseModel(clonedTestCase);
         const savedTestCase = await newTestCase.save();
