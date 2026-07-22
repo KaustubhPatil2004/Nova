@@ -9,6 +9,8 @@ export interface DeltaTestWorkflowResult {
   workflowId: string;
   status: string;
   failureReason?: string;
+  /** Deep link to this work flow's execution report in NOVA. */
+  resultUrl?: string;
 }
 
 export interface DeltaTestResultsPayload {
@@ -16,14 +18,24 @@ export interface DeltaTestResultsPayload {
   env: string;
   results: DeltaTestWorkflowResult[];
   runId?: string;
+  /** Deep link to the whole suite run in NOVA — the same for every result in the batch. */
+  suiteResultUrl?: string;
+  suiteName?: string;
 }
 
 /** Resolved connection settings: base url + plaintext key, from wherever they live. */
 interface ResolvedConfig {
   baseUrl: string;
   apiKey: string;
+  novaWebUrl: string;
   enabled: boolean;
 }
+
+/**
+ * Fallback for NOVA's public address when nothing is configured — the value the suite-report
+ * email has always hardcoded, so links keep working exactly as they do today.
+ */
+const DEFAULT_NOVA_WEB_URL = 'https://nova.healthrx.co.in';
 
 /**
  * Posts suite results back to DeltaTest.
@@ -64,15 +76,21 @@ export class DeltaTestService {
 
   /** DB config first, env second. Never throws — resolution failure means "not configured". */
   private async resolve(): Promise<ResolvedConfig> {
+    const envNovaWebUrl =
+      this.clean(process.env.NOVA_WEB_URL).replace(/\/$/, '') || DEFAULT_NOVA_WEB_URL;
     const envConfig: ResolvedConfig = {
       baseUrl: this.clean(process.env.DELTATEST_BASE_URL).replace(/\/$/, ''),
       apiKey: this.clean(process.env.DELTATEST_API_KEY),
+      novaWebUrl: envNovaWebUrl,
       enabled: true,
     };
     try {
       const doc = await this.configModel.findOne({ key: 'default' }).exec();
       const baseUrl = this.clean(doc?.baseUrl).replace(/\/$/, '');
-      if (!doc || !baseUrl) return envConfig;
+      // The web url is resolved independently of baseUrl: an admin may set only one of them,
+      // and a stored link base should still be honoured while credentials come from env.
+      const novaWebUrl = this.clean(doc?.novaWebUrl).replace(/\/$/, '') || envNovaWebUrl;
+      if (!doc || !baseUrl) return { ...envConfig, novaWebUrl };
 
       let apiKey = '';
       if (doc.apiKeyEncrypted) {
@@ -85,14 +103,19 @@ export class DeltaTestService {
             'Stored DeltaTest API key could not be decrypted (JWT_SECRET may have changed). ' +
               'Re-save it at Settings → DeltaTest.',
           );
-          return { baseUrl, apiKey: '', enabled: doc.enabled !== false };
+          return { baseUrl, apiKey: '', novaWebUrl, enabled: doc.enabled !== false };
         }
       }
-      return { baseUrl, apiKey, enabled: doc.enabled !== false };
+      return { baseUrl, apiKey, novaWebUrl, enabled: doc.enabled !== false };
     } catch (error: any) {
       this.logger.error(`Could not read DeltaTest config from DB: ${error?.message ?? error}`);
       return envConfig;
     }
+  }
+
+  /** NOVA's public web base, for building result links. Never empty (falls back). */
+  async getNovaWebUrl(): Promise<string> {
+    return (await this.resolve()).novaWebUrl;
   }
 
   /** True when base url + API key are available and reporting is enabled. */
@@ -104,6 +127,7 @@ export class DeltaTestService {
   /** Non-secret status for the admin screen: never exposes the key itself. */
   async getStatus(): Promise<{
     baseUrl: string;
+    novaWebUrl: string;
     isApiKeyConfigured: boolean;
     enabled: boolean;
     isConfigured: boolean;
@@ -114,6 +138,7 @@ export class DeltaTestService {
     const c = await this.resolve();
     return {
       baseUrl: c.baseUrl,
+      novaWebUrl: c.novaWebUrl,
       isApiKeyConfigured: Boolean(c.apiKey),
       enabled: c.enabled,
       isConfigured: Boolean(c.baseUrl && c.apiKey && c.enabled),
@@ -121,13 +146,15 @@ export class DeltaTestService {
     };
   }
 
-  /** Save base url / API key / enabled. Only the fields provided are changed. */
+  /** Save base url / web url / API key / enabled. Only the fields provided are changed. */
   async saveConfig(
-    input: { baseUrl?: string; apiKey?: string; enabled?: boolean },
+    input: { baseUrl?: string; novaWebUrl?: string; apiKey?: string; enabled?: boolean },
     updatedBy?: string,
   ): Promise<void> {
     const update: Record<string, unknown> = { updatedBy };
     if (input.baseUrl !== undefined) update.baseUrl = input.baseUrl.trim().replace(/\/$/, '');
+    if (input.novaWebUrl !== undefined)
+      update.novaWebUrl = input.novaWebUrl.trim().replace(/\/$/, '');
     if (input.enabled !== undefined) update.enabled = input.enabled;
     // An omitted apiKey keeps the stored one; an explicit "" clears it. That's what lets an
     // admin edit the base url without re-typing a secret the UI can never read back.
@@ -186,6 +213,8 @@ export class DeltaTestService {
           areaPath: payload.areaPath,
           env: payload.env,
           runId: payload.runId,
+          suiteName: payload.suiteName,
+          suiteResultUrl: payload.suiteResultUrl,
           results: payload.results,
         }),
         signal: controller.signal,

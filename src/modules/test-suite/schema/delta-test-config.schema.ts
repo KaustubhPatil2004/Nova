@@ -33,6 +33,16 @@ export class DeltaTestConfig {
   @Prop({ type: String, default: '' })
   apiKeyEncrypted: string;
 
+  /**
+   * NOVA's own public web address, used to build the result links sent to DeltaTest.
+   *
+   * Separate from `baseUrl` (which points at DeltaTest) because these links are rendered to
+   * a human in DeltaTest and must resolve in *their* browser — so it has to be NOVA's
+   * externally reachable URL, not whatever host the backend happens to run on.
+   */
+  @Prop({ type: String, default: '' })
+  novaWebUrl: string;
+
   /** Master switch — lets an admin pause reporting without discarding the credential. */
   @Prop({ type: Boolean, default: true })
   enabled: boolean;
