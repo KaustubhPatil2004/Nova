@@ -105,7 +105,9 @@ jobs:
           export JWT_SECRET
           export NODE_ENV
           export PORT
-          
+          export DELTATEST_BASE_URL
+          export DELTATEST_API_KEY
+
           nohup npm run start:prod-execute-test > backend.log 2>&1 &
           echo $! > backend.pid
           echo "Backend PID: $(cat backend.pid)"
@@ -134,6 +136,12 @@ jobs:
           JWT_SECRET: $(JWT_SECRET)
           NODE_ENV: prod_test
           PORT: $(BACKEND_PORT)
+          # DeltaTest result callback. The agent-side backend is what finishes the run, so
+          # it is what reports results back. Both are optional: if the variable group does
+          # not define them they resolve empty and the callback is skipped entirely, leaving
+          # the run behaving exactly as before.
+          DELTATEST_BASE_URL: $(DELTATEST_BASE_URL)
+          DELTATEST_API_KEY: $(DELTATEST_API_KEY)
 
       # Login to get auth token
       - script: |

@@ -1,8 +1,9 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, HttpCode, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger';
 import { TestSuiteService } from '../service/test-suite.service';
 import { CreateSuiteDto, SuiteScheduleDto } from '../dtos/create-suite.dto';
 import { UpdateSuiteDto } from '../dtos/update-suite.dto';
+import { TriggerSuiteDto } from '../dtos/trigger-suite.dto';
 import { JwtPayload } from 'src/auth/jwt-payload.interface';
 
 @ApiTags('Test Suites')
@@ -100,13 +101,24 @@ export class TestSuiteController {
   }
 
   @Post(':suiteId/run')
-  @ApiOperation({ summary: 'Run a test suite' })
+  @ApiOperation({
+    summary: 'Run a test suite',
+    description:
+      'Triggers the suite via the Azure pipeline. An external caller (e.g. DeltaTest) may ' +
+      'send an optional body identifying itself and where results should be reported; the ' +
+      'body is optional, so existing callers are unaffected.',
+  })
   @ApiParam({ name: 'suiteId', description: 'Suite ID' })
+  @ApiBody({ type: TriggerSuiteDto, required: false })
   @ApiResponse({ status: 200, description: 'Suite execution started' })
   @ApiResponse({ status: 400, description: 'Suite is already running or has no test cases' })
-  async runSuite(@Param('suiteId') suiteId: string, @Req() req: any) {
+  async runSuite(
+    @Param('suiteId') suiteId: string,
+    @Req() req: any,
+    @Body() trigger?: TriggerSuiteDto,
+  ) {
     const jwtPayload = req.user as JwtPayload;
-    const result = await this.testSuiteService.runSuite(suiteId, jwtPayload);
+    const result = await this.testSuiteService.runSuite(suiteId, jwtPayload, 'MANUAL', trigger);
     return {
       success: true,
       ...result,
