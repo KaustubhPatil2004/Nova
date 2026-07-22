@@ -9,6 +9,11 @@ import { CommonModule } from 'src/common/common.module';
 import { MailModule } from '../mail/mail.module';
 import { CronUpdateQueue, CronUpdateQueueModel } from '../suite-scheduler/schema/cron-update-queue.schema';
 import { TestReportModule } from '../test-reports/test-report.module';
+import { SuiteRunTrigger, SuiteRunTriggerSchema } from './schema/suite-run-trigger.schema';
+import { DeltaTestConfig, DeltaTestConfigSchema } from './schema/delta-test-config.schema';
+import { DeltaTestService } from './service/delta-test.service';
+import { DeltaTestConfigController } from './controller/delta-test-config.controller';
+import { EncryptionService } from 'src/common/test-executor/service/encryption.service';
 
 @Module({
   imports: [
@@ -16,14 +21,16 @@ import { TestReportModule } from '../test-reports/test-report.module';
       { name: TestSuite.name, schema: TestSuiteSchema },
       { name: TestSuiteRun.name, schema: TestSuiteRunSchema },
       { name: CronUpdateQueue.name, schema: CronUpdateQueueModel },
+      { name: SuiteRunTrigger.name, schema: SuiteRunTriggerSchema },
+      { name: DeltaTestConfig.name, schema: DeltaTestConfigSchema },
     ]),
     TestCaseModule,
     CommonModule,
-    MailModule, 
+    MailModule,
     TestReportModule,
   ],
-  controllers: [TestSuiteController],
-  providers: [TestSuiteService],
+  controllers: [TestSuiteController, DeltaTestConfigController],
+  providers: [TestSuiteService, DeltaTestService, EncryptionService],
   exports: [TestSuiteService],
 })
 export class TestSuiteModule {}

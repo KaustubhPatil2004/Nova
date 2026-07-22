@@ -5,6 +5,7 @@ import { TestCaseDocument, TestCaseSchema } from "../schema/test-case.schema";
 import { TestActionDocument } from "src/modules/test-actions/schema/test-actions.schema";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
 import { TestExecutionLogService } from "../../test-reports/service/test-execution-log.service";
+import { ErrorDetails } from "src/modules/test-reports/schema/test-execution-log.schema";
 import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 import { ExecutedTestCaseDto } from "../dtos/executed-test-case.dto";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
@@ -69,7 +70,15 @@ export class TestCaseService {
         ).exec();
     }
 
-    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<{ status: string }> {
+    /**
+     * Execute one test case.
+     *
+     * `errorDetails` is returned alongside the status (additive — existing callers that
+     * only read `.status` are unaffected). The executor already produces it; it used to be
+     * dropped here, which left callers reporting a bare "FAILED" with no reason. External
+     * consumers of a suite run (e.g. the DeltaTest integration) need the actual message.
+     */
+    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<{ status: string; errorDetails?: ErrorDetails }> {
         console.log(`🚀 Service: Initiating execution for test case: ${testCaseForExecution.testId}`);
         await this.updateTestCaseById(testCaseForExecution.testId, { status: 'IN_PROGRESS' }, jwtPayload);
         const response = await this.testExecutorService.executeTestCase(testCaseForExecution, jwtPayload);
@@ -79,7 +88,7 @@ export class TestCaseService {
         await this.updateTestCaseById(testCaseForExecution.testId, { status: 'ACTIVE', lastRunAt: new Date(), lastRunStatus: response.status }, jwtPayload);
         console.log(`🚀 Service: Test case updated post execution: ${testCaseForExecution.testId}`);
         this.testExecutorService.deleteTestCaseExecutionRecord(testCaseForExecution.testId);
-        return { status: response.status };
+        return { status: response.status, errorDetails: response.errorDetails };
     }
 
     async abortTestCaseExecution(testCaseId: string, jwtPayload: JwtPayload): Promise<boolean> {
