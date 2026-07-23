@@ -34,7 +34,7 @@ export class ActionUtils {
 
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector, fingerprint);
-        
+
         // Wait for stability BEFORE attempting any interaction
         await this.waitForStability(loc);
 
@@ -112,7 +112,7 @@ export class ActionUtils {
         try {
             await loc.waitFor({ state: "visible", timeout: options.timeout });
             isVisible = true;
-        } catch (error : any) {
+        } catch (error: any) {
             // Element not visible, will try fallback strategies
         }
 
@@ -366,7 +366,7 @@ export class ActionUtils {
                         }
                         break;
                 }
-            } catch (error : any) {
+            } catch (error: any) {
                 console.warn(`Primary text extraction failed for ${tagName}, trying fallback methods:`, error.message);
 
                 // Fallback methods in order of preference
@@ -442,22 +442,27 @@ export class ActionUtils {
             const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
             const targetElement = await CommonUtils.getLocatorFromPageOrFrame(frame, selector, fingerprint);
 
-            // Wait for the target element to be visible
+            // File inputs are commonly hidden by design (e.g. Salesforce's slds-assistive-text) —
+            // only require "attached", not "visible", before checking the element type.
             await targetElement.waitFor({ state: "attached", timeout: 3000 });
-            await targetElement.waitFor({ state: "visible", timeout: 3000 });
 
-            // Check the element type and determine upload strategy
             const elementTag = await targetElement.evaluate(el => el.tagName.toLowerCase());
             const elementType = await targetElement.getAttribute('type');
 
             console.log(`Upload target: tag=${elementTag}, type=${elementType}, selector=${selector}`);
 
             if (elementTag === 'input' && elementType === 'file') {
-                // Strategy 1: Direct file input - upload directly
                 console.log('Direct file input detected, uploading directly');
+                const debugInfo = await targetElement.evaluate((el: any) => ({
+                    id: el.id, name: el.name, ariaDescribedby: el.getAttribute('aria-describedby'),
+                    ariaLabelledby: el.getAttribute('aria-labelledby'),
+                    nearestLabelText: el.closest('div')?.querySelector('label')?.textContent?.trim()
+                }));
+                console.log('[UPLOAD TARGET IDENTITY]', debugInfo);
                 await targetElement.setInputFiles(tempFilePath);
             } else {
-                // Strategy 2: Button/CTA that triggers hidden file input
+                // Strategy 2: Button/CTA — this path clicks the element, so it does need to be visible
+                await targetElement.waitFor({ state: "visible", timeout: 3000 });
                 console.log('Button/CTA detected, searching for hidden file input');
 
                 // Try to find and upload to hidden file input directly first
@@ -468,7 +473,7 @@ export class ActionUtils {
                         await hiddenFileInput.setInputFiles(tempFilePath);
                         console.log('File uploaded directly to hidden input');
                         return;
-                    } catch (error : any) {
+                    } catch (error: any) {
                         console.log('Direct hidden input upload failed, trying click approach');
                     }
                 }
@@ -535,7 +540,7 @@ export class ActionUtils {
                         console.log(`File uploaded via file chooser using strategy ${i + 1}`);
                         uploadSuccess = true;
                         break;
-                    } catch (error : any) {
+                    } catch (error: any) {
                         console.log(`Strategy ${i + 1} failed:`, error.message);
                     }
                 }
@@ -555,7 +560,7 @@ export class ActionUtils {
 
             console.log('File upload completed successfully');
 
-        } catch (error : any) {
+        } catch (error: any) {
             console.error('File upload failed:', error);
             throw error;
         } finally {
@@ -661,20 +666,6 @@ export class ActionUtils {
             }
         }
 
-        // Strategy 3: Look for any hidden file input on the page
-        const allHiddenFileInputs = frame.locator('input[type="file"][style*="display: none"], input[type="file"][style*="visibility: hidden"], input[type="file"].hidden');
-        if (await allHiddenFileInputs.count() > 0) {
-            console.log('Found hidden file input on page');
-            return allHiddenFileInputs.first();
-        }
-
-        // Strategy 4: Look for any file input (even if not explicitly hidden)
-        const anyFileInput = frame.locator('input[type="file"]').first();
-        if (await anyFileInput.count() > 0) {
-            console.log('Found any file input as last resort');
-            return anyFileInput;
-        }
-
         return null;
     }
     private async findHiddenFileInputAggressive(frame: any): Promise<any> {
@@ -750,7 +741,7 @@ export class ActionUtils {
                 const ariaExpanded = await comboboxButton.getAttribute('aria-expanded');
                 isExpanded = ariaExpanded === 'true';
                 console.log(`[selectComboboxOption] Dropdown initial state: ${isExpanded ? 'OPEN' : 'CLOSED'} (aria-expanded="${ariaExpanded}")`);
-            } catch (error : any) {
+            } catch (error: any) {
                 console.log(`[selectComboboxOption] Could not determine aria-expanded state:`, error.message);
             }
 
@@ -878,7 +869,7 @@ export class ActionUtils {
                                     console.log(`[Strategy 5] SUCCESS: Clicked match ${i} (${tagName}) in dropdown ${d}`);
                                     return;
                                 }
-                            } catch (error : any) {
+                            } catch (error: any) {
                                 console.log(`[Strategy 5] Dropdown ${d} Match ${i} failed:`, error.message);
                                 continue;
                             }
@@ -931,7 +922,7 @@ export class ActionUtils {
                     }
 
                     return; // Success!
-                } catch (error : any) {
+                } catch (error: any) {
                     lastError = error;
                     console.log(`[selectComboboxOption] Strategy ${i + 1} failed:`, error.message);
                     // Continue to next strategy
@@ -945,7 +936,7 @@ export class ActionUtils {
                 `Selector: ${selector}`
             );
 
-        } catch (error : any) {
+        } catch (error: any) {
             console.error(`[selectComboboxOption] Critical error:`, error);
             throw new Error(`Failed to select combobox option "${option}": ${error.message}`);
         }
