@@ -358,7 +358,13 @@ export class TestSuiteService {
    */
   private async notifyExternalTrigger(
     run: TestSuiteRunDocument,
-    testCaseResults: { workflowId?: string; status: string; errorMessage?: string }[],
+    testCaseResults: {
+      workflowId?: string;
+      status: string;
+      errorMessage?: string;
+      testCaseId?: string;
+      executionId?: string;
+    }[],
   ): Promise<void> {
     try {
       // to be uncommented 
@@ -368,6 +374,11 @@ export class TestSuiteService {
       const trigger = await this.suiteRunTriggerModel.findOne({ adoRunId: run.buildId }).exec();
       if (!trigger || trigger.source !== DELTA_TEST_SOURCE) return;
 
+      // Result links let a DeltaTest user jump straight from a milestone status to the NOVA
+      // run that produced it, instead of having to hunt for it by name and timestamp.
+      const webUrl = (await this.deltaTestService.getNovaWebUrl()).replace(/\/$/, '');
+      const suiteResultUrl = `${webUrl}/suite-execution/${run.suiteId}?runId=${run.runId}`;
+
       // Only test cases actually linked to a DeltaTest workflow are reportable.
       const results: DeltaTestWorkflowResult[] = testCaseResults
         .filter(tc => (tc.workflowId || '').trim())
@@ -375,6 +386,10 @@ export class TestSuiteService {
           workflowId: (tc.workflowId as string).trim(),
           status: tc.status,
           failureReason: tc.status === 'FAILED' ? tc.errorMessage : undefined,
+          // Per-work-flow report — more precise than the suite link, which is also sent.
+          resultUrl: tc.testCaseId
+            ? `${webUrl}/test-reports/${tc.testCaseId}?executionId=${tc.executionId ?? ''}`
+            : undefined,
         }));
 
       if (results.length === 0) {
@@ -398,6 +413,8 @@ export class TestSuiteService {
         areaPath: trigger.deltaTest?.areaPath || '',
         env: trigger.deltaTest?.environment || '',
         runId: run.buildId,
+        suiteName: run.suiteName,
+        suiteResultUrl,
         results,
       });
     } catch (error: any) {

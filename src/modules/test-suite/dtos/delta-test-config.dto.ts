@@ -18,6 +18,17 @@ export class SaveDeltaTestConfigDto {
   @MaxLength(512)
   apiKey?: string;
 
+  @ApiPropertyOptional({
+    example: 'https://nova.healthrx.co.in',
+    description:
+      "NOVA's public web address, used to build the result links shown in DeltaTest. Must be " +
+      'reachable from the DeltaTest user’s browser.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  novaWebUrl?: string;
+
   @ApiPropertyOptional({ example: true, description: 'Pause reporting without losing the key.' })
   @IsOptional()
   @IsBoolean()
@@ -26,6 +37,7 @@ export class SaveDeltaTestConfigDto {
 
 export class DeltaTestConfigStatusDto {
   @ApiProperty() baseUrl: string;
+  @ApiProperty() novaWebUrl: string;
   @ApiProperty() isApiKeyConfigured: boolean;
   @ApiProperty() enabled: boolean;
   @ApiProperty() isConfigured: boolean;
