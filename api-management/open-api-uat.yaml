@@ -29,6 +29,8 @@ tags:
     description: Interactive Session Editor - browser automation sessions
   - name: files
     description: File storage (upload/download) backed by GridFS
+  - name: delta-test
+    description: DeltaTest integration configuration and result reporting
 servers:
   - url: https://dev-api.healthrx.co.in/automation-nova-be
 security:
@@ -1174,7 +1176,11 @@ paths:
     post:
       operationId: TestSuiteController_runSuite
       summary: Run a test suite
-      description: Runs a test suite via the pipeline
+      description: >-
+        Triggers the suite via the Azure pipeline. An external caller (e.g.
+        DeltaTest) may send an optional body identifying itself and where results
+        should be reported; the body is optional, so existing callers are
+        unaffected.
       tags:
         - test-suites
       parameters:
@@ -1184,6 +1190,12 @@ paths:
           description: Suite ID
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggerSuiteDto"
       responses:
         "201":
           description: Suite execution started
@@ -1341,6 +1353,81 @@ paths:
                 $ref: "#/components/schemas/SuccessMessageResponse"
         "404":
           description: Suite not found
+  /delta-test/config:
+    get:
+      operationId: DeltaTestConfigController_getConfig
+      summary: Get DeltaTest integration status
+      description: >-
+        Admin only. Never returns the API key — only whether one is configured.
+      tags:
+        - delta-test
+      responses:
+        "200":
+          description: DeltaTest integration status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: "#/components/schemas/DeltaTestConfigStatusDto"
+        "403":
+          description: Admin access required
+    put:
+      operationId: DeltaTestConfigController_saveConfig
+      summary: Save DeltaTest base url / API key / enabled flag
+      description: >-
+        Admin only. Omit apiKey to keep the stored one (so the base url can be
+        edited without re-typing the secret); send an empty string to clear it.
+      tags:
+        - delta-test
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveDeltaTestConfigDto"
+      responses:
+        "200":
+          description: DeltaTest settings saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/DeltaTestConfigStatusDto"
+        "403":
+          description: Admin access required
+  /delta-test/config/api-key:
+    delete:
+      operationId: DeltaTestConfigController_clearApiKey
+      summary: Remove the stored DeltaTest API key (keeps the base url)
+      description: Admin only.
+      tags:
+        - delta-test
+      responses:
+        "200":
+          description: DeltaTest API key removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/DeltaTestConfigStatusDto"
+        "403":
+          description: Admin access required
   /test-reports/execution-history/{testCaseId}:
     get:
       operationId: TestReportController_getExecutionHistoryByTestCaseId
@@ -2406,3 +2493,73 @@ components:
             $ref: "#/components/schemas/FileInfo"
         total:
           type: number
+    TriggerContextDto:
+      type: object
+      description: Routing context an external system sends when it triggers a suite.
+      properties:
+        milestoneId:
+          type: integer
+        environment:
+          type: string
+          maxLength: 50
+        areaPath:
+          type: string
+          maxLength: 255
+        pipelineId:
+          type: integer
+    TriggerSuiteDto:
+      type: object
+      description: >-
+        Optional routing body an external system sends when triggering a suite.
+        Every field is optional so a body-less run behaves exactly as before.
+      properties:
+        source:
+          type: string
+          maxLength: 50
+          description: Who is asking. Only 'delta-test' currently causes a result callback.
+        context:
+          $ref: "#/components/schemas/TriggerContextDto"
+    SaveDeltaTestConfigDto:
+      type: object
+      properties:
+        baseUrl:
+          type: string
+          maxLength: 512
+          example: https://cortex.example.com
+        apiKey:
+          type: string
+          maxLength: 512
+          example: cortex_xxxxxxxxxxxxxxxxxxxx
+          description: >-
+            Cortex API key. Omit to keep the stored key; send "" to clear it.
+            Never returned.
+        novaWebUrl:
+          type: string
+          maxLength: 512
+          example: https://nova.healthrx.co.in
+          description: >-
+            NOVA's public web address, used to build the result links shown in
+            DeltaTest. Must be reachable from the DeltaTest user's browser.
+        enabled:
+          type: boolean
+          example: true
+          description: Pause reporting without losing the key.
+    DeltaTestConfigStatusDto:
+      type: object
+      properties:
+        baseUrl:
+          type: string
+        novaWebUrl:
+          type: string
+        isApiKeyConfigured:
+          type: boolean
+        enabled:
+          type: boolean
+        isConfigured:
+          type: boolean
+        source:
+          type: string
+          enum:
+            - database
+            - environment
+            - none
