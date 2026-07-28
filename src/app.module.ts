@@ -18,6 +18,7 @@ import { TestSuiteModule } from './modules/test-suite/test-suite.module';
 import { MailModule } from './modules/mail/mail.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { SuiteSchedulerModule } from './modules/suite-scheduler/suite-scheduler.module';
+import { HelpModule } from './modules/help/help.module';
 
 
 @Module({
@@ -41,6 +42,7 @@ import { SuiteSchedulerModule } from './modules/suite-scheduler/suite-scheduler.
     TestSuiteModule,
     MailModule,
     SuiteSchedulerModule,
+    HelpModule,
   ],
 })
 export class AppModule {}
