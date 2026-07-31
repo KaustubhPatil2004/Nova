@@ -20,13 +20,10 @@ async function bootstrap() {
       'http://127.0.0.1:5173',
     ]
     : [
-      'http://localhost:3000',   // React dev server
-      'http://localhost:8080',   // Alternative frontend port
-      'http://localhost:5173',   // Vite dev server
-      'http://localhost:4200',   // Angular dev server
-      'http://127.0.0.1:3000',   // Local IP variations
-      'http://127.0.0.1:8080',
-      'http://127.0.0.1:5173',
+      // Dev: allow any localhost / 127.0.0.1 port. Vite falls back to 5174, 5175, … when 5173 is
+      // busy, so pinning exact ports keeps breaking CORS on login. This regex covers them all and is
+      // dev-only — the production branch above stays a strict allow-list.
+      /^http:\/\/(localhost|127\.0\.0\.1):\d+$/,
     ];
 
   app.enableCors({
