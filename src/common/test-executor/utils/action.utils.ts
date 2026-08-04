@@ -22,6 +22,24 @@ export class ActionUtils {
         }
     }
 
+    // Chromium only opens the native date/time/month/week picker when the click lands
+    // exactly on the tiny calendar-icon indicator it renders — a normal center click just
+    // places a text cursor in the field. showPicker() is the browser's own API to force it
+    // open regardless of click position; it's a no-op (and safely swallowed) for any other
+    // element type, so it's safe to call unconditionally after every successful click.
+    // Deliberately excludes 'color': unlike the others (in-page overlays), showPicker() on
+    // an <input type="color"> opens a native OS-level dialog with no dismiss handler here.
+    private async openNativePickerIfApplicable(loc: any): Promise<void> {
+        try {
+            await loc.evaluate((el: any) => {
+                const pickableTypes = ['date', 'time', 'month', 'week', 'datetime-local'];
+                if (el?.tagName === 'INPUT' && pickableTypes.includes(el.type) && typeof el.showPicker === 'function') {
+                    el.showPicker();
+                }
+            });
+        } catch { }
+    }
+
     // 2. Updated click method
     async click(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         try {
@@ -53,6 +71,7 @@ export class ActionUtils {
         if (isVisible) {
             try {
                 await loc.click({ force: options.force, timeout: options.timeout });
+                await this.openNativePickerIfApplicable(loc);
                 return;
             } catch (e) {
                 console.log('[ActionUtils.click] Standard click failed, falling back to force click');
@@ -68,6 +87,7 @@ export class ActionUtils {
 
         try {
             await loc.click({ force: true, timeout: options.timeout });
+            await this.openNativePickerIfApplicable(loc);
             return;
         } catch (forceError: any) {
             // Final desperate attempt: Native JS click

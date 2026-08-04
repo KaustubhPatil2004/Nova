@@ -11,7 +11,7 @@
     "start": "nest start",
     "start:dev": "cross-env NODE_ENV=dev nest start --watch",
     "start:debug": "cross-env NODE_ENV=dev nest start --debug --watch",
-    "start:debug-prod": "cross-env NODE_ENV=prod cross-env PORT=9002 cross-env DELTATEST_API_KEY=cortex_oVuzPiqB_a8YsBpFy2nCb3wdUA8dOmmD cross-env DELTATEST_BASE_URL=http://localhost:8000 nest start --debug --watch",
+    "start:debug-prod": "cross-env NODE_ENV=prod cross-env DELTATEST_API_KEY=cortex_oVuzPiqB_a8YsBpFy2nCb3wdUA8dOmmD cross-env DELTATEST_BASE_URL=http://localhost:8000 nest start --debug --watch",
     "start:prod-execute-test": "cross-env NODE_ENV=prod_test nest start",
     "start:prod": "node dist/src/main",
     "swagger": "ts-node swagger.ts",

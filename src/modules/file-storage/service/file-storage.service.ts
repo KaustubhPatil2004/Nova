@@ -31,11 +31,11 @@ export class FileStorageService {
   }
 
   async uploadFile(
-    fileName: string, 
-    buffer: Buffer, 
-    contentType?: string,
-    metadata?: any,
-    actionId?: string
+    fileName: string,
+    buffer: Buffer,
+    contentType: string | undefined,
+    metadata: any,
+    actionId: string
   ): Promise<{ fileId: ObjectId; fileName: string; size: number }> {
     try {
       const bucket = this.getGridFSBucket(); // Use the getter method
@@ -68,14 +68,22 @@ export class FileStorageService {
                 fileId: uploadStream.id,
                 uploadDate: new Date(),
                 size: buffer.length,
-                actionId: actionId || null
+                actionId: actionId
             });
-            newFile.save();
-          resolve({
-            fileId: uploadStream.id,
-            fileName: fileName,
-            size: buffer.length
-          });
+            newFile.save()
+                .then(() => {
+                    resolve({
+                        fileId: uploadStream.id,
+                        fileName: fileName,
+                        size: buffer.length
+                    });
+                })
+                .catch((error: any) => {
+                    // Metadata record failed to persist — roll back the orphaned GridFS blob so
+                    // it can't linger as an unfindable file, then surface the real failure.
+                    bucket.delete(uploadStream.id).catch(() => {});
+                    reject(new BadRequestException(`Failed to save file metadata: ${error.message}`));
+                });
         });
 
         uploadStream.on('error', (error) => {

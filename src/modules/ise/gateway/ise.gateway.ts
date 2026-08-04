@@ -21,6 +21,7 @@ import { FileStorageService } from 'src/modules/file-storage/service/file-storag
 import { GlobalPropertiesService } from 'src/modules/resources/service/global-properties.service';
 import { JwtPayload } from 'src/auth/jwt-payload.interface';
 import { TestCaseService } from 'src/modules/test-case/service/test-case.service';
+import { PreviousStatementResult } from 'src/common/test-executor/interfaces/executor.interface';
 
 @WebSocketGateway({
   cors: {
@@ -46,6 +47,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     lastFrameTime: number;
     baseExecutor?: BaseExecutor;
     localVariables?: { [key: string]: string };
+    previousStatementResult?: PreviousStatementResult;
     jwtPayload: JwtPayload;
   }>();
 
@@ -342,6 +344,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           );
           session.baseExecutor = executor;
           session.localVariables = {};
+          session.previousStatementResult = undefined;
         }
         let steps;
         if (data.type === 'runStep') {
@@ -358,9 +361,27 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           });
           return;
         }
+        // ✅ Thread the previous sibling statement's result through so ELSE/ELSE_IF steps
+        // correctly see whether the preceding IF/ELSE_IF actually failed.
+        // - runAction executes the whole action's steps in this one loop, so start fresh.
+        // - runStep executes one step per call, so continue from what ran last in this session.
+        let previousStatementResult: PreviousStatementResult = data.type === 'runAction'
+          ? ({} as PreviousStatementResult)
+          : (session.previousStatementResult || ({} as PreviousStatementResult));
+        // If a single ELSE/ELSE_IF step is run in true isolation (no relevant step ran
+        // before it in this session), treat it as if the preceding IF failed so the user's
+        // explicit "run this step" request still executes its body.
+        if (data.type === 'runStep' && !previousStatementResult.statementType &&
+          (data.step?.statementType === 'ELSE' || data.step?.statementType === 'ELSE_IF')) {
+          previousStatementResult = { stepType: 'STATEMENT', statementType: 'IF', conditionResult: false };
+        }
         for (const step of steps) {
           try {
-            const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {}, jwtPayload);
+            const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {}, jwtPayload, previousStatementResult);
+            previousStatementResult = result.previousStatementResult;
+            if (data.type === 'runStep') {
+              session.previousStatementResult = previousStatementResult;
+            }
             console.log(`Running step: ${JSON.stringify(step)}`);
             // ✅ If page was updated (new page opened or switched), update ISE service
             if (result.updatedPage && result.updatedPage !== page) {
