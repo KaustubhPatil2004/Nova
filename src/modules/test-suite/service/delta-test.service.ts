@@ -202,37 +202,69 @@ export class DeltaTestService {
     const timeoutMs = Number(process.env.DELTATEST_TIMEOUT_MS || 30000);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    const url = `${config.baseUrl}/deltatest/pipelines/webhook/nova-results`;
+    const requestBody = {
+      areaPath: payload.areaPath,
+      env: payload.env,
+      runId: payload.runId,
+      suiteName: payload.suiteName,
+      suiteResultUrl: payload.suiteResultUrl,
+      results: payload.results,
+    };
+    const requestBodyJson = JSON.stringify(requestBody);
+
+    // Full request diagnostics. The API key is deliberately NOT logged — headers are shown
+    // with the key redacted, since these logs are published as a pipeline artifact.
+    this.logger.log(
+      `DeltaTest callback → POST ${url}\n` +
+        `  config source base url: ${config.baseUrl} (web url: ${config.novaWebUrl})\n` +
+        `  headers: ${JSON.stringify({ 'Content-Type': 'application/json', 'x-api-key': '***redacted***' })}\n` +
+        `  body: ${requestBodyJson}`,
+    );
+
     try {
-      const response = await fetch(`${config.baseUrl}/deltatest/pipelines/webhook/nova-results`, {
+      const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': config.apiKey,
         },
-        body: JSON.stringify({
-          areaPath: payload.areaPath,
-          env: payload.env,
-          runId: payload.runId,
-          suiteName: payload.suiteName,
-          suiteResultUrl: payload.suiteResultUrl,
-          results: payload.results,
-        }),
+        body: requestBodyJson,
         signal: controller.signal,
       });
 
+      // Read the response body once, as text, so it can be logged whether or not the call
+      // succeeded and regardless of whether DeltaTest returns JSON or plain text.
+      const responseText = await response.text().catch(() => '<unreadable response body>');
+
       if (!response.ok) {
-        // Body is not echoed: it can restate the request, and this runs on a build agent
-        // whose logs are published as a pipeline artifact.
-        this.logger.error(`DeltaTest rejected the results callback (HTTP ${response.status})`);
+        this.logger.error(
+          `DeltaTest rejected the results callback: HTTP ${response.status} ${response.statusText}\n` +
+            `  url: ${url}\n` +
+            `  response body: ${responseText}`,
+        );
         return false;
       }
+
       this.logger.log(
         `DeltaTest results posted for ${payload.results.length} workflow(s) ` +
-          `[area=${payload.areaPath}, env=${payload.env}]`,
+          `[area=${payload.areaPath}, env=${payload.env}] — HTTP ${response.status}\n` +
+          `  response body: ${responseText}`,
       );
       return true;
     } catch (error: any) {
-      this.logger.error(`DeltaTest results callback failed: ${error?.message ?? error}`);
+      // `fetch` surfaces a generic "fetch failed"; the real reason (ENOTFOUND / ECONNREFUSED /
+      // ETIMEDOUT / cert error) lives on `error.cause`. Log both, plus the url we tried to
+      // reach, so a network/DNS problem on the build agent is diagnosable from the pipeline log.
+      const cause = error?.cause;
+      const causeDetail = cause
+        ? ` (cause: ${cause.code ?? ''} ${cause.message ?? cause})`.trimEnd()
+        : '';
+      this.logger.error(
+        `DeltaTest results callback to ${url} failed: ${error?.message ?? error}${causeDetail}\n` +
+          `  body sent: ${requestBodyJson}`,
+      );
       return false;
     } finally {
       clearTimeout(timer);
