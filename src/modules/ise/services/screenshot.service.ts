@@ -12,15 +12,18 @@ export interface ScreenshotConfig {
 @Injectable()
 export class ScreenshotService {
   private lastScreenshot: Buffer | null = null;
-  private screenshotInProgress = false;
+  // ScreenshotService is a singleton shared across every concurrent session, so this must be
+  // scoped per-page (not a single shared boolean) — otherwise one session's in-flight or slow
+  // capture silently blocks every other session's frames from being captured, with no error.
+  private screenshotsInProgress = new WeakSet<Page>();
 
   async captureScreenshot(
     page: Page,
     config: ScreenshotConfig,
   ): Promise<Buffer | null> {
-    if (!page || this.screenshotInProgress) return null;
+    if (!page || this.screenshotsInProgress.has(page)) return null;
 
-    this.screenshotInProgress = true;
+    this.screenshotsInProgress.add(page);
     try {
       const startTime = Date.now();
 
@@ -46,7 +49,7 @@ export class ScreenshotService {
       console.error('Screenshot error:', error);
       return null;
     } finally {
-      this.screenshotInProgress = false;
+      this.screenshotsInProgress.delete(page);
     }
   }
 
@@ -76,10 +79,6 @@ export class ScreenshotService {
 
   getLastScreenshot(): Buffer | null {
     return this.lastScreenshot;
-  }
-
-  isScreenshotInProgress(): boolean {
-    return this.screenshotInProgress;
   }
 
   calculateOptimalSettings(captureTime: number, currentConfig: ScreenshotConfig): {
