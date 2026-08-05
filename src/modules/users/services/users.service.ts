@@ -112,9 +112,15 @@ export class UsersService {
         ? [{ team: user.team, squad: user.squad }]
         : [];
 
-    // Determine active team/squad
-    const activeTeam = user.activeTeam || (teams.length > 0 ? teams[0].team : user.team) || '';
-    const activeSquad = user.activeSquad || (teams.length > 0 ? teams[0].squad : user.squad) || '';
+    // Determine active team/squad — trust the persisted active selection only if it still
+    // matches a team the user currently belongs to; otherwise fall back to the first live team.
+    // Admins are exempt from the membership check: switchTeam() lets them select any team
+    // regardless of their own teams[], so requiring membership here would silently revert
+    // that choice on every subsequent login.
+    const persistedIsValid = !!user.activeTeam &&
+      (user.role === UserRole.ADMIN || teams.some(t => t.team === user.activeTeam && t.squad === user.activeSquad));
+    const activeTeam = persistedIsValid ? user.activeTeam! : (teams.length > 0 ? teams[0].team : user.team) || '';
+    const activeSquad = persistedIsValid ? user.activeSquad! : (teams.length > 0 ? teams[0].squad : user.squad) || '';
 
     const userObj = user.toObject();
     const jwtPayload: JwtPayload = {

@@ -134,12 +134,12 @@ export class BaseExecutor {
                     actionParameters: action.parameters,
                     localVariables: localVariables,
                     actionContext: action.context,
-                    globalProperties: await this.globalPropertiesService.getDecryptedGlobalProperties(action.squad),
+                    globalProperties: await this.globalPropertiesService.getDecryptedGlobalProperties(action.team),
                     actionId: actionDetails.actionId,
                     actionName: action.actionName
                 };
                 // 🔍 Debug log to verify globalProperties are loaded
-                console.log(`[DEBUG] testAction.squad: "${action?.squad}"`);
+                console.log(`[DEBUG] testAction.team: "${action?.team}"`);
                 // console.log(`[DEBUG] globalProperties loaded:`, executionContext.globalProperties);
 
                 let previousStatementResult: PreviousStatementResult = {} as PreviousStatementResult;
@@ -214,7 +214,7 @@ export class BaseExecutor {
     }
 
     // ...existing code...
-    async runSingleStep(page: Page, step: PlaywrightStep, actionContext: string, actionId: string, testCaseParameters: TestActionParameter[], webSocketClient: WebSocket, localVariables: { [key: string]: string }, jwtPayload: JwtPayload): Promise<any> {
+    async runSingleStep(page: Page, step: PlaywrightStep, actionContext: string, actionId: string, testCaseParameters: TestActionParameter[], webSocketClient: WebSocket, localVariables: { [key: string]: string }, jwtPayload: JwtPayload, previousStatementResult?: PreviousStatementResult): Promise<any> {
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
@@ -243,13 +243,13 @@ export class BaseExecutor {
             actionParameters: testAction ? testAction.parameters : [],
             localVariables: localVariables,
             actionContext: actionContext || testAction?.context || "",
-            globalProperties: testAction ? await this.globalPropertiesService.getDecryptedGlobalProperties(testAction.squad) : [],
+            globalProperties: testAction ? await this.globalPropertiesService.getDecryptedGlobalProperties(testAction.team) : [],
             actionId: testAction?.id || "",
             actionName: testAction?.actionName || "",
             outputVariables: this.outputVariables, // ✅ Pass outputVariables
         };
         try {
-            const result = await this.interpreterService.interpret(step, executionContext, this, {} as PreviousStatementResult, webSocketClient);
+            const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult || {} as PreviousStatementResult, webSocketClient);
 
             // Hard-stop if interpret fails but didn't throw
             if (!result.success && (step.stepType !== "STATEMENT" || result.error)) {
@@ -265,6 +265,9 @@ export class BaseExecutor {
                 currentPageName: this.currentPageName,
                 allPages: this.listPages(),
                 pageHistory: this.pageHistory,
+                // ✅ Let the caller (gateway) thread this into the next step, so IF/ELSE_IF/ELSE
+                // siblings executed one step at a time still see the real preceding condition result
+                previousStatementResult: { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success } as PreviousStatementResult,
             };
         } catch (error: any) {
             throw error; // This throws to the gateway, which we just fixed above!
@@ -384,6 +387,14 @@ export class BaseExecutor {
                 if (outputVar !== undefined) {
                     console.log(`[PARAMETER→OUTPUT fallback] Found in outputVariables: "${paramValue}" → "${outputVar.value}"`);
                     return outputVar.value;
+                }
+
+                // ✅ testCaseParam not found at all — this param name might itself be a global property key
+                // (e.g. Run Step mode, where there is no real test case / testCaseParameter list)
+                const globalEntry = (executionContext.globalProperties || []).find(gp => gp.globalProperty === paramValue);
+                if (globalEntry) {
+                    console.log(`[PARAMETER→GLOBAL direct] Found: "${paramValue}" → "${globalEntry.value}"`);
+                    return globalEntry.value ?? paramValue;
                 }
 
                 return paramValue;
@@ -515,7 +526,10 @@ export class BaseExecutor {
                     break;
                 case 'FOR_006': // Upload File
                     const fileId = await this.fileStorageService.getFileIdByFileName(params.fileName);
-                    const fileData = await this.fileStorageService.downloadFile(fileId!);
+                    if (!fileId) {
+                        throw new Error(`Upload File failed: no file named "${params.fileName}" was found. Make sure it was uploaded from within this action.`);
+                    }
+                    const fileData = await this.fileStorageService.downloadFile(fileId);
                     const tempFileName = `upload_${Date.now()}_${params.fileName}`;
                     try {
                         await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.uploadFile.bind(this.actionUtils), tempFileName, fileData, params.timeout);
@@ -606,6 +620,11 @@ export class BaseExecutor {
                     const uuid = JSFunctionUtils.generateUUID();
                     this.checkAndSetOutputVariable(isOutputParameter, params.variableName, uuid, executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = uuid;
+                    break;
+                case 'JSF_007': // Execute JSF to get date and time after adding days/hours/minutes/seconds
+                    const dateTimeResult = JSFunctionUtils.getDateTimeAfterAdding(params.format, parseInt(params.days || '0'), parseInt(params.hours || '0'), parseInt(params.minutes || '0'), parseInt(params.seconds || '0'));
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, dateTimeResult, executionContext.actionId, executionContext.actionName);
+                    localVariables![params.variableName] = dateTimeResult;
                     break;
                 case 'PAGE_001': // Click and Store New Page
                     const newPage = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.clickAndOpenPage.bind(this.actionUtils), this.contexts);

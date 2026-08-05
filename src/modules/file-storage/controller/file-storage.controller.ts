@@ -41,6 +41,10 @@ export class FileStorageController {
     if (!file) {
       throw new BadRequestException('No file uploaded');
     }
+    const actionId = body.actionId?.trim();
+    if (!actionId) {
+      throw new BadRequestException('actionId is required — save the test action before uploading a file to it');
+    }
 
     const fileName = body.name?.trim() || file.originalname;
     const result = await this.fileStorageService.uploadFile(
@@ -51,7 +55,7 @@ export class FileStorageController {
         uploadedBy: 'system', // You can add user info here
         tags: [], // Add tags if needed
       },
-      body.actionId
+      actionId
     );
 
     return {
