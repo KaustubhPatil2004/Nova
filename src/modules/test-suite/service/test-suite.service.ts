@@ -222,9 +222,12 @@ export class TestSuiteService {
         // ✅ FIX: Assert as any to bypass local watch-mode cache mismatch
         const executionResult: any = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
         console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
-        
-        // ✅ FIX: Changed structural string match evaluation from 'PASSED' to 'SUCCESS'
-        tc.status = executionResult?.status === 'SUCCESS' ? 'PASSED' : 'FAILED';
+
+        // TestCaseService.executeTestCase() already translates BaseExecutor's 'SUCCESS'/'FAILED'
+        // into 'PASSED'/'FAILED' (see TestExecutorService.executeTestCase) before it gets here —
+        // comparing against 'SUCCESS' can never match, which made every test case report FAILED
+        // regardless of actual outcome.
+        tc.status = executionResult?.status === 'PASSED' ? 'PASSED' : 'FAILED';
         tc.executionId = testCaseForExecution.executionId;
         tc.errorMessage = executionResult?.errorDetails?.errorMessage;
         return tc;
@@ -255,9 +258,12 @@ export class TestSuiteService {
         // ✅ FIX: Assert as any to bypass local watch-mode cache mismatch
         const executionResult: any = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
         console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
-        
-        // ✅ FIX: Changed structural string match evaluation from 'PASSED' to 'SUCCESS'
-        tc.status = executionResult?.status === 'SUCCESS' ? 'PASSED' : 'FAILED';
+
+        // TestCaseService.executeTestCase() already translates BaseExecutor's 'SUCCESS'/'FAILED'
+        // into 'PASSED'/'FAILED' (see TestExecutorService.executeTestCase) before it gets here —
+        // comparing against 'SUCCESS' can never match, which made every test case report FAILED
+        // regardless of actual outcome.
+        tc.status = executionResult?.status === 'PASSED' ? 'PASSED' : 'FAILED';
         tc.executionId = testCaseForExecution.executionId;
         tc.errorMessage = executionResult?.errorDetails?.errorMessage;
 
