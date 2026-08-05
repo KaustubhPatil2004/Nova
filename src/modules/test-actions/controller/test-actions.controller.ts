@@ -86,7 +86,7 @@ export class TestActionsController {
             const jwtPayload = req.user as JwtPayload;
             const result = await this.testActionsService.saveTestAction(testActionSaveDto, jwtPayload);
             return result;
-        } catch (error) {
+        } catch (error : any) {
             if (error.statusCode && error.statusCode === 409) {
                 throw new ConflictException(error.message);
             }
@@ -116,7 +116,7 @@ export class TestActionsController {
         const jwtPayload = req.user as JwtPayload;
         try {
             return this.testActionsService.createTestAction(testActionCreateDto, jwtPayload);
-        } catch (error) {
+        } catch (error : any) {
             if (error.statusCode && error.statusCode === 409) {
                 throw new ConflictException(error.message);
             }
@@ -147,7 +147,7 @@ export class TestActionsController {
         const jwtPayload = req.user as JwtPayload;
         try {
             return await this.testActionsService.updateTestAction(testActionUpdateDto.id, testActionUpdateDto, jwtPayload);
-        } catch (error) {
+        } catch (error : any) {
             if (error.statusCode && error.statusCode === 409) {
                 throw new ConflictException(error.message);
             }
@@ -301,7 +301,7 @@ export class TestActionsController {
 
         try {
             return await this.testActionsService.cloneTestAction(dto, jwtPayload);
-        } catch (error) {
+        } catch (error : any) {
             if (error.statusCode === 404) {
                 throw new NotFoundException(error.message);
             }
@@ -328,7 +328,7 @@ export class TestActionsController {
 
         try {
             return await this.testActionsService.deleteTestAction(dto.id, jwtPayload);
-        } catch (error) {
+        } catch (error : any) {
             if (error.statusCode === 404) {
                 throw new NotFoundException(error.message);
             }

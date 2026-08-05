@@ -2007,7 +2007,7 @@ function generateIterativeParentSiblingLocators(
         });
         console.log(`   ✅ [${idx + 1}] ${loc.type}: "${loc.locator}" (score: ${baseScore + uniquenessBonus})`);
       }
-    } catch (error) {
+    } catch (error : any) {
       // Skip invalid locators
     }
   });
@@ -2133,7 +2133,7 @@ function validateScoreAndFilter(
       } else {
         console.log(`    ❌ DISCARDED: Does not resolve to target\n`);
       }
-    } catch (error) {
+    } catch (error : any) {
       console.log(`    ❌ ERROR: ${(error as Error).message}\n`);
     }
   });
@@ -2257,7 +2257,7 @@ function validateLocator(
     } else {
       elements = Array.from(root.querySelectorAll(selector));
     }
-  } catch (error) {
+  } catch (error : any) {
     console.log(`      ❌ Query failed: ${(error as Error).message}`);
     return { valid: false, uniqueness: 'NON_UNIQUE' };
   }
@@ -2321,7 +2321,7 @@ function validateLocator(
           return { valid: true, uniqueness: 'SCOPED' };
         }
       }
-    } catch (error) {
+    } catch (error : any) {
       console.log(`      ⚠️ Scoped query failed: ${(error as Error).message}`);
     }
   }
@@ -2393,7 +2393,7 @@ function resolveCandidate(candidate: LocatorCandidate, root: Document): Element[
     }
 
     return [];
-  } catch (error) {
+  } catch (error : any) {
     console.warn(`Failed to resolve locator: ${candidate.locator}`, error);
     return [];
   }
@@ -3415,7 +3415,7 @@ function validatePierceSelector(
       count: currentElements.length,
       index: index
     };
-  } catch (error) {
+  } catch (error : any) {
     console.warn(`Failed to validate pierce selector: ${selector}`, error);
     return { isUnique: false, count: 0, index: -1 };
   }
@@ -3454,7 +3454,7 @@ function validateXPathUniqueness(xpath: string, targetElement: Element, root: Do
       count: matchingElements.length,
       matchingElements: matchingElements
     };
-  } catch (error) {
+  } catch (error : any) {
     console.warn(`Failed to validate XPath: ${xpath}`, error);
     return { isUnique: false, count: 0, matchingElements: [] };
   }
@@ -3504,7 +3504,7 @@ function generateRobustXPaths(element: Element, root: Document = document): Arra
         // Still add to xpaths array for potential indexing later
         xpaths.push({ xpath, score, strategy, isUnique: false });
       }
-    } catch (error) {
+    } catch (error : any) {
       console.error(`❌ Error testing XPath (${strategy}): ${xpath}`, error);
     }
   };

@@ -35,7 +35,7 @@ export class PlaywrightService {
 
       try{
         this.browser = await chromium.launch(launchOptions);
-      }catch(error){
+      }catch (error : any){
         console.log("launchOptions Error:",error);
         throw error;
       }
@@ -61,7 +61,7 @@ export class PlaywrightService {
 
     try {
       await page.goto(url);
-    } catch (error) {
+    } catch (error : any) {
       console.error('Error navigating to URL:', error);
       await page.close();
       await context.close();
@@ -90,7 +90,7 @@ export class PlaywrightService {
           }
         }
       }
-    } catch (error) {
+    } catch (error : any) {
       console.error('Error closing browser session:', error);
     }
   }
@@ -108,7 +108,7 @@ export class PlaywrightService {
         await this.browser.close();
         this.browser = null;
       }
-    } catch (error) {
+    } catch (error : any) {
       console.error('Error closing all browser sessions:', error);
     }
   }

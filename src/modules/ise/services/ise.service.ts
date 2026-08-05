@@ -106,7 +106,7 @@ export class IseService implements OnModuleDestroy {
           }
         }).catch(() => { });
 
-      } catch (error) {
+      } catch (error: any) {
         console.error(`Error handling new page in session ${session.id}:`, error);
       }
     });
@@ -139,7 +139,7 @@ export class IseService implements OnModuleDestroy {
     if (noOfPages > 1) {
       // If the closed page was active, switch to another page first
       const wasActive = session.getActivePageInfo()?.pageId === pageId;
-      
+
       session.removePage(pageId);
 
       if (wasActive && session.pages.length > 0) {
@@ -255,7 +255,7 @@ export class IseService implements OnModuleDestroy {
 
         this.userSessions.delete(sessionId);
         console.log(`Session closed for user: ${sessionId}`);
-      } catch (error) {
+      } catch (error: any) {
         console.error(`Error closing session ${sessionId}:`, error);
       }
     }
@@ -384,9 +384,24 @@ export class IseService implements OnModuleDestroy {
           await page.reload();
           break;
         case 'navigate':
-          await page.goto(eventData.url);
-          session.url = eventData.url;
-          break;
+          let targetUrl = (eventData.url || '').trim();
+          // Normalize URL — add https:// if user pastes without protocol
+          if (targetUrl && !targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
+            targetUrl = 'https://' + targetUrl;
+          }
+          if (!targetUrl) {
+            return { type: 'error', message: 'No URL provided' };
+          }
+          await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+          session.url = targetUrl;
+          return {
+            type: 'navigated',
+            success: true,
+            url: targetUrl,
+            pages: session.getPageIds(),
+            activePageId: session.getActivePageInfo()?.pageId,
+          };
+          // break;
         case 'switchPage':
           // Handle page switching
           if (eventData.pageId) {
@@ -434,15 +449,15 @@ export class IseService implements OnModuleDestroy {
           break;
         case 'rightClick':
           const locatorDetails: LocatorSaveResult = await this.highlightElementAtCoordinates(page, eventData.x, eventData.y, session, jwtPayload, true);
-          const existingLocator = await this.locatorService.findLocatorByContextAndFingerprint(session.context, jwtPayload,locatorDetails.data?.fingerprint);
+          const existingLocator = await this.locatorService.findLocatorByContextAndFingerprint(session.context, jwtPayload, locatorDetails.data?.fingerprint);
           console.log("Locator Details from right-click:", locatorDetails);
-          return locatorDetails.saved ? 
-                  { type: "locatorData", message: "Locator Saved", data: existingLocator || locatorDetails.data, isSaved: !!existingLocator } 
-                  : 
-                  { type: "locatorNotSaved", message: locatorDetails.message, error: locatorDetails.error };
+          return locatorDetails.saved ?
+            { type: "locatorData", message: "Locator Saved", data: existingLocator || locatorDetails.data, isSaved: !!existingLocator }
+            :
+            { type: "locatorNotSaved", message: locatorDetails.message, error: locatorDetails.error };
       }
       return null;
-    } catch (error) {
+    } catch (error: any) {
       console.error(`Error handling browser event for session ${sessionId}:`, error);
     }
   }
@@ -457,14 +472,14 @@ export class IseService implements OnModuleDestroy {
     // Check if this page already exists in the session
     const existingPageIndex = session.pages.findIndex(p => p.page === newPage);
 
-    if (existingPageIndex || existingPageIndex!==-1) {
+    if (existingPageIndex || existingPageIndex !== -1) {
       // Page already tracked, just make it active
       session.setActivePage(existingPageIndex);
       console.log(`✅ Set existing page ${existingPageIndex} as active`);
     } else {
       // New page, add it to tracking
       const pageId = `page_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      session.addPage(newPage,newPage.url())
+      session.addPage(newPage, newPage.url())
       session.setActivePage(session.pages.length - 1);
       console.log(`✅ Added new page ${pageId} to session`);
 
@@ -495,7 +510,7 @@ export class IseService implements OnModuleDestroy {
         await page.keyboard.press(eventData.key);
       }
 
-    } catch (error) {
+    } catch (error: any) {
       console.error("❌ Error:", error);
     }
   }
@@ -560,7 +575,7 @@ export class IseService implements OnModuleDestroy {
     this.cleanupInterval = setInterval(async () => {
       try {
         await this.cleanupInactiveSessions();
-      } catch (error) {
+      } catch (error: any) {
         console.error('Error during automatic cleanup:', error);
       }
     }, 10 * 60 * 1000); // 10 minutes
@@ -584,14 +599,14 @@ export class IseService implements OnModuleDestroy {
     for (const [sessionId, session] of this.userSessions.entries()) {
       try {
         await this.playwrightService.closeBrowserSession(session.page);
-      } catch (error) {
+      } catch (error: any) {
         console.error(`Error closing session ${sessionId}:`, error);
       }
     }
     this.userSessions.clear();
   }
 
-  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity,jwtPayload: JwtPayload, isRightClick?:boolean): Promise<LocatorSaveResult> {
+  private async highlightElementAtCoordinates(page: Page, x: number, y: number, session: StreamingSessionEntity, jwtPayload: JwtPayload, isRightClick?: boolean): Promise<LocatorSaveResult> {
     try {
       // Get element information and highlight it
       const isFunctionExposed = await page.evaluate(() => {
@@ -615,7 +630,7 @@ export class IseService implements OnModuleDestroy {
             }
             await this.locatorService.addNewLocator(session.context, locatorData, jwtPayload);
             return { success: true, message: 'Locator saved successfully!' };
-          } catch (error) {
+          } catch (error: any) {
             console.error('Error saving locator:', error);
             return { success: false, message: 'Failed to save locator: ' + error.message };
           }
@@ -629,7 +644,7 @@ export class IseService implements OnModuleDestroy {
       );
       console.log("Highlight result:", JSON.stringify(result));
       return result || { saved: false, message: "Failed to highlight element" };
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error highlighting element:', error);
       return { saved: false, error: error.message };
     }

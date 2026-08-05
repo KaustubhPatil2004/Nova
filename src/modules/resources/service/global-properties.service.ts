@@ -17,8 +17,8 @@ export class GlobalPropertiesService {
     ) { }
 
     /**
-     * Get MongoDB filter for team-based access for global properties
-     * Uses 'teamName' and 'squadName' fields instead of 'team' and 'squad'
+     * Get MongoDB filter for team-based access for global properties.
+     * Uses the 'teamName' field (squadName is informational only, not part of access scoping).
      */
     private getGlobalPropertiesTeamFilter(jwtPayload: JwtPayload): object {
         if (this.accessControlService.isAdmin(jwtPayload)) {
@@ -49,7 +49,7 @@ export class GlobalPropertiesService {
     async saveGlobalProperty(body: SaveGlobalPropertyDto, jwtPayload: JwtPayload): Promise<GlobalPropertiesDocument> {
         const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
         const existingData = await this.globalPropertiesModel
-            .find({ squadName: squad, teamName: team, propertyName: body.propertyName})
+            .find({ teamName: team, propertyName: body.propertyName})
             .select('propertyName propertyValue appEnvironment isProtected')
             .exec();
         if (existingData && existingData.length > 0) {
@@ -61,7 +61,7 @@ export class GlobalPropertiesService {
         if (body.isProtected) {
             try {
                 propertyValue = this.encryptionService.encrypt(body.propertyValue);
-            } catch (error) {
+            } catch (error : any) {
                 throw new BadRequestException('Failed to encrypt property value');
             }
         }
@@ -93,9 +93,9 @@ export class GlobalPropertiesService {
         }));
     }
 
-    async getDecryptedGlobalProperties(squad:string): Promise<GlobalPropertiesResponseDto[]> {
+    async getDecryptedGlobalProperties(team: string): Promise<GlobalPropertiesResponseDto[]> {
         const data = await this.globalPropertiesModel
-            .find({ squadName: squad})
+            .find({ teamName: team})
             .select('_id propertyName propertyValue appEnvironment isProtected')
             .exec();
         return data.map(property => {
@@ -103,7 +103,7 @@ export class GlobalPropertiesService {
             try {
                 if(property.isProtected)
                     decryptedValue = this.encryptionService.decrypt(property.propertyValue);
-            } catch (error) {
+            } catch (error : any) {
                 decryptedValue = 'Decryption failed';
             }   
             return {
@@ -131,7 +131,7 @@ export class GlobalPropertiesService {
         if (body.isProtected) {
             try {
                 propertyValue = this.encryptionService.encrypt(body.propertyValue);
-            } catch (error) {
+            } catch (error : any) {
                 throw new BadRequestException('Failed to encrypt property value');
             }
         }

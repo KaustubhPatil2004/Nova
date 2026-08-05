@@ -21,6 +21,7 @@ import { FileStorageService } from 'src/modules/file-storage/service/file-storag
 import { GlobalPropertiesService } from 'src/modules/resources/service/global-properties.service';
 import { JwtPayload } from 'src/auth/jwt-payload.interface';
 import { TestCaseService } from 'src/modules/test-case/service/test-case.service';
+import { PreviousStatementResult } from 'src/common/test-executor/interfaces/executor.interface';
 
 @WebSocketGateway({
   cors: {
@@ -46,6 +47,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     lastFrameTime: number;
     baseExecutor?: BaseExecutor;
     localVariables?: { [key: string]: string };
+    previousStatementResult?: PreviousStatementResult;
     jwtPayload: JwtPayload;
   }>();
 
@@ -60,7 +62,12 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly fileStorageService: FileStorageService,
     private readonly globalPropertiesService: GlobalPropertiesService,
     private readonly testCaseService: TestCaseService,
-  ) { }
+  ) {
+    // ✅ Hook into locator modifications and broadcast to the active client pool
+    this.locatorService.registerLocatorsChangedListener(async (context, jwtPayload) => {
+      await this.broadcastUpdatedLocators(context, jwtPayload);
+    });
+  }
 
   async handleConnection(client: WebSocket, ...args: any[]) {
     // console.log('Client connected:', args[0].url);
@@ -75,7 +82,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         throw new Error('Invalid JWT token');
       }
       jwtPayload = JSON.parse(Buffer.from(payloadPart, 'base64').toString()) as JwtPayload;
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error parsing JWT token from session config:', error);
       this.sendMessage(client, {
         type: 'error',
@@ -138,7 +145,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           });
         });
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error creating user session:', error);
       this.sendMessage(client, {
         type: 'error',
@@ -200,7 +207,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         actionId: config.actionId || "",
         token: config.token || ""
       };
-    } catch (error) {
+    } catch (error: any) {
       console.warn('Failed to extract session config, using defaults');
       return {
         url: 'https://google.com',
@@ -264,31 +271,31 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       else if (data.type === "executeTestCase") {
         let executor: BaseExecutor;
         console.log("Executing test case via ISE Gateway:", data.testCaseId);
-          const testCase = await this.testCaseService.getTestCaseById(data.testCaseId, jwtPayload);
-          if (!testCase) {
-            this.sendMessage(client, {
-              type: 'error',
-              message: `Test case with id ${data.testCaseId} not found`,
-            });
-            return;
-          }
-          const testData: testCaseInterface = {
-            testId: data.testCaseId,
-            testName: testCase.testName || "Unnamed Test Case",
-            executionId: `exec-${data.testCaseId}-${Date.now()}`,
-            actions: testCase.actions || [],
-          }
-          executor = new BaseExecutor(
-            testData,
-            this.locatorService,
-            this.testActionService,
-            this.interpreterService,
-            this.testApiService,
-            this.fileStorageService,
-            this.globalPropertiesService
-          );
-          session.baseExecutor = executor;
-          session.localVariables = {};
+        const testCase = await this.testCaseService.getTestCaseById(data.testCaseId, jwtPayload);
+        if (!testCase) {
+          this.sendMessage(client, {
+            type: 'error',
+            message: `Test case with id ${data.testCaseId} not found`,
+          });
+          return;
+        }
+        const testData: testCaseInterface = {
+          testId: data.testCaseId,
+          testName: testCase.testName || "Unnamed Test Case",
+          executionId: `exec-${data.testCaseId}-${Date.now()}`,
+          actions: testCase.actions || [],
+        }
+        executor = new BaseExecutor(
+          testData,
+          this.locatorService,
+          this.testActionService,
+          this.interpreterService,
+          this.testApiService,
+          this.fileStorageService,
+          this.globalPropertiesService
+        );
+        session.baseExecutor = executor;
+        session.localVariables = {};
 
         const page = this.iseService.getPageBySessionId(session.sessionId);
         if (!page) {
@@ -311,10 +318,10 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
             pages: pagesInfo?.pageIds || [],
             activePageId: pagesInfo?.activePageId || null
           });
-        } catch (error) {
+        } catch (error: any) {
           this.sendMessage(client, {
             type: 'error',
-            message: `Failed to run step: ${error.message}`,
+            message: `Failed to execute test case: ${error.message}`,
           });
           return;
         }
@@ -337,6 +344,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           );
           session.baseExecutor = executor;
           session.localVariables = {};
+          session.previousStatementResult = undefined;
         }
         let steps;
         if (data.type === 'runStep') {
@@ -353,9 +361,27 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           });
           return;
         }
+        // ✅ Thread the previous sibling statement's result through so ELSE/ELSE_IF steps
+        // correctly see whether the preceding IF/ELSE_IF actually failed.
+        // - runAction executes the whole action's steps in this one loop, so start fresh.
+        // - runStep executes one step per call, so continue from what ran last in this session.
+        let previousStatementResult: PreviousStatementResult = data.type === 'runAction'
+          ? ({} as PreviousStatementResult)
+          : (session.previousStatementResult || ({} as PreviousStatementResult));
+        // If a single ELSE/ELSE_IF step is run in true isolation (no relevant step ran
+        // before it in this session), treat it as if the preceding IF failed so the user's
+        // explicit "run this step" request still executes its body.
+        if (data.type === 'runStep' && !previousStatementResult.statementType &&
+          (data.step?.statementType === 'ELSE' || data.step?.statementType === 'ELSE_IF')) {
+          previousStatementResult = { stepType: 'STATEMENT', statementType: 'IF', conditionResult: false };
+        }
         for (const step of steps) {
           try {
-            const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {}, jwtPayload);
+            const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {}, jwtPayload, previousStatementResult);
+            previousStatementResult = result.previousStatementResult;
+            if (data.type === 'runStep') {
+              session.previousStatementResult = previousStatementResult;
+            }
             console.log(`Running step: ${JSON.stringify(step)}`);
             // ✅ If page was updated (new page opened or switched), update ISE service
             if (result.updatedPage && result.updatedPage !== page) {
@@ -377,12 +403,33 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
               currentPageName: result.currentPageName,
               allPageNames: result.allPages,
             });
-          } catch (error) {
+          } catch (error: any) {
+            const pagesInfo = this.iseService.getSessionPages(session.sessionId);
+
             this.sendMessage(client, {
-              type: 'error',
-              message: `Failed to run step: ${error.message}`,
+              type: data.type === 'runStep' ? 'stepExecuted' : 'actionStepExecuted',
+              message: `Step (${step.stepOrder}) execution failed: ${error.message}`,
+              stepOrder: step.stepOrder,
+              success: false,
+              error: error.message || 'Execution error encountered',
+              pages: pagesInfo?.pageIds || [],
+              activePageId: pagesInfo?.activePageId || null,
             });
-            return;
+
+            if (data.type === 'runAction') {
+              // 👉 ADD THIS LOG TO PROVE THE BACKEND IS FIRING THE KILL SIGNAL
+              console.log(`[WEBSOCKET] Sending actionExecuted failure to frontend for action: ${actionId}`);
+
+              this.sendMessage(client, {
+                type: 'actionExecuted',
+                message: `Action (${actionId}) failed: ${error.message}`,
+                actionId: actionId,
+                success: false,
+                error: error.message
+              });
+            }
+
+            return; // Halt backend execution
           }
         }
         if (data.type === 'runAction') {
@@ -421,7 +468,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         }
         this.sendMessage(client, responseMessage);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error handling browser event:', error);
       this.sendMessage(client, {
         type: 'error',
@@ -520,8 +567,32 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.iseService.closeUserSession(session.sessionId);
       this.clientSessions.delete(client);
       console.log(`🧹 Cleaned up session ${session.sessionId}`);
-    } catch (error) {
+    } catch (error: any) {
       console.error(`❌ Error during cleanup for session ${session.sessionId}:`, error);
+    }
+  }
+
+  private async broadcastUpdatedLocators(context: string, jwtPayload: JwtPayload) {
+    try {
+      // 1. Fetch fresh locator list from DB matching context and permission filters
+      const updatedDocument = await this.locatorService.findLocatorsByContext(context, jwtPayload);
+      const locatorList = updatedDocument?.locators || [];
+
+      console.log(`[WEBSOCKET LIVE-SYNC] Broadcasting ${locatorList.length} updated locators for context: "${context}"`);
+
+      // 2. Locate all clients tied to this team session and update their side panels
+      for (const [client, session] of this.clientSessions.entries()) {
+        if (client.readyState === WebSocket.OPEN) {
+          this.sendMessage(client, {
+            type: 'locatorsRefreshed',
+            context: context,
+            locators: locatorList, // Sends the fully updated locator matrix array
+            timestamp: new Date().toISOString()
+          });
+        }
+      }
+    } catch (error: any) {
+      console.error('❌ Failed to broadcast synchronized locators payload:', error.message);
     }
   }
 }

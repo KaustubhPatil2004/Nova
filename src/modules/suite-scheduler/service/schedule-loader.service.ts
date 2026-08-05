@@ -76,7 +76,7 @@ export class ScheduleLoaderService implements OnModuleInit {
                                             console.log(`Executing scheduled suite: ${suite.name} (${suite.suiteId})`);
                                             console.log(`Suite ID: ${suite._id}`);
                                             await this.testSuiteService.runSuite(suite._id as any, {} as JwtPayload, 'CRON');
-                                        } catch (error) {
+                                        } catch (error : any) {
                                             console.error(`Failed to execute suite ${suite.suiteId}:`, error);
                                         }
                                     }, suite.schedule.timezone || 'Asia/Kolkata');
@@ -87,7 +87,7 @@ export class ScheduleLoaderService implements OnModuleInit {
                                     await record.deleteOne();
                                 }
                             }
-                        } catch (error) {
+                        } catch (error : any) {
                             console.error(`Error processing cron update for ${record.updateServiceName} with ID ${record.updatedRecordId}:`, error);
                             record.status = "FAILED";
                             await record.save();
@@ -108,7 +108,7 @@ export class ScheduleLoaderService implements OnModuleInit {
                 }
             }
             this.prevLeaderStatus = this.isLeader;
-        } catch (error) {
+        } catch (error : any) {
             if(error.code === 11000) {
                 console.error('Duplicate key error during leadership acquisition');
             } else {
@@ -149,7 +149,7 @@ export class ScheduleLoaderService implements OnModuleInit {
                         console.log(`Executing scheduled suite: ${suite.name} (${suite.suiteId})`);
                         console.log(`Suite ID: ${suite._id}`);
                         await this.testSuiteService.runSuite(suite._id as any, {} as JwtPayload, 'CRON');
-                    } catch (error) {
+                    } catch (error : any) {
                         console.error(`Failed to execute suite ${suite.suiteId}:`, error);
                     }
                 }

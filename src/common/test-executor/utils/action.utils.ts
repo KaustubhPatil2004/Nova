@@ -11,66 +11,92 @@ export interface IframeInfo {
 }
 
 export class ActionUtils {
+    private async waitForStability(loc: any): Promise<void> {
+        let lastBox = await loc.boundingBox();
+        for (let i = 0; i < 3; i++) {
+            await new Promise(r => setTimeout(r, 500));
+            const currentBox = await loc.boundingBox();
+            // If the element's position hasn't changed, it's stable
+            if (JSON.stringify(lastBox) === JSON.stringify(currentBox)) break;
+            lastBox = currentBox;
+        }
+    }
+
+    // Chromium only opens the native date/time/month/week picker when the click lands
+    // exactly on the tiny calendar-icon indicator it renders — a normal center click just
+    // places a text cursor in the field. showPicker() is the browser's own API to force it
+    // open regardless of click position; it's a no-op (and safely swallowed) for any other
+    // element type, so it's safe to call unconditionally after every successful click.
+    // Deliberately excludes 'color': unlike the others (in-page overlays), showPicker() on
+    // an <input type="color"> opens a native OS-level dialog with no dismiss handler here.
+    private async openNativePickerIfApplicable(loc: any): Promise<void> {
+        try {
+            await loc.evaluate((el: any) => {
+                const pickableTypes = ['date', 'time', 'month', 'week', 'datetime-local'];
+                if (el?.tagName === 'INPUT' && pickableTypes.includes(el.type) && typeof el.showPicker === 'function') {
+                    el.showPicker();
+                }
+            });
+        } catch { }
+    }
+
+    // 2. Updated click method
     async click(page: Page, selector: string, type: string, iframeDetails: IframeInfo, fingerprint?: ElementFingerprint, options: clickOptions = { force: false, timeout: 30000 }): Promise<void> {
         try {
             await page.waitForLoadState('domcontentloaded', { timeout: 10000 });
-        } catch {
-            // Continue even if timeout
-        }
+        } catch { }
 
-        // Try to wait for network idle (dynamic content)
         try {
             await page.waitForLoadState('networkidle', { timeout: 5000 });
-        } catch {
-            // Network might not become idle, continue anyway
-        }
+        } catch { }
+
         const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
         const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector, fingerprint);
+
+        // Wait for stability BEFORE attempting any interaction
+        await this.waitForStability(loc);
+
         let isVisible = false;
         try {
             await loc.waitFor({ state: "visible", timeout: options.timeout });
             isVisible = true;
-        } catch (error) {
-            // Element not visible, will try fallback strategies
-        }
+        } catch (error: any) { }
+
         try {
             await loc.scrollIntoViewIfNeeded({ timeout: 5000 });
-        } catch { }
-        try {
-            await loc.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await loc.evaluate((el: any) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
             await page.waitForTimeout(200);
         } catch { }
 
-        // If element is visible, perform normal click
         if (isVisible) {
-            await loc.click({ force: options.force, timeout: options.timeout });
-            return;
-        }
-
-        // --- FALLBACK STRATEGIES for non-visible elements ---
-        console.log('[ActionUtils.click] Element not visible, trying fallback strategies');
-
-        // Strategy 1: Check if this is a LWC icon element and try clicking parent button
-        const isLwcIcon = await this.isLightningIconElement(loc);
-        if (isLwcIcon) {
-            console.log('[ActionUtils.click] Detected LWC icon element, attempting parent button click');
-            const clicked = await this.clickLwcParentButton(loc);
-            if (clicked) {
-                console.log('[ActionUtils.click] Successfully clicked parent button');
+            try {
+                await loc.click({ force: options.force, timeout: options.timeout });
+                await this.openNativePickerIfApplicable(loc);
                 return;
+            } catch (e) {
+                console.log('[ActionUtils.click] Standard click failed, falling back to force click');
             }
         }
 
-        // Strategy 2: Force click as last resort
+        // --- FALLBACK STRATEGIES ---
+        const isLwcIcon = await this.isLightningIconElement(loc);
+        if (isLwcIcon) {
+            const clicked = await this.clickLwcParentButton(loc);
+            if (clicked) return;
+        }
+
         try {
-            console.log('[ActionUtils.click] Attempting force click');
             await loc.click({ force: true, timeout: options.timeout });
-            console.log('[ActionUtils.click] Force click succeeded');
+            await this.openNativePickerIfApplicable(loc);
             return;
         } catch (forceError: any) {
-            console.log('[ActionUtils.click] Force click failed:', forceError.message);
-            // Re-throw the original error with context
-            throw new Error(`Element is not visible and all fallback click strategies failed. Selector: ${selector}. Last error: ${forceError.message}`);
+            // Final desperate attempt: Native JS click
+            try {
+                await loc.evaluate((el: HTMLElement) => el.click());
+                return;
+            } catch (jsError) {
+                throw new Error(`Element is not visible and all fallback click strategies failed. Selector: ${selector}.`);
+            }
         }
     }
 
@@ -106,7 +132,7 @@ export class ActionUtils {
         try {
             await loc.waitFor({ state: "visible", timeout: options.timeout });
             isVisible = true;
-        } catch (error) {
+        } catch (error: any) {
             // Element not visible, will try fallback strategies
         }
 
@@ -360,7 +386,7 @@ export class ActionUtils {
                         }
                         break;
                 }
-            } catch (error) {
+            } catch (error: any) {
                 console.warn(`Primary text extraction failed for ${tagName}, trying fallback methods:`, error.message);
 
                 // Fallback methods in order of preference
@@ -436,22 +462,27 @@ export class ActionUtils {
             const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
             const targetElement = await CommonUtils.getLocatorFromPageOrFrame(frame, selector, fingerprint);
 
-            // Wait for the target element to be visible
+            // File inputs are commonly hidden by design (e.g. Salesforce's slds-assistive-text) —
+            // only require "attached", not "visible", before checking the element type.
             await targetElement.waitFor({ state: "attached", timeout: 3000 });
-            await targetElement.waitFor({ state: "visible", timeout: 3000 });
 
-            // Check the element type and determine upload strategy
             const elementTag = await targetElement.evaluate(el => el.tagName.toLowerCase());
             const elementType = await targetElement.getAttribute('type');
 
             console.log(`Upload target: tag=${elementTag}, type=${elementType}, selector=${selector}`);
 
             if (elementTag === 'input' && elementType === 'file') {
-                // Strategy 1: Direct file input - upload directly
                 console.log('Direct file input detected, uploading directly');
+                const debugInfo = await targetElement.evaluate((el: any) => ({
+                    id: el.id, name: el.name, ariaDescribedby: el.getAttribute('aria-describedby'),
+                    ariaLabelledby: el.getAttribute('aria-labelledby'),
+                    nearestLabelText: el.closest('div')?.querySelector('label')?.textContent?.trim()
+                }));
+                console.log('[UPLOAD TARGET IDENTITY]', debugInfo);
                 await targetElement.setInputFiles(tempFilePath);
             } else {
-                // Strategy 2: Button/CTA that triggers hidden file input
+                // Strategy 2: Button/CTA — this path clicks the element, so it does need to be visible
+                await targetElement.waitFor({ state: "visible", timeout: 3000 });
                 console.log('Button/CTA detected, searching for hidden file input');
 
                 // Try to find and upload to hidden file input directly first
@@ -462,7 +493,7 @@ export class ActionUtils {
                         await hiddenFileInput.setInputFiles(tempFilePath);
                         console.log('File uploaded directly to hidden input');
                         return;
-                    } catch (error) {
+                    } catch (error: any) {
                         console.log('Direct hidden input upload failed, trying click approach');
                     }
                 }
@@ -529,7 +560,7 @@ export class ActionUtils {
                         console.log(`File uploaded via file chooser using strategy ${i + 1}`);
                         uploadSuccess = true;
                         break;
-                    } catch (error) {
+                    } catch (error: any) {
                         console.log(`Strategy ${i + 1} failed:`, error.message);
                     }
                 }
@@ -549,7 +580,7 @@ export class ActionUtils {
 
             console.log('File upload completed successfully');
 
-        } catch (error) {
+        } catch (error: any) {
             console.error('File upload failed:', error);
             throw error;
         } finally {
@@ -559,7 +590,7 @@ export class ActionUtils {
                 await fs.unlink(tempFilePath);
                 console.log(`Cleaned up temp file: ${tempFilePath}`);
             } catch (cleanupError) {
-                console.warn(`Failed to cleanup temp file ${tempFilePath}:`, cleanupError.message);
+                console.warn(`Failed to cleanup temp file ${tempFilePath}:`, (cleanupError as any).message);
             }
         }
     }
@@ -655,20 +686,6 @@ export class ActionUtils {
             }
         }
 
-        // Strategy 3: Look for any hidden file input on the page
-        const allHiddenFileInputs = frame.locator('input[type="file"][style*="display: none"], input[type="file"][style*="visibility: hidden"], input[type="file"].hidden');
-        if (await allHiddenFileInputs.count() > 0) {
-            console.log('Found hidden file input on page');
-            return allHiddenFileInputs.first();
-        }
-
-        // Strategy 4: Look for any file input (even if not explicitly hidden)
-        const anyFileInput = frame.locator('input[type="file"]').first();
-        if (await anyFileInput.count() > 0) {
-            console.log('Found any file input as last resort');
-            return anyFileInput;
-        }
-
         return null;
     }
     private async findHiddenFileInputAggressive(frame: any): Promise<any> {
@@ -744,7 +761,7 @@ export class ActionUtils {
                 const ariaExpanded = await comboboxButton.getAttribute('aria-expanded');
                 isExpanded = ariaExpanded === 'true';
                 console.log(`[selectComboboxOption] Dropdown initial state: ${isExpanded ? 'OPEN' : 'CLOSED'} (aria-expanded="${ariaExpanded}")`);
-            } catch (error) {
+            } catch (error: any) {
                 console.log(`[selectComboboxOption] Could not determine aria-expanded state:`, error.message);
             }
 
@@ -872,7 +889,7 @@ export class ActionUtils {
                                     console.log(`[Strategy 5] SUCCESS: Clicked match ${i} (${tagName}) in dropdown ${d}`);
                                     return;
                                 }
-                            } catch (error) {
+                            } catch (error: any) {
                                 console.log(`[Strategy 5] Dropdown ${d} Match ${i} failed:`, error.message);
                                 continue;
                             }
@@ -920,12 +937,12 @@ export class ActionUtils {
                             console.log(`[selectComboboxOption] No span.slds-truncate found, skipping strict verification`);
                         }
                     } catch (verifyError) {
-                        console.log(`[selectComboboxOption] Verification failed:`, verifyError.message);
+                        console.log(`[selectComboboxOption] Verification failed:`, (verifyError as any).message);
                         throw verifyError;
                     }
 
                     return; // Success!
-                } catch (error) {
+                } catch (error: any) {
                     lastError = error;
                     console.log(`[selectComboboxOption] Strategy ${i + 1} failed:`, error.message);
                     // Continue to next strategy
@@ -939,7 +956,7 @@ export class ActionUtils {
                 `Selector: ${selector}`
             );
 
-        } catch (error) {
+        } catch (error: any) {
             console.error(`[selectComboboxOption] Critical error:`, error);
             throw new Error(`Failed to select combobox option "${option}": ${error.message}`);
         }

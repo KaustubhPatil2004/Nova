@@ -649,6 +649,50 @@
     ]
   },
   {
+    "actionType": "JsFunction",
+    "action": "Get Date and Time in Format after adding days/hours/minutes/seconds and Store in Variable",
+    "actionId": "JSF_007",
+    "description": "Get the current IST date and time after adding specified days, hours, minutes and seconds in a given combined format and store it in a variable.",
+    "parameters": [
+      {
+        "name": "format",
+        "type": "string",
+        "required": true,
+        "description": "The combined date-time format string, e.g. 'MM/DD/YYYY HH:MM:SS AM/PM'. Supported date tokens: 'YYYY-MM-DD', 'MM/DD/YYYY', 'DD-MM-YYYY', 'DD/MM/YYYY'. Supported time tokens: 'HH:MM:SS AM/PM', 'HH:MM AM/PM', 'HH:MM:SS', 'HH:MM'."
+      },
+      {
+        "name": "days",
+        "type": "string",
+        "required": false,
+        "description": "The number of days to add or subtract."
+      },
+      {
+        "name": "hours",
+        "type": "string",
+        "required": false,
+        "description": "The number of hours to add or subtract."
+      },
+      {
+        "name": "minutes",
+        "type": "string",
+        "required": false,
+        "description": "The number of minutes to add or subtract."
+      },
+      {
+        "name": "seconds",
+        "type": "string",
+        "required": false,
+        "description": "The number of seconds to add or subtract."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the resulting date and time."
+      }
+    ]
+  },
+  {
     "actionType": "Page Management",
     "action": "Click and Store New Page",
     "actionId": "PAGE_001",

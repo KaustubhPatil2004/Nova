@@ -16,7 +16,7 @@ export class ApiController{
         try{
             const response =  await this.apiService.addApi(requestBody, jwtPayload);
             return response;
-        } catch (error) {
+        } catch (error : any) {
             if(error.statusCode  === 409){
                 throw new ConflictException(error.message);
             }   
@@ -31,7 +31,7 @@ export class ApiController{
             const response = await this.apiService.getApisByContext(context, jwtPayload);
             return response;
         }
-        catch (error) {
+        catch (error : any) {
             if(error.statusCode  === 404){
                 throw new NotFoundException(error.message);
             }

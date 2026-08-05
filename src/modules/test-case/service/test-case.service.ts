@@ -5,12 +5,12 @@ import { TestCaseDocument, TestCaseSchema } from "../schema/test-case.schema";
 import { TestActionDocument } from "src/modules/test-actions/schema/test-actions.schema";
 import { TestExecutorService } from "src/common/test-executor/service/test-executor.service";
 import { TestExecutionLogService } from "../../test-reports/service/test-execution-log.service";
+import { ErrorDetails } from "src/modules/test-reports/schema/test-execution-log.schema";
 import { UpdateTestCaseDto } from "../dtos/update-test-case.dto";
 import { ExecutedTestCaseDto } from "../dtos/executed-test-case.dto";
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
 import { AccessControlService } from "src/common/test-executor/service/access-control.service";
-
 
 @Injectable()
 export class TestCaseService {
@@ -70,7 +70,15 @@ export class TestCaseService {
         ).exec();
     }
 
-    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<{ status: string }> {
+    /**
+     * Execute one test case.
+     *
+     * `errorDetails` is returned alongside the status (additive — existing callers that
+     * only read `.status` are unaffected). The executor already produces it; it used to be
+     * dropped here, which left callers reporting a bare "FAILED" with no reason. External
+     * consumers of a suite run (e.g. the DeltaTest integration) need the actual message.
+     */
+    async executeTestCase(testCaseForExecution: any, jwtPayload: JwtPayload): Promise<{ status: string; errorDetails?: ErrorDetails }> {
         console.log(`🚀 Service: Initiating execution for test case: ${testCaseForExecution.testId}`);
         await this.updateTestCaseById(testCaseForExecution.testId, { status: 'IN_PROGRESS' }, jwtPayload);
         const response = await this.testExecutorService.executeTestCase(testCaseForExecution, jwtPayload);
@@ -80,7 +88,7 @@ export class TestCaseService {
         await this.updateTestCaseById(testCaseForExecution.testId, { status: 'ACTIVE', lastRunAt: new Date(), lastRunStatus: response.status }, jwtPayload);
         console.log(`🚀 Service: Test case updated post execution: ${testCaseForExecution.testId}`);
         this.testExecutorService.deleteTestCaseExecutionRecord(testCaseForExecution.testId);
-        return { status: response.status };
+        return { status: response.status, errorDetails: response.errorDetails };
     }
 
     async abortTestCaseExecution(testCaseId: string, jwtPayload: JwtPayload): Promise<boolean> {
@@ -115,7 +123,8 @@ export class TestCaseService {
             testName: updateData.testName,
             actions: updateData.actions,
             modifiedBy: jwtPayload.email,
-            modifiedAt: new Date()
+            modifiedAt: new Date(),
+            ...(updateData.workflowId !== undefined && { workflowId: updateData.workflowId }),
         };
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         return await this.testCaseModel.findOneAndUpdate(
@@ -154,12 +163,10 @@ export class TestCaseService {
     }
 
     async checkActionUsage(actionId: string): Promise<any[]> {
-        // TODO: Implement when TestCaseModule is available
-        // For now, return empty array (action not used)
         const testCases = await this.testCaseModel.find({
             'actions.actionId': actionId
         }).select('_id testName').exec();
-        
+
         return testCases.map(tc => ({
             id: (tc._id as any).toString(),
             name: tc.testName
@@ -170,28 +177,23 @@ export class TestCaseService {
 
         const result = await this.testCaseModel.aggregate([
             { $match: teamFilter },
-
             {
                 $group: {
                     _id: {
                         team: "$team",
                         squad: "$squad"
                     },
-
                     totalTestCases: { $sum: 1 },
-
                     inProgressTestCases: {
                         $sum: {
                             $cond: [{ $eq: ["$status", "IN_PROGRESS"] }, 1, 0]
                         }
                     },
-
                     passedTestCases: {
                         $sum: {
                             $cond: [{ $eq: ["$lastRunStatus", "PASSED"] }, 1, 0]
                         }
                     },
-
                     failedTestCases: {
                         $sum: {
                             $cond: [{ $eq: ["$lastRunStatus", "FAILED"] }, 1, 0]
@@ -199,7 +201,6 @@ export class TestCaseService {
                     }
                 }
             },
-
             {
                 $project: {
                     _id: 0,
@@ -211,11 +212,8 @@ export class TestCaseService {
                     failedTestCases: 1
                 }
             },
-
             { $sort: { team: 1, squad: 1 } }
         ]);
-
-        // const summary = result[0];
         return result;
     }
 
@@ -224,7 +222,7 @@ export class TestCaseService {
         return { status: testCase?.status || 'UNKNOWN' };
     }
 
-    async cloneTestCase(sourceId: string, newTestName: string, jwtPayload: JwtPayload): Promise<{ _id: string }> {
+    async cloneTestCase(sourceId: string, newTestName: string, jwtPayload: JwtPayload, workflowId?: string): Promise<{ _id: string }> {
         const sourceTestCase = await this.getTestCaseById(sourceId, jwtPayload);
 
         if (!sourceTestCase) {
@@ -236,7 +234,12 @@ export class TestCaseService {
             };
         }
 
-        const existingTestCase = await this.testCaseModel.findOne({ testName: newTestName, $or: [{ team: jwtPayload.activeTeam }, { team: { $exists: false } }] });
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const existingTestCase = await this.testCaseModel.findOne({
+            testName: newTestName,
+            ...teamFilter
+        });
+
         if (existingTestCase) {
             throw {
                 success: false,
@@ -246,6 +249,7 @@ export class TestCaseService {
             };
         }
 
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
         const clonedTestCase: any = sourceTestCase.toObject();
         delete clonedTestCase._id;
         delete clonedTestCase.__v;
@@ -254,13 +258,17 @@ export class TestCaseService {
         delete clonedTestCase.lastRunAt;
         delete clonedTestCase.lastRunStatus;
 
-        const effectiveName = newTestName?.trim() || `${sourceTestCase.testName} - Copy`;
-        clonedTestCase.testName = effectiveName;
-        clonedTestCase.testId = `TC-${effectiveName.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
+        clonedTestCase.testName = newTestName;
+        clonedTestCase.testId = `TC-${newTestName?.replace(/\s+/g, '-').toUpperCase()}-${Date.now()}`;
         clonedTestCase.status = 'ACTIVE';
         clonedTestCase.createdBy = jwtPayload.email;
         clonedTestCase.modifiedBy = jwtPayload.email;
-        clonedTestCase.squad = jwtPayload.activeSquad;
+        clonedTestCase.team = team;
+        clonedTestCase.squad = squad;
+
+        if (workflowId !== undefined) {
+            clonedTestCase.workflowId = workflowId;
+        }
 
         const newTestCase = new this.testCaseModel(clonedTestCase);
         const savedTestCase = await newTestCase.save();
@@ -280,43 +288,6 @@ export class TestCaseService {
             };
         }
 
-        await testCase.deleteOne();
+        await this.testCaseModel.deleteOne({ _id: testCaseId });
     }
-
-    // async checkTestCaseUsage(testCaseId: string): Promise<{ id: string; name: string; type: string }[]> {
-    //     const testCase = await this.testCaseModel.findById(testCaseId);
-
-    //     if (!testCase) {
-    //         throw {
-    //             success: false,
-    //             message: `Test case with id "${testCaseId}" not found`,
-    //             error: 'Not Found',
-    //             statusCode: 404
-    //         };
-    //     }
-
-    //     const usageList: { id: string; name: string; type: string }[] = [];
-
-    //     // Check in Test Suites
-    //     if (this.testSuiteModel) {
-    //         const testSuites = await this.testSuiteModel.find({
-    //             'testCases.testCaseId': testCaseId,
-    //             isActive: true
-    //         }).select('_id suiteName').exec();
-
-    //         usageList.push(...testSuites.map(suite => ({
-    //             id: suite._id.toString(),
-    //             name: suite.suiteName,
-    //             type: 'Test Suite'
-    //         })));
-    //     }
-
-    //     // Check in Test Plans (if you have that module)
-    //     // Similar logic for test plans
-
-    //     // Check in Scheduled Executions (if you have that module)
-    //     // Similar logic for scheduled executions
-
-    //     return usageList;
-    // }
 }

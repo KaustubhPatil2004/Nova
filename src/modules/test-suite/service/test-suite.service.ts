@@ -14,6 +14,12 @@ import { TemplateDataDto } from 'src/modules/mail/dtos/template-data.dto';
 import { CronUpdateQueue } from 'src/modules/suite-scheduler/schema/cron-update-queue.schema';
 import { TestReportService } from 'src/modules/test-reports/service/test-report.service';
 import { ReportingArcBody } from 'src/modules/test-reports/dtos/arc-report.dto';
+import { SuiteRunTrigger, SuiteRunTriggerDocument } from '../schema/suite-run-trigger.schema';
+import { TriggerSuiteDto } from '../dtos/trigger-suite.dto';
+import { DeltaTestService, DeltaTestWorkflowResult } from './delta-test.service';
+
+/** The only `source` that currently causes a result callback (see DeltaTestService). */
+const DELTA_TEST_SOURCE = 'delta-test';
 
 @Injectable()
 export class TestSuiteService {
@@ -21,11 +27,13 @@ export class TestSuiteService {
     @InjectModel(TestSuite.name) private suiteModel: Model<TestSuiteDocument>,
     @InjectModel(TestSuiteRun.name) private suiteRunModel: Model<TestSuiteRunDocument>,
     @InjectModel(CronUpdateQueue.name) private cronUpdateQueueModel: Model<CronUpdateQueue>,
+    @InjectModel(SuiteRunTrigger.name) private suiteRunTriggerModel: Model<SuiteRunTriggerDocument>,
     private readonly accessControlService: AccessControlService,
     private readonly testCaseService: TestCaseService,
     private readonly azurePipelineService: AzurePipelineService,
     private readonly mailService: MailService,
     private readonly testReportService: TestReportService,
+    private readonly deltaTestService: DeltaTestService,
   ) { }
 
   async createSuite(dto: CreateSuiteDto, jwtPayload: JwtPayload): Promise<TestSuiteDocument> {
@@ -95,7 +103,6 @@ export class TestSuiteService {
     if (!suite) {
       throw new NotFoundException(`Suite with ID "${id}" not found`);
     }
-
     return suite;
   }
 
@@ -141,7 +148,6 @@ export class TestSuiteService {
     if (suite.status === 'RUNNING') {
       throw new BadRequestException('Cannot delete a suite that is currently running');
     }
-
     await this.suiteModel.deleteOne({ _id: id }).exec();
   }
 
@@ -161,7 +167,6 @@ export class TestSuiteService {
 
     // Create run record
     const runId = `SR-${id}-${Date.now()}`;
-    const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
 
     // Fetch test case names
     const testCaseResults = await Promise.all(
@@ -174,6 +179,10 @@ export class TestSuiteService {
           status: 'PENDING' as 'PENDING' | 'IN_PROGRESS' | 'PASSED' | 'FAILED',
           actions: testCase ? testCase.actions : [],
           executionId: "",
+          // Carried through so a DeltaTest-triggered run can report each result against the
+          // DeltaTest workflow it is linked to. Undefined for unlinked test cases.
+          workflowId: testCase?.workflowId,
+          errorMessage: undefined as string | undefined,
         };
       })
     );
@@ -209,10 +218,15 @@ export class TestSuiteService {
           executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
           actions: tc.actions,
         }
-        const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+        
+        // ✅ FIX: Assert as any to bypass local watch-mode cache mismatch
+        const executionResult: any = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
         console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
-        tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+        
+        // ✅ FIX: Changed structural string match evaluation from 'PASSED' to 'SUCCESS'
+        tc.status = executionResult?.status === 'SUCCESS' ? 'PASSED' : 'FAILED';
         tc.executionId = testCaseForExecution.executionId;
+        tc.errorMessage = executionResult?.errorDetails?.errorMessage;
         return tc;
       });
 
@@ -237,10 +251,16 @@ export class TestSuiteService {
           executionId: `EXEC-${tc.testCaseId}-${Date.now()}`,
           actions: tc.actions,
         }
-        const executionResult = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
+        
+        // ✅ FIX: Assert as any to bypass local watch-mode cache mismatch
+        const executionResult: any = await this.testCaseService.executeTestCase(testCaseForExecution, jwtPayload);
         console.log(`Test Execution Id: ${testCaseForExecution.executionId}`);
-        tc.status = executionResult.status === 'PASSED' ? 'PASSED' : 'FAILED';
+        
+        // ✅ FIX: Changed structural string match evaluation from 'PASSED' to 'SUCCESS'
+        tc.status = executionResult?.status === 'SUCCESS' ? 'PASSED' : 'FAILED';
         tc.executionId = testCaseForExecution.executionId;
+        tc.errorMessage = executionResult?.errorDetails?.errorMessage;
+
         if (tc.status === 'FAILED') {
           run.failedCount = run.failedCount ? run.failedCount + 1 : 1;
         } else {
@@ -256,6 +276,13 @@ export class TestSuiteService {
     run.testCaseResults = testCaseResults;
     run.buildId = process.env.BUILD_BUILDID || 'LOCAL_EXECUTION';
     await run.save();
+
+    // Report back to whoever triggered this run, BEFORE the mail/Reporting-Arc block.
+    // Placement is deliberate: both of those throw an HttpException on failure and abort
+    // the rest of this method, so a callback placed after them would be silently skipped
+    // whenever the mail service is down. This call can neither throw nor be skipped.
+    await this.notifyExternalTrigger(run, testCaseResults);
+
     const mailData: TemplateDataDto = {
       suiteName: suite.name,
       buildId: run.buildId,
@@ -273,6 +300,7 @@ export class TestSuiteService {
         reportUrl: `https://nova.healthrx.co.in/test-reports/${tc.testCaseId}?executionId=${tc.executionId}`,
       })),
     }
+    
     let company = 'BFHL';
     if (suite.team?.toLocaleLowerCase().includes('vidal') || suite.squad?.toLocaleLowerCase().includes('vidal')) {
       company = 'Vidal';
@@ -293,6 +321,7 @@ export class TestSuiteService {
       source: "web",
       company: company
     }
+    
     try {
       await this.retryOperation(
         () => this.mailService.sendSuiteReport(mailData),
@@ -300,14 +329,14 @@ export class TestSuiteService {
         10000, // 2 seconds between retries
         'SendSuiteReport'
       );
-    } catch (error) {
+    } catch (error : any) {
       console.log("Send Mail API failed after 3 attempts:", error);
       throw new HttpException('Failed Dependency: Send mail API failed', HttpStatus.FAILED_DEPENDENCY);
     }
 
     try {
       await this.testReportService.reportingArcFunc(reportingArcBody);
-    } catch (error) {
+    } catch (error : any) {
       console.log("Reporting Arc API failed : ", error);
       throw new HttpException('Failed Dependency: Reporting Arc API failed', HttpStatus.FAILED_DEPENDENCY);
     }
@@ -317,7 +346,89 @@ export class TestSuiteService {
     };
   }
 
-  async runSuite(id: string, jwtPayload: JwtPayload, triggerType: 'MANUAL' | 'CRON' = 'MANUAL'): Promise<{ runId: string; message: string }> {
+  /**
+   * Look up who triggered this run and, if it was DeltaTest, report the results back.
+   *
+   * Correlation is by ADO run id: `runSuite` stored the trigger context keyed on the id the
+   * pipeline trigger returned, and this method runs on the build agent where that same id
+   * is `BUILD_BUILDID` (already stamped onto `run.buildId` above). A locally executed run
+   * has no such id and simply finds nothing.
+   *
+   * Never throws — see the call site for why that matters.
+   */
+  private async notifyExternalTrigger(
+    run: TestSuiteRunDocument,
+    testCaseResults: {
+      workflowId?: string;
+      status: string;
+      errorMessage?: string;
+      testCaseId?: string;
+      executionId?: string;
+    }[],
+  ): Promise<void> {
+    try {
+      // to be uncommented 
+      if (!run.buildId || run.buildId === 'LOCAL_EXECUTION') return;
+      // to be removed
+      // run.buildId="2213818";
+      const trigger = await this.suiteRunTriggerModel.findOne({ adoRunId: run.buildId }).exec();
+      if (!trigger || trigger.source !== DELTA_TEST_SOURCE) return;
+
+      // Result links let a DeltaTest user jump straight from a milestone status to the NOVA
+      // run that produced it, instead of having to hunt for it by name and timestamp.
+      const webUrl = (await this.deltaTestService.getNovaWebUrl()).replace(/\/$/, '');
+      const suiteResultUrl = `${webUrl}/suite-execution/${run.suiteId}?runId=${run.runId}`;
+
+      // Only test cases actually linked to a DeltaTest workflow are reportable.
+      const results: DeltaTestWorkflowResult[] = testCaseResults
+        .filter(tc => (tc.workflowId || '').trim())
+        .map(tc => ({
+          workflowId: (tc.workflowId as string).trim(),
+          status: tc.status,
+          failureReason: tc.status === 'FAILED' ? tc.errorMessage : undefined,
+          // Per-work-flow report — more precise than the suite link, which is also sent.
+          resultUrl: tc.testCaseId
+            ? `${webUrl}/test-reports/${tc.testCaseId}?executionId=${tc.executionId ?? ''}`
+            : undefined,
+        }));
+
+      if (results.length === 0) {
+        console.log('DeltaTest callback skipped: no test case in this suite has a workflowId');
+        return;
+      }
+
+      // Guard against reporting a harness failure as a wall of genuine test failures: a run
+      // where nothing passed is far more often a broken environment than N real defects, and
+      // these results overwrite milestone statuses that a human then has to undo by hand.
+      // if (results.every(r => r.status === 'FAILED')) {
+      //   console.warn(
+      //     `DeltaTest callback skipped: all ${results.length} test case(s) reported FAILED, ` +
+      //     'which usually indicates an execution/environment problem rather than real failures. ' +
+      //     'Review the run before reporting it.',
+      //   );
+      //   return;
+      // }
+
+      await this.deltaTestService.sendResults({
+        areaPath: trigger.deltaTest?.areaPath || '',
+        env: trigger.deltaTest?.environment || '',
+        runId: run.buildId,
+        suiteName: run.suiteName,
+        suiteResultUrl,
+        results,
+      });
+    } catch (error: any) {
+      // A reporting failure must never fail the suite run that already completed.
+      console.error('External trigger notification failed:', error?.message ?? error);
+    }
+  }
+
+  async runSuite(
+    id: string,
+    jwtPayload: JwtPayload,
+    triggerType: 'MANUAL' | 'CRON' = 'MANUAL',
+    trigger?: TriggerSuiteDto,
+  ): Promise<{ runId: string; message: string }> {
     const suite = await this.getSuiteById(id, jwtPayload, triggerType === 'CRON');
 
     if (suite.status === 'RUNNING') {
@@ -330,6 +441,36 @@ export class TestSuiteService {
 
     const azureResponse = await this.azurePipelineService.triggerPipeline(id, triggerType);
     console.log('Azure Pipeline Response:', azureResponse.pipelineId);
+
+    // Park the caller's routing context so the build agent can find it later. Only written
+    // for an external source — a body-less call from the UI or cron stores nothing and
+    // behaves exactly as it did before. Best-effort: failing to record the context must not
+    // fail a pipeline that has already been triggered.
+    if (trigger?.source && azureResponse.pipelineId) {
+      try {
+        await this.suiteRunTriggerModel.updateOne(
+          { adoRunId: azureResponse.pipelineId },
+          {
+            $set: {
+              suiteId: id,
+              source: trigger.source,
+              deltaTest: trigger.context,
+              triggeredBy: jwtPayload?.email,
+            },
+            $setOnInsert: { createdAt: new Date() },
+          },
+          { upsert: true },
+        );
+      } catch (error: any) {
+        console.error('Failed to record suite run trigger context:', error?.message ?? error);
+      }
+    }
+    // to be removed
+    // Only for local testing: execute the suite immediately after the Azure trigger returns, so the rest of the code can be tested without waiting for a webhook.
+    // this.executeSuite(id, jwtPayload, triggerType).catch(err => {
+    //   console.error('Suite execution failed after Azure trigger:', err?.message ?? err);
+    // });
+
     return {
       runId: azureResponse.pipelineId,
       message: `Execution started with run ID: ${azureResponse.pipelineId}`,
@@ -356,11 +497,9 @@ export class TestSuiteService {
     await this.getSuiteById(suiteId, jwtPayload); // Verify access
 
     const run = await this.suiteRunModel.findOne({ runId, suiteId }).exec();
-
     if (!run) {
       throw new NotFoundException(`Run with ID "${runId}" not found`);
     }
-
     return run;
   }
 
@@ -413,7 +552,6 @@ export class TestSuiteService {
         },
       );
     }
-
     return run.save();
   }
 
@@ -437,10 +575,7 @@ export class TestSuiteService {
    * Generate suite ID
    */
   private generateSuiteId(name: string): string {
-    const sanitized = name
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '-')
-      .substring(0, 20);
+    const sanitized = name.toUpperCase().replace(/[^A-Z0-9]/g, '-').substring(0, 20);
     return `TS-${sanitized}-${Date.now()}`;
   }
 
@@ -462,7 +597,6 @@ export class TestSuiteService {
     await suite.save();
   }
 
-
   async removeRecipients(suiteId: string, emails: string[], jwtPayload: JwtPayload) {
     const suite = await this.getSuiteById(suiteId, jwtPayload);
     const validEmails = emails.filter(email => this.validateEmail(email));
@@ -471,7 +605,6 @@ export class TestSuiteService {
     }
     suite.recipients = (suite.recipients || []).filter(email => !validEmails.includes(email));
     await suite.save();
-
   }
 
   async setCronSchedule(suiteId: string, scheduleDto: SuiteScheduleDto, jwtPayload: JwtPayload) {
@@ -517,7 +650,7 @@ export class TestSuiteService {
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
         return await operation();
-      } catch (error) {
+      } catch (error : any) {
         lastError = error;
         console.log(`${operationName} failed on attempt ${attempt}/${retries}:`, error.message);
         if (attempt === retries) break;

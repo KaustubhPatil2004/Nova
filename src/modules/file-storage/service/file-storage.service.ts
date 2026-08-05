@@ -31,11 +31,11 @@ export class FileStorageService {
   }
 
   async uploadFile(
-    fileName: string, 
-    buffer: Buffer, 
-    contentType?: string,
-    metadata?: any,
-    actionId?: string
+    fileName: string,
+    buffer: Buffer,
+    contentType: string | undefined,
+    metadata: any,
+    actionId: string
   ): Promise<{ fileId: ObjectId; fileName: string; size: number }> {
     try {
       const bucket = this.getGridFSBucket(); // Use the getter method
@@ -68,21 +68,29 @@ export class FileStorageService {
                 fileId: uploadStream.id,
                 uploadDate: new Date(),
                 size: buffer.length,
-                actionId: actionId || null
+                actionId: actionId
             });
-            newFile.save();
-          resolve({
-            fileId: uploadStream.id,
-            fileName: fileName,
-            size: buffer.length
-          });
+            newFile.save()
+                .then(() => {
+                    resolve({
+                        fileId: uploadStream.id,
+                        fileName: fileName,
+                        size: buffer.length
+                    });
+                })
+                .catch((error: any) => {
+                    // Metadata record failed to persist — roll back the orphaned GridFS blob so
+                    // it can't linger as an unfindable file, then surface the real failure.
+                    bucket.delete(uploadStream.id).catch(() => {});
+                    reject(new BadRequestException(`Failed to save file metadata: ${error.message}`));
+                });
         });
 
         uploadStream.on('error', (error) => {
           reject(new BadRequestException(`Upload failed: ${error.message}`));
         });
       });
-    } catch (error) {
+    } catch (error : any) {
       throw new BadRequestException(`File upload failed: ${error.message}`);
     }
   }
@@ -117,7 +125,7 @@ export class FileStorageService {
           reject(new NotFoundException(`Download failed: ${error.message}`));
         });
       });
-    } catch (error) {
+    } catch (error : any) {
       if (error instanceof NotFoundException) throw error;
       throw new BadRequestException(`Download failed: ${error.message}`);
     }
@@ -139,7 +147,7 @@ export class FileStorageService {
       await bucket.delete(objectId);
       await fileData.deleteOne();
       return true;
-    } catch (error) {
+    } catch (error : any) {
       return false;
     }
   }
@@ -153,7 +161,7 @@ export class FileStorageService {
         .skip(skip)
         .sort({ uploadDate: -1 })
         .toArray();
-    } catch (error) {
+    } catch (error : any) {
       throw new BadRequestException(`Failed to list files: ${error.message}`);
     }
   }
@@ -169,7 +177,7 @@ export class FileStorageService {
       }
 
       return fileInfo[0];
-    } catch (error) {
+    } catch (error : any) {
       if (error instanceof NotFoundException) throw error;
       throw new BadRequestException(`Failed to get file info: ${error.message}`);
     }
@@ -186,7 +194,7 @@ export class FileStorageService {
           ]
         })
         .toArray();
-    } catch (error) {
+    } catch (error : any) {
       throw new BadRequestException(`Search failed: ${error.message}`);
     }
   }
@@ -201,7 +209,7 @@ export class FileStorageService {
           ]
         })
         .toArray();
-    } catch (error) {
+    } catch (error : any) {
       throw new BadRequestException(`Search failed: ${error.message}`);
     }
   }

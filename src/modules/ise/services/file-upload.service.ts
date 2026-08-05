@@ -25,7 +25,7 @@ export class FileUploadService {
       if (!fs.existsSync(this.tempDir)) {
         fs.mkdirSync(this.tempDir, { recursive: true });
       }
-    } catch (error) {
+    } catch (error : any) {
       this.tempDir = os.tmpdir();
       console.warn(`Failed to create temp directory using ${this.tempDir}, OS temp directory instead.`);
     }
@@ -57,7 +57,7 @@ export class FileUploadService {
         success: true,
         message: 'File uploaded successfully',
       };
-    } catch (error) {
+    } catch (error : any) {
       return {
         success: false,
         message: `Failed to upload file: ${error.message}`,
@@ -79,7 +79,7 @@ export class FileUploadService {
         success: true,
         message: 'File uploaded successfully',
       };
-    } catch (error) {
+    } catch (error : any) {
       return {
         success: false,
         message: `Failed to upload file: ${error.message}`,
@@ -114,7 +114,7 @@ export class FileUploadService {
           console.log(`Cleaned up old temp file: ${file}`);
         }
       });
-    } catch (error) {
+    } catch (error : any) {
       console.error('Error cleaning up temp files:', error);
     }
   }

@@ -32,10 +32,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             ? [{ team: user.team, squad: user.squad }]
             : [];
 
-    // Determine active team/squad
-    const activeTeam = payload.activeTeam || user.activeTeam || (teams.length > 0 ? teams[0].team : '') || '';
-    const activeSquad = payload.activeSquad || user.activeSquad || (teams.length > 0 ? teams[0].squad : '') || '';
     const role = payload.role || user.role || UserRole.USER;
+
+    // Determine active team/squad — trust the persisted active selection only if it still
+    // matches a team the user currently belongs to; otherwise fall back to the first live team.
+    // Admins are exempt from the membership check: switchTeam() lets them select any team
+    // regardless of their own teams[], so requiring membership here would silently revert
+    // that choice on every subsequent request.
+    const persistedIsValid = !!user.activeTeam &&
+      (role === UserRole.ADMIN || (user.teams || []).some(t => t.team === user.activeTeam && t.squad === user.activeSquad));
+    const activeTeam = persistedIsValid ? user.activeTeam! : (user.teams?.[0]?.team || user.team || payload.activeTeam || '');
+    const activeSquad = persistedIsValid ? user.activeSquad! : (user.teams?.[0]?.squad || user.squad || payload.activeSquad || '');
 
     return {
       userId: payload.userId,
