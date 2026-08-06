@@ -40,6 +40,47 @@ jobs:
       - checkout: self
         clean: true
 
+      # Map the DeltaTest host to its private IP so the agent reaches it over the same subnet.
+      # The public DNS name resolves to a firewalled address from the build network, so we pin
+      # the hostname to the private IP here. TLS stays verified because the certificate is issued
+      # for this hostname — connecting by raw IP instead would fail cert validation
+      # (ERR_TLS_CERT_ALTNAME_INVALID). Update the IP if the DeltaTest VM ever moves.
+      # Runs first so both the diagnostic below and the real callback at the end of the run
+      # resolve the host correctly.
+      - script: |
+          echo "Mapping qa-ai-cortex.healthrx.co.in -> 10.176.32.28 in /etc/hosts"
+          echo "10.176.32.28  qa-ai-cortex.healthrx.co.in" | sudo tee -a /etc/hosts
+          echo "--- resolution check ---"
+          getent hosts qa-ai-cortex.healthrx.co.in || true
+        displayName: 'Map DeltaTest host to private IP'
+
+      # ⚠️ TEMPORARY DIAGNOSTIC — delete this whole step once the callback is confirmed.
+      # Hits the DeltaTest webhook directly with the same request NOVA's fetch sends, so we can
+      # see DNS / TLS / HTTP status in ~30s without booting the backend or running a suite. Relies
+      # on the host mapping from the step above. `continueOnError: true` so it never fails the
+      # build. NOTE: a successful POST reports workflow 432 as FAILED to DeltaTest — same effect as
+      # a real run, so only the connectivity matters here, not the applied result.
+      - script: |
+          set +e
+          HOST="qa-ai-cortex.healthrx.co.in"
+          URL="https://$HOST/api/deltatest/pipelines/webhook/nova-results"
+
+          echo "===== 1) TLS handshake check (look for 'SSL certificate verify ok') ====="
+          curl -sS -v -m 20 "$URL" -o /dev/null 2>&1 | grep -Ei "Trying|Connected to|SSL connection|certificate|subject:|issuer:|SSL certificate problem|alt name|TLS" || true
+
+          echo "===== 2) POST to nova-results webhook (same shape as NOVA) ====="
+          curl -sS -m 30 -X POST "$URL" \
+            -H "Content-Type: application/json" \
+            -H "x-api-key: $DELTATEST_API_KEY" \
+            -w "\n----- HTTP:%{http_code}  dns:%{time_namelookup}s  connect:%{time_connect}s  tls:%{time_appconnect}s  total:%{time_total}s -----\n" \
+            -d '{"areaPath":"eBH\\HRx\\Engg - B2C","env":"UAT","runId":"PIPELINE-DIAG","suiteName":"connectivity-diagnostic","suiteResultUrl":"https://nova.healthrx.co.in/diag","results":[{"workflowId":"432","status":"FAILED","failureReason":"pipeline connectivity diagnostic","resultUrl":"https://nova.healthrx.co.in/diag"}]}'
+          echo ""
+          echo "===== diagnostic done (build intentionally not failed) ====="
+        displayName: 'TEMP: DeltaTest connectivity diagnostic'
+        continueOnError: true
+        env:
+          DELTATEST_API_KEY: $(DELTATEST_API_KEY)
+
       - task: UseNode@1
         displayName: 'Use Node.js $(NODE_VERSION)'
         inputs:
