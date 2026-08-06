@@ -40,6 +40,20 @@ jobs:
       - checkout: self
         clean: true
 
+      # Map the DeltaTest host to its private IP so the agent reaches it over the same subnet.
+      # The public DNS name resolves to a firewalled address from the build network, so we pin
+      # the hostname to the private IP here. TLS stays verified because the certificate is issued
+      # for this hostname — connecting by raw IP instead would fail cert validation
+      # (ERR_TLS_CERT_ALTNAME_INVALID). Update the IP if the DeltaTest VM ever moves.
+      # Runs first so both the diagnostic below and the real callback at the end of the run
+      # resolve the host correctly.
+      - script: |
+          echo "Mapping qa-ai-cortex.healthrx.co.in -> 10.176.32.28 in /etc/hosts"
+          echo "10.176.32.28  qa-ai-cortex.healthrx.co.in" | sudo tee -a /etc/hosts
+          echo "--- resolution check ---"
+          getent hosts qa-ai-cortex.healthrx.co.in || true
+        displayName: 'Map DeltaTest host to private IP'
+
       - task: UseNode@1
         displayName: 'Use Node.js $(NODE_VERSION)'
         inputs:
