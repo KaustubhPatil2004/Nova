@@ -757,5 +757,21 @@
       }
     ],
     "playwrightMethod": "N/A"
+  },
+  {
+    "actionType": "Viewport",
+    "action": "Switch to Mobile View",
+    "actionId": "VP_001",
+    "description": "Change the browser viewport to a mobile screen size (390x844).",
+    "parameters": [],
+    "playwrightMethod": "page.setViewportSize({width: 390, height: 844})"
+  },
+  {
+    "actionType": "Viewport",
+    "action": "Switch to Desktop View",
+    "actionId": "VP_002",
+    "description": "Change the browser viewport to a desktop screen size (1366x768).",
+    "parameters": [],
+    "playwrightMethod": "page.setViewportSize({width: 1366, height: 768})"
   }
 ]

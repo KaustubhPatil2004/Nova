@@ -20,6 +20,7 @@ import { ExecutionContext, ExecutorConfig, OutputVariables, PreviousStatementRes
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
 import { AssertionUtils } from "../utils/assertion.utils";
 import { WaitUtils } from "../utils/wait.utils";
+import { ViewportUtils } from "../utils/viewport.utils";
 import { ScreenshotUtils } from "../utils/screenshot.utils";
 import { ErrorDetails } from "src/modules/test-reports/schema/test-execution-log.schema";
 import { CommonUtils } from "../utils/common.utils";
@@ -44,6 +45,7 @@ export class BaseExecutor {
     private actionUtils!: ActionUtils;
     private assertionUtils!: AssertionUtils;
     private waitUtils!: WaitUtils;
+    private viewportUtils!: ViewportUtils;
     private screenshotUtils!: ScreenshotUtils;
     private isDebugMode: boolean = false;
     private outputVariables: OutputVariables[] = [];
@@ -80,6 +82,7 @@ export class BaseExecutor {
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
+        this.viewportUtils = new ViewportUtils();
         this.screenshotUtils = new ScreenshotUtils();
         let currentAction: string = "Not Started";
         let currentStep: number = 0;
@@ -218,6 +221,7 @@ export class BaseExecutor {
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
+        this.viewportUtils = new ViewportUtils();
         this.screenshotUtils = new ScreenshotUtils();
         this.contexts = page.context();
         if (this.pages.size === 0) {
@@ -649,6 +653,12 @@ export class BaseExecutor {
                     localVariables![params.variableName] = this.currentPageName;
                     console.log(`[PAGE_004] Stored current page name "${this.currentPageName}" in variable: ${params.variableName}`);
                     break;
+                case 'VP_001': // Switch to Mobile View
+                    await this.viewportUtils.setViewport(page, 390, 844);
+                    return { viewportChanged: { width: 390, height: 844 } };
+                case 'VP_002': // Switch to Desktop View
+                    await this.viewportUtils.setViewport(page, 1366, 768);
+                    return { viewportChanged: { width: 1366, height: 768 } };
 
                 default:
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action || step.statementType || "NOT FOUND", this.testCase.testName);

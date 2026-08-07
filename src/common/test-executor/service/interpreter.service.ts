@@ -17,7 +17,10 @@ export class InterpreterService {
             if (step.stepType === "STATEMENT") {
                 isStepExecuted = await this.statementResolverService.resolve(step, context, baseExecutor, this.interpret.bind(this), previousStatementResult, webSocketClient);
             } else {
-                await baseExecutor.executeStep(step,context);
+                const stepResult = await baseExecutor.executeStep(step,context);
+                if (stepResult?.viewportChanged && webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
+                    webSocketClient.send(JSON.stringify({ type: 'viewportChanged', ...stepResult.viewportChanged }));
+                }
             }
             if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
                 const message = {
