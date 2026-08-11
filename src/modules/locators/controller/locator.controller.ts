@@ -57,13 +57,18 @@ export class LocatorController {
     @Post()
     @ApiOperation({ summary: 'Add new locator to the context', description: 'Add new locator to the context' })
     @ApiResponse({ status: 200, description: 'Locators added successfully', schema: { example: { success: true, data: {}, message: 'Locators added successfully' } } })
-    async addNewLocator(@Query('context') context: string, @Body() locatorDetails: locatorDetails, @Req() req:any): Promise<any> {
+    @ApiQuery({ name: 'replaceIfExists', required: false, description: 'When "true", overwrite an existing locator with the same name instead of rejecting the request' })
+    async addNewLocator(@Query('context') context: string, @Query('replaceIfExists') replaceIfExists: string | undefined, @Body() locatorDetails: locatorDetails, @Req() req:any): Promise<any> {
         try {
             const jwtPayload = req.user as JwtPayload;
-            const existingLocator = await this.locatorService.findLocatorsByContextAndName(context, locatorDetails.locatorName, jwtPayload);
-            if (existingLocator) {
-                throw new BadRequestException(`Locator with name ${locatorDetails.locatorName} already exists in context ${context}`);
+            if (replaceIfExists !== 'true') {
+                const existingLocator = await this.locatorService.findLocatorsByContextAndName(context, locatorDetails.locatorName, jwtPayload);
+                if (existingLocator) {
+                    throw new BadRequestException(`Locator with name ${locatorDetails.locatorName} already exists in context ${context}`);
+                }
             }
+            // addNewLocator itself upserts by locatorName (replaces in place if found), so this is
+            // safe to call directly for the replace path without a separate update call.
             const data = await this.locatorService.addNewLocator(context, locatorDetails, jwtPayload);
             return {
                 success: true,

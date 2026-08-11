@@ -1175,7 +1175,11 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
   fingerprint = enhanceFingerprintForTableCell(element, fingerprint);
 
   return {
-    locatorName: element.tagName.toLowerCase(),
+    // Use the same meaningful-name heuristic (id/aria-label/data-testid/name/placeholder/text)
+    // that the alt+click in-page modal already uses via generateLocatorName() below — previously
+    // this was hardcoded to the bare tag name, which is all right-click ever saw since it never
+    // goes through createLocatorModal.
+    locatorName: generateLocatorName(element),
     locators: dedupedLocators.map(loc => {
       // Determine type based on locator pattern
       let type = 'css';

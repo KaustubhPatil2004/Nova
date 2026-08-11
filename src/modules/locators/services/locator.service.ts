@@ -128,15 +128,19 @@ export class LocatorService {
         if (!doc || !doc.locators) return null;
 
         for (const locator of doc.locators) {
-            let match = true;
-            for (const key of activeKeys) {
-                const value = (fingerprint as any)[key];
-                if (!locator.fingerprint || locator.fingerprint[key] !== value) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return locator;
+            if (!locator.fingerprint) continue;
+
+            const storedKeys = Object.entries(locator.fingerprint).filter(([_, value]) => value !== undefined).map(([key]) => key);
+
+            // Require the two fingerprints to have the exact same set of populated fields — otherwise a
+            // sparse fingerprint (common for generic elements) can spuriously match an unrelated saved
+            // locator that merely shares those few fields, silently discarding a freshly computed good
+            // locator in favor of a stale, unrelated one.
+            if (storedKeys.length !== activeKeys.length) continue;
+            if (!activeKeys.every(key => storedKeys.includes(key))) continue;
+
+            const isMatch = activeKeys.every(key => (locator.fingerprint as any)[key] === (fingerprint as any)[key]);
+            if (isMatch) return locator;
         }
         return null;
     }
