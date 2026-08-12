@@ -68,7 +68,7 @@ export class BaseExecutor {
         return this.outputVariables;
     }
 
-    async executeTestCase(jwtPayload: JwtPayload, existingPage?: Page, webSocketClient?: WebSocket): Promise<{ status: string, errorDetails?: ErrorDetails }> {
+    async executeTestCase(jwtPayload: JwtPayload, existingPage?: Page, webSocketClient?: WebSocket): Promise<{ status: string, errorDetails?: ErrorDetails, viewportChanged?: { width: number; height: number } }> {
         const executorConfig: ExecutorConfig = {
             headless: false,
             slowMo: 50,
@@ -86,6 +86,7 @@ export class BaseExecutor {
         this.screenshotUtils = new ScreenshotUtils();
         let currentAction: string = "Not Started";
         let currentStep: number = 0;
+        let lastViewportChanged: { width: number; height: number } | undefined;
         try {
             for (const actionDetails of this.testCase.actions) {
                 const localVariables: { [key: string]: string } = {};
@@ -156,8 +157,11 @@ export class BaseExecutor {
                 }
                 for (const step of action.steps) {
                     try {
-                        const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
+                        const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult, webSocketClient);
                         previousStatementResult = { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success };
+                        if (result.viewportChanged) {
+                            lastViewportChanged = result.viewportChanged;
+                        }
 
                         // Hard-stop if a step fails during full execution
                         if (!result.success && (step.stepType !== "STATEMENT" || result.error)) {
@@ -166,6 +170,7 @@ export class BaseExecutor {
                     } catch (stepError: any) {
                         return {
                             status: 'FAILED',
+                            viewportChanged: lastViewportChanged,
                             errorDetails: {
                                 failedStepNo: step.stepOrder,
                                 failedAction: currentAction,
@@ -204,6 +209,7 @@ export class BaseExecutor {
             }
             return {
                 status: 'FAILED',
+                viewportChanged: lastViewportChanged,
                 errorDetails: {
                     errorMessage: error.message,
                     failedAction: currentAction,
@@ -212,7 +218,8 @@ export class BaseExecutor {
             };
         }
         return {
-            status: 'SUCCESS'
+            status: 'SUCCESS',
+            viewportChanged: lastViewportChanged
         }
     }
 

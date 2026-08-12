@@ -33,6 +33,7 @@ export interface InterpreterResult {
     skipped?: boolean;
     reason?: string;
     error?: any;
+    viewportChanged?: { width: number; height: number };
 }
 
 export interface PreviousStatementResult{

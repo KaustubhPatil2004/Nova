@@ -54,6 +54,39 @@ export class LocatorService {
         return savedDoc;
     }
 
+    // Atomic add-only-if-absent: avoids the TOCTOU race between a separate
+    // "does this name exist" check and a later, non-atomic save().
+    async addLocatorIfAbsent(context: string, locatorDetails: locatorDetails, jwtPayload: JwtPayload): Promise<LocatorDocument | 'conflict'> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
+
+        // Atomic: push only if no locator with this name exists yet in the document.
+        const pushed = await this.locatorModel.findOneAndUpdate(
+            { context, ...teamFilter, 'locators.locatorName': { $ne: locatorDetails.locatorName } },
+            { $push: { locators: locatorDetails } },
+            { new: true }
+        ).exec();
+        if (pushed) {
+            await this.triggerLocatorsRefresh(context, jwtPayload);
+            return pushed;
+        }
+
+        // No match above: either the name already exists, or the context document doesn't exist yet.
+        const exists = await this.locatorModel.exists({ context, ...teamFilter });
+        if (exists) {
+            return 'conflict';
+        }
+
+        // Equality-only query — safe to upsert atomically.
+        const created = await this.locatorModel.findOneAndUpdate(
+            { context, ...teamFilter },
+            { $setOnInsert: { team, squad }, $push: { locators: locatorDetails } },
+            { new: true, upsert: true }
+        ).exec();
+        await this.triggerLocatorsRefresh(context, jwtPayload);
+        return created!;
+    }
+
     async findAllLocators(jwtPayload: JwtPayload): Promise<LocatorDocument[]> {
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         return this.locatorModel.find(teamFilter).exec();

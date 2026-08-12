@@ -308,6 +308,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
         try {
           const result = await executor.executeTestCase(jwtPayload, page, client);
           console.log(`Running step: ${JSON.stringify(result)}`);
+          this.applyViewportChange(session.sessionId, result.viewportChanged);
 
           const pagesInfo = this.iseService.getSessionPages(session.sessionId);
           this.sendMessage(client, {
@@ -379,6 +380,7 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
           try {
             const result = await executor.runSingleStep(page, step, data.context, actionId, data.testCaseParameters || [], client, session.localVariables || {}, jwtPayload, previousStatementResult);
             previousStatementResult = result.previousStatementResult;
+            this.applyViewportChange(session.sessionId, result.viewportChanged);
             if (data.type === 'runStep') {
               session.previousStatementResult = previousStatementResult;
             }
@@ -532,6 +534,17 @@ export class IseGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private sendMessage(client: WebSocket, message: any) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(JSON.stringify(message));
+    }
+  }
+
+  // Keep the ISE session's own width/height in sync after a VP_001/VP_002 step,
+  // the same fields the canvasResize handler mutates directly in ise.service.ts.
+  private applyViewportChange(sessionId: string, viewportChanged?: { width: number; height: number }) {
+    if (!viewportChanged) return;
+    const iseSession = this.iseService.getSession(sessionId);
+    if (iseSession) {
+      iseSession.width = viewportChanged.width;
+      iseSession.height = viewportChanged.height;
     }
   }
 

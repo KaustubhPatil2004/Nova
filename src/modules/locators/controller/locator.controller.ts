@@ -61,15 +61,22 @@ export class LocatorController {
     async addNewLocator(@Query('context') context: string, @Query('replaceIfExists') replaceIfExists: string | undefined, @Body() locatorDetails: locatorDetails, @Req() req:any): Promise<any> {
         try {
             const jwtPayload = req.user as JwtPayload;
-            if (replaceIfExists !== 'true') {
-                const existingLocator = await this.locatorService.findLocatorsByContextAndName(context, locatorDetails.locatorName, jwtPayload);
-                if (existingLocator) {
-                    throw new BadRequestException(`Locator with name ${locatorDetails.locatorName} already exists in context ${context}`);
-                }
+            if (replaceIfExists === 'true') {
+                // addNewLocator itself upserts by locatorName (replaces in place if found), so this is
+                // safe to call directly for the replace path without a separate update call.
+                const data = await this.locatorService.addNewLocator(context, locatorDetails, jwtPayload);
+                return {
+                    success: true,
+                    message: 'Locators added successfully',
+                    data: data
+                };
             }
-            // addNewLocator itself upserts by locatorName (replaces in place if found), so this is
-            // safe to call directly for the replace path without a separate update call.
-            const data = await this.locatorService.addNewLocator(context, locatorDetails, jwtPayload);
+            // Atomic add-only-if-absent: the previous check-then-write was two separate,
+            // non-atomic calls, so two concurrent requests could both pass the check.
+            const data = await this.locatorService.addLocatorIfAbsent(context, locatorDetails, jwtPayload);
+            if (data === 'conflict') {
+                throw new BadRequestException(`Locator with name ${locatorDetails.locatorName} already exists in context ${context}`);
+            }
             return {
                 success: true,
                 message: 'Locators added successfully',
