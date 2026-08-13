@@ -65,7 +65,13 @@ export class APIUtils {
         }
         console.log('Final headers:', headers);
         const requestType = apiData.requestType;
-        headers['Content-Type'] = requestType;
+        // Respect an explicit Content-Type the user already configured as a custom header (e.g. for
+        // SOAP requests, which need "text/xml" — not offered by the requestType dropdown) instead of
+        // always stomping on it with requestType. Case-insensitive since HTTP header names are.
+        const hasExplicitContentType = Object.keys(headers).some(key => key.toLowerCase() === 'content-type');
+        if (!hasExplicitContentType) {
+            headers['Content-Type'] = requestType;
+        }
         let requestBody: any = apiData.body.raw;
         if (requestBody) {
             const parameters = requestBody.match(/{{(\$.*?)}}/g);
