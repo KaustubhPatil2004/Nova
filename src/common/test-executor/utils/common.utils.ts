@@ -360,14 +360,28 @@ export class CommonUtils {
         const isLocalParam = context.actionParameters ?
             context.actionParameters.find(p => p.name === paramValue && (p.paramType === "local" || p.paramType === "output" || p.paramType === "inputoutput"))
             : null;
-        let result = isLocalParam
-            ? context.localVariables![paramValue]
-            : (context.testCaseParameter
-                ? context.testCaseParameter.find(p => p.name === paramValue)?.value
-                || context.actionParameters?.find(p => p.name === paramValue)?.value
-                || context.globalProperties?.find(p => p.globalProperty === paramValue)?.value
-                || paramValue
-                : paramValue);
+
+        if (isLocalParam) {
+            return context.localVariables![paramValue] || "";
+        }
+
+        if (!context.testCaseParameter) {
+            return paramValue;
+        }
+
+        const testCaseParamValue = context.testCaseParameter.find(p => p.name === paramValue)?.value;
+        if (testCaseParamValue) {
+            // A test-case parameter's own value can itself be the NAME of a global property
+            // (an indirection configured on the test case) rather than the literal value — resolve
+            // that one extra hop, matching the fallback resolveParameterValue() already does for
+            // Fill-style actions. Falls back to the literal value when it isn't a global-property name.
+            const globalEntry = context.globalProperties?.find(gp => gp.globalProperty === testCaseParamValue);
+            return globalEntry?.value || testCaseParamValue;
+        }
+
+        const result = context.actionParameters?.find(p => p.name === paramValue)?.value
+            || context.globalProperties?.find(p => p.globalProperty === paramValue)?.value
+            || paramValue;
 
         return result || ""; // Ensure we always return a string
     }
