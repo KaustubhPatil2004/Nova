@@ -211,7 +211,7 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
     // First, check if we landed on a non-interactive element and traverse UP
     const nonInteractiveTags = new Set(['div', 'span', 'svg', 'path', 'g', 'i', 'img', 'label', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p']);
     if (nonInteractiveTags.has(el.tagName.toLowerCase())) {
-      const interactiveParent = el.closest('button, a[href], input, textarea, select, [role="button"], [role="link"], [onclick], [contenteditable="true"], [tabindex]');
+      const interactiveParent = el.closest('button, a[href], input, textarea, select, [role="button"], [role="link"], [onclick], [contenteditable="true"]');
       if (interactiveParent) {
         console.log(`✅ Traversed up from <${el.tagName.toLowerCase()}> to interactive parent <${interactiveParent.tagName.toLowerCase()}>`);
         el = interactiveParent;
