@@ -275,13 +275,16 @@ export class TestSuiteService {
       }
     }
 
-    suite.status = 'ACTIVE';
-    await suite.save();
     run.status = run.failedCount === 0 ? 'PASSED' : (run.passedCount === 0 ? 'FAILED' : 'PARTIAL');
     run.completedAt = new Date();
     run.testCaseResults = testCaseResults;
     run.buildId = process.env.BUILD_BUILDID || 'LOCAL_EXECUTION';
     await run.save();
+
+    suite.status = 'ACTIVE';
+    suite.lastRunAt = new Date();
+    suite.lastRunStatus = run.status;
+    await suite.save();
 
     // Report back to whoever triggered this run, BEFORE the mail/Reporting-Arc block.
     // Placement is deliberate: both of those throw an HttpException on failure and abort
