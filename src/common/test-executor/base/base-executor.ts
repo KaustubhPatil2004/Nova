@@ -479,7 +479,12 @@ export class BaseExecutor {
                         throw new Error("Navigation action failed: No target URL parameter string supplied.");
                     }
 
-                    await page.goto(targetUrl);
+                    const navResponse = await page.goto(targetUrl);
+                    if (navResponse && targetUrl.includes('frontdoor.jsp')) {
+                        console.log(`[NAV_001] SSO response status: ${navResponse.status()} ${navResponse.statusText()}`);
+                        const ssoResponseBody = await navResponse.text().catch(() => '<unable to read response body>');
+                        console.log(`[NAV_001] SSO full response HTML:\n${ssoResponseBody}`);
+                    }
                     break;
                 case 'NAV_002': // Reload Page
                     try {
