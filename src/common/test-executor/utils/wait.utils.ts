@@ -1,14 +1,19 @@
 import type { Page } from "playwright";
+import { CommonUtils, ElementFingerprint } from "./common.utils";
+import { IframeInfo } from "./action.utils";
 
 export class WaitUtils {
-    
-    async waitForElement(page: Page, selector: string, timeout?: number): Promise<void> {
+
+    async waitForElement(page: Page, selector: string, type: string, iframeDetails?: IframeInfo, fingerprint?: ElementFingerprint, timeout?: number): Promise<void> {
         // FIXED: Catch '0' values passed from the executor and force a snappy 5s default
-        const waitTime = (timeout && timeout > 0) ? timeout : 5000;
-        
-        await page.waitForSelector(selector, { 
+        const numericTimeout = Number(timeout);
+        const waitTime = (timeout && numericTimeout > 0) ? numericTimeout : 5000;
+
+        const frame = await CommonUtils.getFrameForSelector(page, selector, iframeDetails, fingerprint);
+        const loc = await CommonUtils.getLocatorFromPageOrFrame(frame, selector, fingerprint);
+        await loc.waitFor({
             state: 'visible', // Ensures it waits for the element to actually be painted on screen
-            timeout: waitTime 
+            timeout: waitTime
         });
     }
 

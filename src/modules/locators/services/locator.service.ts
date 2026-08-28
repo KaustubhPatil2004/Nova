@@ -54,6 +54,59 @@ export class LocatorService {
         return savedDoc;
     }
 
+    // Atomic add-only-if-absent: avoids the TOCTOU race between a separate
+    // "does this name exist" check and a later, non-atomic save().
+    async addLocatorIfAbsent(context: string, locatorDetails: locatorDetails, jwtPayload: JwtPayload): Promise<LocatorDocument | 'conflict'> {
+        const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
+        const { team, squad } = this.accessControlService.getActiveTeamSquad(jwtPayload);
+
+        // Atomic: push only if no locator with this name exists yet in the document.
+        const pushed = await this.locatorModel.findOneAndUpdate(
+            { context, ...teamFilter, 'locators.locatorName': { $ne: locatorDetails.locatorName } },
+            { $push: { locators: locatorDetails } },
+            { new: true }
+        ).exec();
+        if (pushed) {
+            await this.triggerLocatorsRefresh(context, jwtPayload);
+            return pushed;
+        }
+
+        // No match above: either the name already exists, or the context document doesn't exist yet.
+        const exists = await this.locatorModel.exists({ context, ...teamFilter });
+        if (exists) {
+            return 'conflict';
+        }
+
+        // Create-time identity is {context, team} — the creating user's own team, not the
+        // broader read-time teamFilter (which is {} for admins and would let an upsert match
+        // any existing document for this context regardless of which team owns it).
+        try {
+            const created = await this.locatorModel.findOneAndUpdate(
+                { context, team },
+                { $setOnInsert: { team, squad }, $push: { locators: locatorDetails } },
+                { new: true, upsert: true }
+            ).exec();
+            await this.triggerLocatorsRefresh(context, jwtPayload);
+            return created!;
+        } catch (error: any) {
+            // Duplicate-key error (E11000) means a concurrent request won the race and created
+            // the {context, team} document first. Fall back to the atomic push-if-absent path
+            // now that it exists, so this request still succeeds instead of throwing a 500.
+            if (error?.code !== 11000) throw error;
+
+            const pushedAfterRace = await this.locatorModel.findOneAndUpdate(
+                { context, team, 'locators.locatorName': { $ne: locatorDetails.locatorName } },
+                { $push: { locators: locatorDetails } },
+                { new: true }
+            ).exec();
+            if (pushedAfterRace) {
+                await this.triggerLocatorsRefresh(context, jwtPayload);
+                return pushedAfterRace;
+            }
+            return 'conflict';
+        }
+    }
+
     async findAllLocators(jwtPayload: JwtPayload): Promise<LocatorDocument[]> {
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload);
         return this.locatorModel.find(teamFilter).exec();
@@ -128,15 +181,19 @@ export class LocatorService {
         if (!doc || !doc.locators) return null;
 
         for (const locator of doc.locators) {
-            let match = true;
-            for (const key of activeKeys) {
-                const value = (fingerprint as any)[key];
-                if (!locator.fingerprint || locator.fingerprint[key] !== value) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return locator;
+            if (!locator.fingerprint) continue;
+
+            const storedKeys = Object.entries(locator.fingerprint).filter(([_, value]) => value !== undefined).map(([key]) => key);
+
+            // Require the two fingerprints to have the exact same set of populated fields — otherwise a
+            // sparse fingerprint (common for generic elements) can spuriously match an unrelated saved
+            // locator that merely shares those few fields, silently discarding a freshly computed good
+            // locator in favor of a stale, unrelated one.
+            if (storedKeys.length !== activeKeys.length) continue;
+            if (!activeKeys.every(key => storedKeys.includes(key))) continue;
+
+            const isMatch = activeKeys.every(key => (locator.fingerprint as any)[key] === (fingerprint as any)[key]);
+            if (isMatch) return locator;
         }
         return null;
     }

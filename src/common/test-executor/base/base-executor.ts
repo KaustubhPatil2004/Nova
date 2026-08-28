@@ -20,6 +20,7 @@ import { ExecutionContext, ExecutorConfig, OutputVariables, PreviousStatementRes
 import { TestActionsService } from "src/modules/test-actions/services/test-actions.service";
 import { AssertionUtils } from "../utils/assertion.utils";
 import { WaitUtils } from "../utils/wait.utils";
+import { ViewportUtils } from "../utils/viewport.utils";
 import { ScreenshotUtils } from "../utils/screenshot.utils";
 import { ErrorDetails } from "src/modules/test-reports/schema/test-execution-log.schema";
 import { CommonUtils } from "../utils/common.utils";
@@ -44,6 +45,7 @@ export class BaseExecutor {
     private actionUtils!: ActionUtils;
     private assertionUtils!: AssertionUtils;
     private waitUtils!: WaitUtils;
+    private viewportUtils!: ViewportUtils;
     private screenshotUtils!: ScreenshotUtils;
     private isDebugMode: boolean = false;
     private outputVariables: OutputVariables[] = [];
@@ -66,7 +68,7 @@ export class BaseExecutor {
         return this.outputVariables;
     }
 
-    async executeTestCase(jwtPayload: JwtPayload, existingPage?: Page, webSocketClient?: WebSocket): Promise<{ status: string, errorDetails?: ErrorDetails }> {
+    async executeTestCase(jwtPayload: JwtPayload, existingPage?: Page, webSocketClient?: WebSocket): Promise<{ status: string, errorDetails?: ErrorDetails, viewportChanged?: { width: number; height: number } }> {
         const executorConfig: ExecutorConfig = {
             headless: false,
             slowMo: 50,
@@ -80,9 +82,11 @@ export class BaseExecutor {
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
+        this.viewportUtils = new ViewportUtils();
         this.screenshotUtils = new ScreenshotUtils();
         let currentAction: string = "Not Started";
         let currentStep: number = 0;
+        let lastViewportChanged: { width: number; height: number } | undefined;
         try {
             for (const actionDetails of this.testCase.actions) {
                 const localVariables: { [key: string]: string } = {};
@@ -153,8 +157,11 @@ export class BaseExecutor {
                 }
                 for (const step of action.steps) {
                     try {
-                        const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult);
+                        const result = await this.interpreterService.interpret(step, executionContext, this, previousStatementResult, webSocketClient);
                         previousStatementResult = { stepType: step.stepType, statementType: step.statementType, conditionResult: result.success };
+                        if (result.viewportChanged) {
+                            lastViewportChanged = result.viewportChanged;
+                        }
 
                         // Hard-stop if a step fails during full execution
                         if (!result.success && (step.stepType !== "STATEMENT" || result.error)) {
@@ -163,6 +170,7 @@ export class BaseExecutor {
                     } catch (stepError: any) {
                         return {
                             status: 'FAILED',
+                            viewportChanged: lastViewportChanged,
                             errorDetails: {
                                 failedStepNo: step.stepOrder,
                                 failedAction: currentAction,
@@ -201,6 +209,7 @@ export class BaseExecutor {
             }
             return {
                 status: 'FAILED',
+                viewportChanged: lastViewportChanged,
                 errorDetails: {
                     errorMessage: error.message,
                     failedAction: currentAction,
@@ -209,7 +218,8 @@ export class BaseExecutor {
             };
         }
         return {
-            status: 'SUCCESS'
+            status: 'SUCCESS',
+            viewportChanged: lastViewportChanged
         }
     }
 
@@ -218,6 +228,7 @@ export class BaseExecutor {
         this.actionUtils = new ActionUtils();
         this.assertionUtils = new AssertionUtils();
         this.waitUtils = new WaitUtils();
+        this.viewportUtils = new ViewportUtils();
         this.screenshotUtils = new ScreenshotUtils();
         this.contexts = page.context();
         if (this.pages.size === 0) {
@@ -468,7 +479,12 @@ export class BaseExecutor {
                         throw new Error("Navigation action failed: No target URL parameter string supplied.");
                     }
 
-                    await page.goto(targetUrl);
+                    const navResponse = await page.goto(targetUrl);
+                    if (navResponse && targetUrl.includes('frontdoor.jsp')) {
+                        // Status/statusText only — the response body for an SSO endpoint can carry
+                        // session tokens or identity data and must not land in persistent logs.
+                        console.log(`[NAV_001] SSO response status: ${navResponse.status()} ${navResponse.statusText()}`);
+                    }
                     break;
                 case 'NAV_002': // Reload Page
                     try {
@@ -649,6 +665,12 @@ export class BaseExecutor {
                     localVariables![params.variableName] = this.currentPageName;
                     console.log(`[PAGE_004] Stored current page name "${this.currentPageName}" in variable: ${params.variableName}`);
                     break;
+                case 'VP_001': // Switch to Mobile View
+                    await this.viewportUtils.setViewport(page, 390, 844);
+                    return { viewportChanged: { width: 390, height: 844 } };
+                case 'VP_002': // Switch to Desktop View
+                    await this.viewportUtils.setViewport(page, 1366, 768);
+                    return { viewportChanged: { width: 1366, height: 768 } };
 
                 default:
                     throw new PlaywrightActionNotFoundError(`Playwright action "${step.action}" not found`, step.action || step.statementType || "NOT FOUND", this.testCase.testName);

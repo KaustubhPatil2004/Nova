@@ -360,16 +360,42 @@ export class CommonUtils {
         const isLocalParam = context.actionParameters ?
             context.actionParameters.find(p => p.name === paramValue && (p.paramType === "local" || p.paramType === "output" || p.paramType === "inputoutput"))
             : null;
-        let result = isLocalParam
-            ? context.localVariables![paramValue]
-            : (context.testCaseParameter
-                ? context.testCaseParameter.find(p => p.name === paramValue)?.value
-                || context.actionParameters?.find(p => p.name === paramValue)?.value
-                || context.globalProperties?.find(p => p.globalProperty === paramValue)?.value
-                || paramValue
-                : paramValue);
 
-        return result || ""; // Ensure we always return a string
+        if (isLocalParam) {
+            return context.localVariables![paramValue] || "";
+        }
+
+        if (!context.testCaseParameter) {
+            return paramValue;
+        }
+
+        const testCaseParam = context.testCaseParameter.find(p => p.name === paramValue);
+        if (testCaseParam) {
+            const testCaseParamValue = testCaseParam.value;
+            // A test-case parameter's own value can itself be the NAME of a global property
+            // (an indirection configured on the test case) rather than the literal value — resolve
+            // that one extra hop, matching the fallback resolveParameterValue() already does for
+            // Fill-style actions. Falls back to the literal value when it isn't a global-property name.
+            // Checked by presence (not truthiness) so an explicitly blank configured value resolves
+            // to "" rather than being treated as absent and falling through to other scopes.
+            const globalEntry = context.globalProperties?.find(gp => gp.globalProperty === testCaseParamValue);
+            if (globalEntry) {
+                return globalEntry.value ?? "";
+            }
+            return testCaseParamValue ?? "";
+        }
+
+        const actionParam = context.actionParameters?.find(p => p.name === paramValue);
+        if (actionParam) {
+            return actionParam.value ?? "";
+        }
+
+        const globalProperty = context.globalProperties?.find(p => p.globalProperty === paramValue);
+        if (globalProperty) {
+            return globalProperty.value ?? "";
+        }
+
+        return paramValue;
     }
 
     static getObjectParameterValue(param: string, context: ExecutionContext): string {

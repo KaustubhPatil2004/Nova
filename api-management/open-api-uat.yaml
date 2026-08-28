@@ -1428,6 +1428,24 @@ paths:
                     $ref: "#/components/schemas/DeltaTestConfigStatusDto"
         "403":
           description: Admin access required
+  /test-reports/execution-trend:
+    get:
+      operationId: TestReportController_getExecutionTrend
+      summary: Get execution trend
+      description: Daily passed/failed counts over the last N days, based on actual execution history
+      tags:
+        - test-reports
+      parameters:
+        - name: days
+          in: query
+          required: false
+          description: Number of trailing days to include (default 7)
+          schema:
+            type: integer
+            example: 7
+      responses:
+        "200":
+          description: Execution trend retrieved successfully
   /test-reports/execution-history/{testCaseId}:
     get:
       operationId: TestReportController_getExecutionHistoryByTestCaseId

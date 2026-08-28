@@ -14,10 +14,17 @@ export class InterpreterService {
     async interpret(step: PlaywrightStep, context: ExecutionContext,baseExecutor: BaseExecutor, previousStatementResult?: PreviousStatementResult, webSocketClient?: WebSocket): Promise<InterpreterResult> {
         try {
             let isStepExecuted = true;
+            let viewportChanged: { width: number; height: number } | undefined;
             if (step.stepType === "STATEMENT") {
                 isStepExecuted = await this.statementResolverService.resolve(step, context, baseExecutor, this.interpret.bind(this), previousStatementResult, webSocketClient);
             } else {
-                await baseExecutor.executeStep(step,context);
+                const stepResult = await baseExecutor.executeStep(step,context);
+                if (stepResult?.viewportChanged) {
+                    viewportChanged = stepResult.viewportChanged;
+                    if (webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
+                        webSocketClient.send(JSON.stringify({ type: 'viewportChanged', ...stepResult.viewportChanged }));
+                    }
+                }
             }
             if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
                 const message = {
@@ -28,7 +35,7 @@ export class InterpreterService {
                 }
                 webSocketClient.send(JSON.stringify(message));
             }
-            return { success: isStepExecuted };
+            return { success: isStepExecuted, viewportChanged };
         } catch (error : any) {
             if(webSocketClient && webSocketClient.readyState === WebSocket.OPEN) {
                 const message = {

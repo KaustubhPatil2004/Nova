@@ -1,5 +1,5 @@
-import { Controller, Get, Param, Req } from "@nestjs/common";
-import { ApiTags, ApiOperation, ApiResponse, ApiParam } from "@nestjs/swagger";
+import { Controller, Get, Param, Query, Req } from "@nestjs/common";
+import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiQuery } from "@nestjs/swagger";
 import { TestReportService } from "../service/test-report.service";
 import { TestExecutionLogService } from "../service/test-execution-log.service";
 import { JwtPayload } from "src/auth/jwt-payload.interface";
@@ -13,6 +13,15 @@ export class TestReportController {
         private readonly testExecutionLogService: TestExecutionLogService,
         private readonly testCaseService: TestCaseService,
     ) {}
+
+    @Get('execution-trend')
+    @ApiOperation({ summary: 'Get execution trend', description: 'Daily passed/failed counts over the last N days, based on actual execution history' })
+    @ApiQuery({ name: 'days', required: false, description: 'Number of trailing days to include (default 7)', example: 7 })
+    @ApiResponse({ status: 200, description: 'Execution trend retrieved successfully' })
+    async getExecutionTrend(@Req() req: any, @Query('days') days?: string) {
+        const jwtPayload = req.user as JwtPayload;
+        return this.testExecutionLogService.getExecutionTrend(jwtPayload, days ? parseInt(days, 10) : 7);
+    }
 
     @Get('execution-history/:testCaseId')
     @ApiOperation({ summary: 'Get execution history', description: 'Retrieves execution history for a specific test case' })

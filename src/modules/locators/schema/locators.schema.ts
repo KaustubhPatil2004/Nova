@@ -81,3 +81,8 @@ export class LocatorsSchema {
 }
 
 export const LocatorSchema = SchemaFactory.createForClass(LocatorsSchema);
+// Enforces the create-time identity {context, team} at the DB level, closing the race in
+// LocatorService.addLocatorIfAbsent where two concurrent requests could both observe "no
+// document yet" and both proceed to create one. NOTE: if the live collection already has
+// duplicate {context, team} pairs, index creation will fail — verify/dedupe before deploying.
+LocatorSchema.index({ context: 1, team: 1 }, { unique: true });

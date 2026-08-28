@@ -211,7 +211,7 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
     // First, check if we landed on a non-interactive element and traverse UP
     const nonInteractiveTags = new Set(['div', 'span', 'svg', 'path', 'g', 'i', 'img', 'label', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p']);
     if (nonInteractiveTags.has(el.tagName.toLowerCase())) {
-      const interactiveParent = el.closest('button, a[href], input, textarea, select, [role="button"], [role="link"], [onclick], [contenteditable="true"], [tabindex]');
+      const interactiveParent = el.closest('button, a[href], input, textarea, select, [role="button"], [role="link"], [onclick], [contenteditable="true"]');
       if (interactiveParent) {
         console.log(`✅ Traversed up from <${el.tagName.toLowerCase()}> to interactive parent <${interactiveParent.tagName.toLowerCase()}>`);
         el = interactiveParent;
@@ -1175,7 +1175,11 @@ async function generatePlaywrightLocatorsFromPoint(x: number, y: number, maxDept
   fingerprint = enhanceFingerprintForTableCell(element, fingerprint);
 
   return {
-    locatorName: element.tagName.toLowerCase(),
+    // Use the same meaningful-name heuristic (id/aria-label/data-testid/name/placeholder/text)
+    // that the alt+click in-page modal already uses via generateLocatorName() below — previously
+    // this was hardcoded to the bare tag name, which is all right-click ever saw since it never
+    // goes through createLocatorModal.
+    locatorName: generateLocatorName(element),
     locators: dedupedLocators.map(loc => {
       // Determine type based on locator pattern
       let type = 'css';
@@ -2914,6 +2918,16 @@ function createLocatorModal(
     .form-label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
     .form-input { width: 100%; padding: 10px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
     .form-input:focus { outline: 2px solid #0066cc; outline-offset: -2px; }
+    /* page.screenshot() (see ise.gateway.ts sendFrame) doesn't capture the native blinking text
+       caret — it's an OS/compositor overlay, not part of the paint tree the CDP screenshot snapshots.
+       This renders a real DOM caret bar instead, so the streamed frames actually show it. */
+    .form-input-wrap { position: relative; }
+    .fake-caret {
+      position: absolute; top: 50%; width: 1px; height: 16px;
+      background: #333; transform: translateY(-50%);
+      pointer-events: none; display: none;
+    }
+    .form-input-wrap.focused .fake-caret { display: block; }
     .error-msg { color: #d32f2f; font-size: 12px; margin-top: 4px; display: none; }
     .tip-box { font-size: 11px; color: #666; margin-bottom: 8px; padding: 8px; background: #e8f5e9; border-radius: 4px; border-left: 3px solid #4caf50; }
     .locator-list { background: #f8f9fa; border-radius: 8px; max-height: 220px; overflow-y: auto; border: 1px solid #e0e0e0; }
@@ -2938,7 +2952,9 @@ function createLocatorModal(
       </div>
       <div class="form-group">
         <label class="form-label">Locator Name *</label>
-        <input type="text" class="form-input" id="locatorName" value="${escapeHtml(suggestedName)}" autocomplete="off">
+        <div class="form-input-wrap">
+          <input type="text" class="form-input" id="locatorName" value="${escapeHtml(suggestedName)}" autocomplete="off">
+        </div>
         <div class="error-msg" id="errorMsg"></div>
       </div>
       <div class="form-group">
@@ -2966,6 +2982,26 @@ function createLocatorModal(
         const locatorData = ${JSON.stringify(locators)};
         let currentLocators = [...locatorData];
         let customCounter = 100;
+        (function setupFakeCaret() {
+          const nameInput = document.getElementById('locatorName');
+          const wrap = nameInput.parentElement;
+          const caret = document.createElement('span');
+          caret.className = 'fake-caret';
+          wrap.appendChild(caret);
+
+          const style = window.getComputedStyle(nameInput);
+          const mirror = document.createElement('span');
+          mirror.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + style.font + ';';
+          document.body.appendChild(mirror);
+
+          function updateCaret() {
+            mirror.textContent = nameInput.value.substring(0, nameInput.selectionStart || 0);
+            caret.style.left = (parseFloat(style.paddingLeft) + mirror.getBoundingClientRect().width - nameInput.scrollLeft) + 'px';
+          }
+          ['input', 'click', 'keyup'].forEach(function (evt) { nameInput.addEventListener(evt, updateCaret); });
+          nameInput.addEventListener('focus', () => { wrap.classList.add('focused'); updateCaret(); });
+          nameInput.addEventListener('blur', () => wrap.classList.remove('focused'));
+        })();
         document.getElementById('closeBtn').onclick = () => window.parent.postMessage({ type: 'accelq_modal_close', reason: 'closed' }, '*');
         document.getElementById('cancelBtn').onclick = () => window.parent.postMessage({ type: 'accelq_modal_close', reason: 'cancelled' }, '*');
         document.getElementById('addCustomBtn').onclick = () => {
