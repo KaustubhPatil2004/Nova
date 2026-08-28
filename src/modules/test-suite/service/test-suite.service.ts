@@ -319,7 +319,7 @@ export class TestSuiteService {
     const reportingArcBody: ReportingArcBody = {
       test_date: testDate,
       environment: "UAT",
-      team_name: isSfdc ? "SFDC" : suite.team || "",
+      team_name: isSfdc ? "SFDC" : suite.team || "No_team_found",
       squad_name: isSfdc ? "SFDC-" + suite.name : suite.squad || "No_squad_found",
       suite_name: suite.name,
       total_tc: suite.testCases.length,

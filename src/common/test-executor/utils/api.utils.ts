@@ -98,7 +98,14 @@ export class APIUtils {
                         paramValue = CommonUtils.getParameterValue({ value: paramName, name: paramName, type: "PARAMETER" }, executionContext);
                     }
                     const isNumber = paramValue.trim() !== '' && !isNaN(Number(paramValue));
-                    requestBody = requestBody.replace(param, (requestType === 'application/xml') ? paramValue : `"${paramValue}"`);
+                    // Use the effective Content-Type (which reflects a custom header override, e.g.
+                    // SOAP's "text/xml" — not offered by the requestType dropdown) rather than the raw
+                    // requestType, and match any XML-flavored type, not just the literal string
+                    // "application/xml". Otherwise substituted values get wrapped in JSON-style quotes
+                    // and injected into XML element text, producing malformed XML.
+                    const effectiveContentType = (headers['Content-Type'] || requestType || '').toLowerCase();
+                    const isXmlBody = effectiveContentType.includes('xml');
+                    requestBody = requestBody.replace(param, isXmlBody ? paramValue : `"${paramValue}"`);
                 });
             }
             if (requestType === 'application/json') {
