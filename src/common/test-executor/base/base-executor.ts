@@ -481,9 +481,9 @@ export class BaseExecutor {
 
                     const navResponse = await page.goto(targetUrl);
                     if (navResponse && targetUrl.includes('frontdoor.jsp')) {
+                        // Status/statusText only — the response body for an SSO endpoint can carry
+                        // session tokens or identity data and must not land in persistent logs.
                         console.log(`[NAV_001] SSO response status: ${navResponse.status()} ${navResponse.statusText()}`);
-                        const ssoResponseBody = await navResponse.text().catch(() => '<unable to read response body>');
-                        console.log(`[NAV_001] SSO full response HTML:\n${ssoResponseBody}`);
                     }
                     break;
                 case 'NAV_002': // Reload Page

@@ -4,6 +4,18 @@ import { CommonUtils } from "./common.utils";
 import { ExecutionContext } from "../interfaces/executor.interface";
 
 export class APIUtils {
+    // XML element text can't contain these characters literally — a value with an
+    // unescaped '&' or '<' (a password, a name with an apostrophe, etc.) produces
+    // malformed XML or lets the value's content alter the document structure.
+    private static escapeXml(value: string): string {
+        return value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&apos;');
+    }
+
     static async getApiResponse(apiData: ApiModel, executionContext): Promise<APIResponse<any>> {
         let url = apiData.url;
         const method = apiData.method;
@@ -105,16 +117,21 @@ export class APIUtils {
                     // and injected into XML element text, producing malformed XML.
                     const effectiveContentType = (headers['Content-Type'] || requestType || '').toLowerCase();
                     const isXmlBody = effectiveContentType.includes('xml');
-                    requestBody = requestBody.replace(param, isXmlBody ? paramValue : `"${paramValue}"`);
+                    const replacement = isXmlBody ? APIUtils.escapeXml(paramValue) : `"${paramValue}"`;
+                    requestBody = requestBody.replace(param, replacement);
                 });
             }
             if (requestType === 'application/json') {
                 requestBody = JSON.parse(requestBody);
             }
             else if (requestType === 'multipart/form-data') {
-                // Don't set Content-Type header for multipart/form-data
-                // FormData will set it with boundary automatically
-                delete headers['Content-Type'];
+                // Don't set Content-Type header for multipart/form-data — FormData supplies its
+                // own boundary automatically. Match case-insensitively: a user-configured custom
+                // header (e.g. "content-type") would otherwise survive this deletion and block
+                // FormData from setting the boundary-bearing one it needs.
+                Object.keys(headers).forEach(key => {
+                    if (key.toLowerCase() === 'content-type') delete headers[key];
+                });
 
                 const formData = new FormData();
                 const bodyData = apiData.body.structured as any;

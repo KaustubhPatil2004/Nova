@@ -49,9 +49,16 @@ export class TestExecutionLogService {
     }
 
     async getExecutionTrend(jwtPayload: JwtPayload, days = 7): Promise<ExecutionTrendDayDto[]> {
+        // Clamp: an unvalidated caller-supplied length feeds Array.from below, so an
+        // unbounded or non-finite value could force a huge allocation or an invalid length.
+        const clampedDays = Math.min(Math.max(Math.trunc(days) || 7, 1), 90);
+
+        // UTC throughout — $dateToString defaults to UTC and the returned labels use
+        // toISOString() (always UTC), so the range boundary must also be computed in UTC
+        // rather than local time, or the window and labels can disagree by a day.
         const since = new Date();
-        since.setHours(0, 0, 0, 0);
-        since.setDate(since.getDate() - (days - 1));
+        since.setUTCHours(0, 0, 0, 0);
+        since.setUTCDate(since.getUTCDate() - (clampedDays - 1));
 
         const teamFilter = this.accessControlService.getTeamFilter(jwtPayload, 'testCase.team');
 
@@ -69,7 +76,7 @@ export class TestExecutionLogService {
             { $match: teamFilter },
             {
                 $group: {
-                    _id: { $dateToString: { format: '%Y-%m-%d', date: '$executionStartedAt' } },
+                    _id: { $dateToString: { format: '%Y-%m-%d', date: '$executionStartedAt', timezone: 'UTC' } },
                     passed: { $sum: { $cond: [{ $eq: [{ $toUpper: '$status' }, 'PASSED'] }, 1, 0] } },
                     failed: { $sum: { $cond: [{ $eq: [{ $toUpper: '$status' }, 'FAILED'] }, 1, 0] } },
                 }
@@ -77,9 +84,9 @@ export class TestExecutionLogService {
         ]);
 
         const byDay = new Map(rows.map(r => [r._id as string, r]));
-        return Array.from({ length: days }, (_, i) => {
+        return Array.from({ length: clampedDays }, (_, i) => {
             const d = new Date(since);
-            d.setDate(d.getDate() + i);
+            d.setUTCDate(d.getUTCDate() + i);
             const key = d.toISOString().slice(0, 10);
             const row = byDay.get(key);
             return { day: key, passed: row?.passed ?? 0, failed: row?.failed ?? 0 };

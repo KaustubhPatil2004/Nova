@@ -77,14 +77,34 @@ export class LocatorService {
             return 'conflict';
         }
 
-        // Equality-only query — safe to upsert atomically.
-        const created = await this.locatorModel.findOneAndUpdate(
-            { context, ...teamFilter },
-            { $setOnInsert: { team, squad }, $push: { locators: locatorDetails } },
-            { new: true, upsert: true }
-        ).exec();
-        await this.triggerLocatorsRefresh(context, jwtPayload);
-        return created!;
+        // Create-time identity is {context, team} — the creating user's own team, not the
+        // broader read-time teamFilter (which is {} for admins and would let an upsert match
+        // any existing document for this context regardless of which team owns it).
+        try {
+            const created = await this.locatorModel.findOneAndUpdate(
+                { context, team },
+                { $setOnInsert: { team, squad }, $push: { locators: locatorDetails } },
+                { new: true, upsert: true }
+            ).exec();
+            await this.triggerLocatorsRefresh(context, jwtPayload);
+            return created!;
+        } catch (error: any) {
+            // Duplicate-key error (E11000) means a concurrent request won the race and created
+            // the {context, team} document first. Fall back to the atomic push-if-absent path
+            // now that it exists, so this request still succeeds instead of throwing a 500.
+            if (error?.code !== 11000) throw error;
+
+            const pushedAfterRace = await this.locatorModel.findOneAndUpdate(
+                { context, team, 'locators.locatorName': { $ne: locatorDetails.locatorName } },
+                { $push: { locators: locatorDetails } },
+                { new: true }
+            ).exec();
+            if (pushedAfterRace) {
+                await this.triggerLocatorsRefresh(context, jwtPayload);
+                return pushedAfterRace;
+            }
+            return 'conflict';
+        }
     }
 
     async findAllLocators(jwtPayload: JwtPayload): Promise<LocatorDocument[]> {

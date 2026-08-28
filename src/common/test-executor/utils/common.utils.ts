@@ -369,21 +369,33 @@ export class CommonUtils {
             return paramValue;
         }
 
-        const testCaseParamValue = context.testCaseParameter.find(p => p.name === paramValue)?.value;
-        if (testCaseParamValue) {
+        const testCaseParam = context.testCaseParameter.find(p => p.name === paramValue);
+        if (testCaseParam) {
+            const testCaseParamValue = testCaseParam.value;
             // A test-case parameter's own value can itself be the NAME of a global property
             // (an indirection configured on the test case) rather than the literal value — resolve
             // that one extra hop, matching the fallback resolveParameterValue() already does for
             // Fill-style actions. Falls back to the literal value when it isn't a global-property name.
+            // Checked by presence (not truthiness) so an explicitly blank configured value resolves
+            // to "" rather than being treated as absent and falling through to other scopes.
             const globalEntry = context.globalProperties?.find(gp => gp.globalProperty === testCaseParamValue);
-            return globalEntry?.value || testCaseParamValue;
+            if (globalEntry) {
+                return globalEntry.value ?? "";
+            }
+            return testCaseParamValue ?? "";
         }
 
-        const result = context.actionParameters?.find(p => p.name === paramValue)?.value
-            || context.globalProperties?.find(p => p.globalProperty === paramValue)?.value
-            || paramValue;
+        const actionParam = context.actionParameters?.find(p => p.name === paramValue);
+        if (actionParam) {
+            return actionParam.value ?? "";
+        }
 
-        return result || ""; // Ensure we always return a string
+        const globalProperty = context.globalProperties?.find(p => p.globalProperty === paramValue);
+        if (globalProperty) {
+            return globalProperty.value ?? "";
+        }
+
+        return paramValue;
     }
 
     static getObjectParameterValue(param: string, context: ExecutionContext): string {
