@@ -7,7 +7,14 @@ export class AzurePipelineService {
         const pipelineId = `7297`;
         const organization = "BFHL";
         const project = "eBH";
-        const pat = process.env.AZURE_PAT!;
+        const pat = process.env.AZURE_PAT;
+        if (!pat) {
+            console.error("AZURE_PAT is not configured — cannot authenticate with Azure DevOps.");
+            return {
+                pipelineId: "",
+                message: "Failed to trigger pipeline: AZURE_PAT environment variable is not set"
+            };
+        }
         const auth = Buffer.from(`:${pat}`).toString("base64");
         try {
             const response = await axios.post(
@@ -34,8 +41,19 @@ export class AzurePipelineService {
                 }
             );
 
-            console.log("Pipeline triggered successfully");
-            console.log("Run ID:", response.data.id);
+            // A failed/invalid PAT doesn't always surface as a 4xx — Azure DevOps can respond
+            // 200 with its interactive HTML sign-in page instead of run JSON (axios then never
+            // throws). Treat anything that isn't a real run object as a failure rather than
+            // reporting false success with an undefined pipelineId.
+            if (!response.data || typeof response.data !== 'object' || response.data.id == null) {
+                console.error("Azure DevOps did not return a valid pipeline run — likely an authentication failure (invalid/expired/missing AZURE_PAT or insufficient scope).");
+                return {
+                    pipelineId: "",
+                    message: "Failed to trigger pipeline: unexpected response from Azure DevOps (check AZURE_PAT validity/scope)"
+                };
+            }
+
+            console.log("Pipeline triggered successfully. Run ID:", response.data.id);
             return{
                 pipelineId: response.data.id,
                 message: "Pipeline triggered successfully"
