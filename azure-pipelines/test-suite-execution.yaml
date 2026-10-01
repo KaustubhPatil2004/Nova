@@ -121,6 +121,7 @@ jobs:
           export PORT
           export DELTATEST_BASE_URL
           export DELTATEST_API_KEY
+          export THRESHOLD_MAIL_API_KEY
 
           nohup npm run start:prod-execute-test > backend.log 2>&1 &
           echo $! > backend.pid
@@ -156,6 +157,7 @@ jobs:
           # the run behaving exactly as before.
           DELTATEST_BASE_URL: $(DELTATEST_BASE_URL)
           DELTATEST_API_KEY: $(DELTATEST_API_KEY)
+          THRESHOLD_MAIL_API_KEY: $(THRESHOLD_MAIL_API_KEY)
 
       # Login to get auth token
       - script: |
