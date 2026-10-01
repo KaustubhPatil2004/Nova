@@ -21,14 +21,11 @@ export class UsersController {
   async create(@Body() createUserDto: CreateUserDto, @Req() req:any) {
     try {
       const jwtPayload = req.user as JwtPayload;
-      const { id: userId, emailSent } = await this.usersService.createUser(createUserDto, jwtPayload);
+      const userId = await this.usersService.createUser(createUserDto, jwtPayload);
       return {
         success: true,
-        message: emailSent
-          ? 'User created successfully'
-          : 'User created successfully, but the welcome email failed to send — share their credentials manually or trigger a resend.',
-        userId: userId,
-        emailSent,
+        message: 'User created successfully',
+        userId: userId
       };
     } catch (error : any) {
       if(error.statusCode && error.statusCode === 409) {

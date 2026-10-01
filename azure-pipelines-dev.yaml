@@ -82,6 +82,7 @@ stages:
                 image.tag=$(Build.BuildId)
                 APP.NODE_ENV=production
                 APP.AZURE_PAT=$(AZURE_PAT)
+                APP.THRESHOLD_MAIL_API_KEY=$(THRESHOLD_MAIL_API_KEY)
               waitForSync: true
               timeout: 1000
               skipIfVersionMatches: false

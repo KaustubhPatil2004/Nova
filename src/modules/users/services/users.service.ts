@@ -81,18 +81,20 @@ export class UsersService {
       },
       toRecipients: newUser.email
     };
-    // The welcome email is the only place a new user's password is ever shown to them, so a
-    // failure here needs to be surfaced — but the account itself was created successfully, and
-    // an unrelated mail-service hiccup shouldn't destroy that real work by rolling it back.
-    // Keep the user; report the failure instead so an admin can share credentials manually.
-    let emailSent = true;
+    // The password is argon2-hashed before it's ever saved — it's a one-way hash, so there is
+    // no "look it up and share it manually" recovery once the welcome email (the only place
+    // the plaintext password is ever shown) fails to send. Delete-and-retry (fresh password,
+    // fresh attempt) is the only real recovery, so the rollback here is correct. What wasn't
+    // correct was hiding the real reason behind a generic wrapper — surface the actual cause.
     try {
       await this.mailService.sendMail(mailData, "ADD_USER");
     } catch (error : any) {
-      console.error('Failed to send welcome email for new user:', newUser.email, error?.message ?? error);
-      emailSent = false;
+      const detail = error?.response?.data?.message || error?.response?.data || error?.message || 'Unknown error';
+      console.error('Failed to send welcome email, rolling back user creation:', newUser.email, detail);
+      await newUser1.deleteOne();
+      throw new Error(`Failed to send welcome email: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`);
     }
-    return { id: newUser1._id, emailSent };
+    return newUser1._id;
   }
 
   async findUserByEmail(email: string): Promise<UserDocument | null> {
