@@ -45,7 +45,10 @@ export class AzurePipelineService {
             // 200 with its interactive HTML sign-in page instead of run JSON (axios then never
             // throws). Treat anything that isn't a real run object as a failure rather than
             // reporting false success with an undefined pipelineId.
-            if (!response.data || typeof response.data !== 'object' || response.data.id == null) {
+            const runId = response.data?.id;
+            const isValidRunId = (typeof runId === 'number' && Number.isFinite(runId))
+                || (typeof runId === 'string' && runId.trim() !== '');
+            if (!response.data || typeof response.data !== 'object' || !isValidRunId) {
                 console.error("Azure DevOps did not return a valid pipeline run — likely an authentication failure (invalid/expired/missing AZURE_PAT or insufficient scope).");
                 return {
                     pipelineId: "",

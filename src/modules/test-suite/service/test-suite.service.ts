@@ -333,12 +333,11 @@ export class TestSuiteService {
     
     // Mail/ARC are notification and reporting side-channels, not the suite result — the real
     // result is already saved (run.save()/suite.save() above) and already delivered via
-    // notifyExternalTrigger(). Log and continue on failure here rather than throwing, so a
-    // flaky mail or ARC endpoint can't turn an already-persisted PASSED result into a
-    // Failed Dependency error for whoever called this synchronously. Run both concurrently —
-    // neither depends on the other's outcome, so there's no reason to pay their retry delays
-    // sequentially (mail alone can take up to ~30s across 3 retries at 10s apart).
-    const [mailResult, arcResult] = await Promise.allSettled([
+    // notifyExternalTrigger(). Fire-and-forget: the caller shouldn't wait on these (mail alone
+    // can take up to ~30s across 3 retries) when the real result is already known. The .catch()
+    // below is required, not optional — retryOperation rejects after exhausting retries, and an
+    // unhandled rejection on an unawaited promise would crash the process on modern Node.
+    Promise.allSettled([
       this.retryOperation(
         () => this.mailService.sendSuiteReport(mailData),
         3,     // max 3 attempts
@@ -346,13 +345,23 @@ export class TestSuiteService {
         'SendSuiteReport'
       ),
       this.testReportService.reportingArcFunc(reportingArcBody),
-    ]);
-    if (mailResult.status === 'rejected') {
-      console.log("Send Mail API failed after 3 attempts:", mailResult.reason);
-    }
-    if (arcResult.status === 'rejected') {
-      console.log("Reporting Arc API failed : ", arcResult.reason);
-    }
+    ]).then(([mailResult, arcResult]) => {
+      if (mailResult.status === 'rejected') {
+        console.log("Send Mail API failed after 3 attempts:", mailResult.reason);
+      }
+      if (arcResult.status === 'rejected') {
+        console.log("Reporting Arc API failed : ", arcResult.reason);
+      } else if (arcResult.value?.success === false) {
+        // reportingArcFunc never rejects — it always resolves, wrapping failures as
+        // { success: false, message }. Check that shape too, not just rejection, or ARC
+        // outages at this call site go unnoticed (it does already log internally via its own
+        // logger, but this keeps the two checks here symmetric and visible in the same place).
+        console.log("Reporting Arc API failed : ", arcResult.value.message);
+      }
+    }).catch(error => {
+      console.log("Unexpected error in suite notification handling:", error);
+    });
+
     return {
       runId,
       message: `Suite execution started with run ID: ${runId}`,

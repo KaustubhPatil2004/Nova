@@ -81,13 +81,18 @@ export class UsersService {
       },
       toRecipients: newUser.email
     };
+    // The welcome email is the only place a new user's password is ever shown to them, so a
+    // failure here needs to be surfaced — but the account itself was created successfully, and
+    // an unrelated mail-service hiccup shouldn't destroy that real work by rolling it back.
+    // Keep the user; report the failure instead so an admin can share credentials manually.
+    let emailSent = true;
     try {
       await this.mailService.sendMail(mailData, "ADD_USER");
     } catch (error : any) {
-      newUser1.deleteOne(); // Rollback user creation if email fails
-      throw error; // Rethrow the error to be handled by the controller
+      console.error('Failed to send welcome email for new user:', newUser.email, error?.message ?? error);
+      emailSent = false;
     }
-    return newUser1._id;
+    return { id: newUser1._id, emailSent };
   }
 
   async findUserByEmail(email: string): Promise<UserDocument | null> {
