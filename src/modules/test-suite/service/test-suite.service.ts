@@ -331,24 +331,37 @@ export class TestSuiteService {
       company: company
     }
     
-    try {
-      await this.retryOperation(
+    // Mail/ARC are notification and reporting side-channels, not the suite result — the real
+    // result is already saved (run.save()/suite.save() above) and already delivered via
+    // notifyExternalTrigger(). Fire-and-forget: the caller shouldn't wait on these (mail alone
+    // can take up to ~30s across 3 retries) when the real result is already known. The .catch()
+    // below is required, not optional — retryOperation rejects after exhausting retries, and an
+    // unhandled rejection on an unawaited promise would crash the process on modern Node.
+    Promise.allSettled([
+      this.retryOperation(
         () => this.mailService.sendSuiteReport(mailData),
-        3,    // max 3 attempts
-        10000, // 2 seconds between retries
+        3,     // max 3 attempts
+        10000, // 10 seconds between retries
         'SendSuiteReport'
-      );
-    } catch (error : any) {
-      console.log("Send Mail API failed after 3 attempts:", error);
-      throw new HttpException('Failed Dependency: Send mail API failed', HttpStatus.FAILED_DEPENDENCY);
-    }
+      ),
+      this.testReportService.reportingArcFunc(reportingArcBody),
+    ]).then(([mailResult, arcResult]) => {
+      if (mailResult.status === 'rejected') {
+        console.log("Send Mail API failed after 3 attempts:", mailResult.reason);
+      }
+      if (arcResult.status === 'rejected') {
+        console.log("Reporting Arc API failed : ", arcResult.reason);
+      } else if (arcResult.value?.success === false) {
+        // reportingArcFunc never rejects — it always resolves, wrapping failures as
+        // { success: false, message }. Check that shape too, not just rejection, or ARC
+        // outages at this call site go unnoticed (it does already log internally via its own
+        // logger, but this keeps the two checks here symmetric and visible in the same place).
+        console.log("Reporting Arc API failed : ", arcResult.value.message);
+      }
+    }).catch(error => {
+      console.log("Unexpected error in suite notification handling:", error);
+    });
 
-    try {
-      await this.testReportService.reportingArcFunc(reportingArcBody);
-    } catch (error : any) {
-      console.log("Reporting Arc API failed : ", error);
-      throw new HttpException('Failed Dependency: Reporting Arc API failed', HttpStatus.FAILED_DEPENDENCY);
-    }
     return {
       runId,
       message: `Suite execution started with run ID: ${runId}`,
@@ -450,6 +463,14 @@ export class TestSuiteService {
 
     const azureResponse = await this.azurePipelineService.triggerPipeline(id, triggerType);
     console.log('Azure Pipeline Response:', azureResponse.pipelineId);
+
+    // Unlike mail/ARC above, this isn't a side-channel — if the pipeline never actually
+    // triggered (missing/expired AZURE_PAT, Azure returning its sign-in page instead of a
+    // run, etc.), nothing has happened yet and the caller needs to know that, not receive a
+    // fabricated "Execution started" response with a blank run ID.
+    if (!azureResponse.pipelineId) {
+      throw new HttpException(azureResponse.message, HttpStatus.FAILED_DEPENDENCY);
+    }
 
     // Park the caller's routing context so the build agent can find it later. Only written
     // for an external source — a body-less call from the UI or cron stores nothing and
