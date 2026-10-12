@@ -640,12 +640,17 @@
     ]
   },
   {
-    "actionType":"JsFunction",
-    "action":"Generate UUID and Store in Variable",
-    "actionId":"JSF_006",
-    "description":"Generate a unique UUID (v4) and store it in a variable.",
-    "parameters":[
-      { "name": "variableName", "type": "string", "required": true, "description": "The name of the variable to store the generated UUID." }
+    "actionType": "JsFunction",
+    "action": "Generate UUID and Store in Variable",
+    "actionId": "JSF_006",
+    "description": "Generate a unique UUID (v4) and store it in a variable.",
+    "parameters": [
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the generated UUID."
+      }
     ]
   },
   {
@@ -689,6 +694,44 @@
         "type": "string",
         "required": true,
         "description": "The name of the variable to store the resulting date and time."
+      }
+    ]
+  },
+  {
+    "actionType": "JsFunction",
+    "action": "Extract Array Field and Join",
+    "actionId": "JSF_008",
+    "description": "Extract one field from every object in an array and join the values into a single delimited string. The array can be the stored variable itself, or found via an explicit path (e.g. 'data->records'); if no path is given, falls back to auto-detecting a {data:{records:[...]}}-style API response.",
+    "parameters": [
+      {
+        "name": "string",
+        "type": "string",
+        "required": true,
+        "description": "The stored variable holding the array (or an API response containing one)."
+      },
+      {
+        "name": "path",
+        "type": "string",
+        "required": false,
+        "description": "Optional path to the array within the stored variable, e.g. 'data->records'. Leave blank to auto-detect a Salesforce-style {data:{records:[...]}} response."
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "required": true,
+        "description": "The object property name to extract from each array element, e.g. 'Id'."
+      },
+      {
+        "name": "delimiter",
+        "type": "string",
+        "required": false,
+        "description": "The delimiter to join extracted values with. Defaults to ',' if left blank."
+      },
+      {
+        "name": "variableName",
+        "type": "string",
+        "required": true,
+        "description": "The name of the variable to store the joined result in."
       }
     ]
   },

@@ -435,6 +435,7 @@ export class BaseExecutor {
         // Extract all parameters using helper functions - much cleaner!
         const params = {
             locator: getParam('locator'),
+            path: getParam('path'),
             url: getParam('url'),
             value: getParam('value'),
             key: getParam('key'),
@@ -595,6 +596,7 @@ export class BaseExecutor {
                 case 'API_001': // API Call and Store Response
                     const apiData = await this.testApiService.getApiByApiNameAndContext(params.apiName, actionContext || "");
                     const apiResponse = await APIUtils.getApiResponse(apiData, executionContext);
+                    // console.log(`[API_001] Storing response for variable "${params.variableName}":`, JSON.stringify(apiResponse, null, 2));
                     this.checkAndSetOutputVariable(isOutputParameter, params.variableName, JSON.stringify(apiResponse), executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = JSON.stringify(apiResponse);
                     break;
@@ -642,6 +644,40 @@ export class BaseExecutor {
                     this.checkAndSetOutputVariable(isOutputParameter, params.variableName, dateTimeResult, executionContext.actionId, executionContext.actionName);
                     localVariables![params.variableName] = dateTimeResult;
                     break;
+                case 'JSF_008': { // Extract Array Field and Join
+                    let extracted: any = params.string;
+                    try {
+                        if (typeof extracted === "string") extracted = JSON.parse(extracted);
+                        if (typeof extracted === "string") extracted = JSON.parse(extracted);
+                    } catch {
+                        extracted = null;
+                    }
+
+                    if (params.path) {
+                        // Explicit path takes priority — same "->segment" syntax (including numeric
+                        // array indices) already used by parseApiResponse elsewhere in this file.
+                        for (const part of params.path.split("->").map((p: string) => p.trim())) {
+                            if (extracted === undefined || extracted === null) break;
+                            const index = Number(part);
+                            extracted = (!isNaN(index) && Array.isArray(extracted)) ? extracted[index] : extracted?.[part];
+                        }
+                    } else if (extracted && !Array.isArray(extracted) && typeof extracted === "object") {
+                        // No path given — fall back to the one shape every API_001-stored response
+                        // actually has (Salesforce-style {data:{records:[...]}}, or plainer variants).
+                        if (Array.isArray(extracted.data?.records)) extracted = extracted.data.records;
+                        else if (Array.isArray(extracted.data)) extracted = extracted.data;
+                        else if (Array.isArray(extracted.records)) extracted = extracted.records;
+                    }
+
+                    const extractedValues = Array.isArray(extracted)
+                        ? extracted.map((el: any) => (el && typeof el === 'object') ? el[params.key] : el).filter((v: any) => v !== undefined && v !== null)
+                        : [];
+                    const joinedResult = extractedValues.join(params.delimiter || ',');
+                    // console.log(`[JSF_008] Extracted "${params.key}" from path "${params.path || '(auto-detected)'}" into "${params.variableName}":`, joinedResult);
+                    this.checkAndSetOutputVariable(isOutputParameter, params.variableName, joinedResult, executionContext.actionId, executionContext.actionName);
+                    localVariables![params.variableName] = joinedResult;
+                    break;
+                }
                 case 'PAGE_001': // Click and Store New Page
                     const newPage = await stepExecutor(page, CommonUtils.getLocatorsByName(locators!, params.locator), this.actionUtils.clickAndOpenPage.bind(this.actionUtils), this.contexts);
                     this.storeNewPage(newPage, params.pageName);
